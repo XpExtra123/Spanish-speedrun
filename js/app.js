@@ -162,8 +162,26 @@ function recordDevXp(xpGain) {
 
 /* ================= Blitz decks (11 decks) ================= */
 const isArt = c => c.opts?.length === 3 && c.opts[0] === 'der' && c.a.length === 3 && c.ask.startsWith('der');
-/* Article cards stay up after a right answer, so there is time to read the meaning. */
+/* Article and gender-world cards keep their meaning and explanation visible after a right answer. */
 const holds = c => isArt(c) || (c.src.t === 'p' && PAT[c.src.id].world === 'gender');
+/* Consistent reading-based auto-advance delay for right answers in Play mode. */
+function nextDelay(back, card, willSpeak, speed) {
+  if (speed >= 2) return 0;
+  const text = ['.sol', '.note', '.back-ex', '.why']
+    .map(sel => back?.querySelector(sel)?.textContent || '')
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const words = text ? text.split(' ').length : 0;
+  const fast = speed === 0;
+  const readMs = fast ? 600 + words * 100 : 1000 + words * 210;
+  const audioMs = willSpeak && canHear()
+    ? (card.say || '').length * (fast ? 40 : 60) + (fast ? 200 : 400)
+    : 0;
+  const minMs = fast ? 850 : 1500;
+  const maxMs = fast ? 2800 : 5500;
+  return Math.max(minMs, Math.min(maxMs, Math.max(readMs, audioMs)));
+}
 const fromPats = f => { const l = PATTERNS.filter(f); return () => patternCard(any(l.length ? l : PATTERNS)); };
 const hasNonBuild = p => p.gen || p.items.some(x => x.k !== 'build');
 function pickBlitzCard(list) {
@@ -792,13 +810,40 @@ function show(root, card, done, quick) {
         `<div class="opts ${art ? 'three' : fix ? 'one' : ''} ${enAnswers || art ? '' : 'de'}">${card.opts.map((o, i) => `<button type="button" class="opt ${art ? G[o] : ''}" data-i="${i}"${enAnswers ? '' : ' lang="de"'}><small>${i + 1}</small>${esc(o)}</button>`).join('')}</div>`) +
     `<div class="back" aria-live="polite"></div>`;
   root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter');
-  const me = cur = { root, card, done: false, ok: false, timer: 0, used: [], hinted: false, nudge: '', choseText: '', promptSay: isDePrompt ? bare(card.q) : '' };
+  const me = cur = { root, card, done: false, ok: false, timer: 0, paused: false, used: [], hinted: false, nudge: '', choseText: '', promptSay: isDePrompt ? bare(card.q) : '' };
+  me.pauseTimer = () => {
+    clearTimeout(me.timer); me.timer = 0; me.paused = true;
+    const bar = root.querySelector('.back-timer');
+    if (bar && !bar.hidden) {
+      const fill = bar.querySelector('i');
+      if (fill) { fill.style.transform = getComputedStyle(fill).transform; fill.style.transition = 'none'; }
+      bar.classList.add('paused');
+    }
+  };
+  me.startTimer = (ms, onDone) => {
+    clearTimeout(me.timer); me.timer = 0; me.paused = false;
+    if (!ms || ms <= 0) return;
+    const back = root.querySelector('.back');
+    const bar = back?.querySelector('.back-timer');
+    if (bar) {
+      bar.hidden = false; bar.classList.remove('paused');
+      const fill = bar.querySelector('i');
+      if (fill) {
+        fill.style.transition = 'none';
+        fill.style.transform = 'scaleX(1)';
+        void fill.offsetWidth;
+        fill.style.transition = `transform ${ms}ms linear`;
+        fill.style.transform = 'scaleX(0)';
+      }
+    }
+    me.timer = setTimeout(() => { if (cur === me && !me.paused) onDone(); }, ms);
+  };
   const qSay = root.querySelector('.q-say');
   if (qSay) qSay.onclick = () => speak(me.promptSay, true, 0.92);
   const finish = (ok, note = '', choseText = '') => {
     if (me.done) return; me.done = true; me.ok = ok; me.choseText = choseText;
     stopSpeechRec();
-    const hold = me.hold = holds(card) || (ok && !!note);
+    const hold = me.hold = holds(card);
     root.querySelectorAll('.opt').forEach(b => {
       b.disabled = true;
       const v = card.opts[b.dataset.i];
@@ -822,19 +867,24 @@ function show(root, card, done, quick) {
     const sol = missed ? `<s>${esc(choseText)}</s> ${esc(answer)}` : solved(card);
     const ex = card.example && card.mode !== 'cloze' ? card.example : null;
     const exHtml = ex ? `<p class="back-ex"><span lang="de">${hl(ex.marked)}</span> <span class="back-ex-en">${esc(ex.en)}${ex.fromStory ? ` · <em>${esc(ex.source)}</em>` : ''}</span></p>` : '';
-    back.innerHTML = `<div><p class="tag">${ok ? 'Right' : 'Not quite'}${ok ? `<span>+${gained} XP</span>` : ''}</p><p class="sol">${sol}</p>` +
+    const showWhy = (!ok && (why || rule)) || (ok && !!why && (hold || (card.note && !quick)));
+    back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${ok ? 'Right' : 'Not quite'}${ok ? `<span>+${gained} XP</span>` : ''}</p><p class="sol">${sol}</p>` +
       (missed && bare(card.full) !== answer ? `<p class="note">${solved(card)}</p>` : '') + (subNote && subNote !== answer ? `<p class="note${hold ? ' mean' : ''}">${esc(subNote)}</p>` : '') +
       exHtml +
-      ((!ok && (why || rule)) || ((hold || (card.note && !quick)) && why) ? `<p class="why">${hl(why || rule)}</p>` : '') +
-      `</div><div class="back-btns"><button class="plain say" type="button">Hear <kbd>R</kbd></button><button class="plain slow" type="button">Slow <kbd>S</kbd></button>${ex ? '<button class="plain say-ex" type="button">Sentence</button>' : ''}${ok && !quick && !hold && S.set.speed < 2 ? '' : '<button class="btn go" type="button">Continue</button>'}</div>`;
+      (showWhy ? `<p class="why">${hl(why || rule)}</p>` : '') +
+      `</div><div class="back-btns"><button class="plain say" type="button">Hear <kbd>R</kbd></button><button class="plain slow" type="button">Slow <kbd>S</kbd></button>${ex ? '<button class="plain say-ex" type="button">Sentence</button>' : ''}<button class="btn go" type="button">Continue</button></div>`;
 
     if ((!ok || hold) && !app.matches) back.scrollIntoView({ block: 'nearest' });
-    if (ok && hold) setTimeout(() => { if (cur === me) root.onclick = () => me.next(); }, 300);
-    back.querySelector('.say').onclick = e => { e.stopPropagation(); speak(card.say, true, 0.95); };
-    back.querySelector('.slow').onclick = e => { e.stopPropagation(); speak(card.say, true, 0.65); };
+    back.onclick = e => { if (!e.target.closest('button,a') && me.timer) me.pauseTimer(); };
+    back.querySelector('.say').onclick = e => { e.stopPropagation(); if (!quick) me.pauseTimer(); speak(card.say, true, 0.95); };
+    back.querySelector('.slow').onclick = e => { e.stopPropagation(); if (!quick) me.pauseTimer(); speak(card.say, true, 0.65); };
     const sayEx = back.querySelector('.say-ex');
-    if (sayEx && ex) sayEx.onclick = e => { e.stopPropagation(); speak(ex.de, true, 0.92); };
+    if (sayEx && ex) sayEx.onclick = e => { e.stopPropagation(); if (!quick) me.pauseTimer(); speak(ex.de, true, 0.92); };
     const go = back.querySelector('.go'); if (go) go.onclick = me.next;
+    if (ok && !quick && S.set.speed < 2) {
+      const waitMs = nextDelay(back, card, !!me.willSpeak, S.set.speed);
+      if (waitMs > 0) me.startTimer(waitMs, () => me.next?.());
+    }
   };
   me.choose = i => { if (me.done || !(i in card.opts)) return; me.chose = i; finish(card.opts[i] === card.a, '', card.opts[i]); };
   me.reveal = () => finish(false, 'You will see this one again soon.');
@@ -1377,10 +1427,11 @@ function answered(c, ok, me) {
   else if (first && streakDays() > 1) toast(`${streakDays()} days in a row!`);
   save(); hud(); meta(c, ok ? 'right' : 'wrong'); drawDailyBar(); drawRack(c);
   if (ok) { $('combo').classList.remove('pop'); void $('combo').offsetWidth; $('combo').classList.add('pop'); }
-  if (!c.hear || !ok) speak(c.say);
-  if (ok && !me.hold && S.set.speed < 2) {
-    const waitMs = c.note ? 3200 : S.set.speed === 0 ? 420 : canHear() ? Math.max(950, Math.min(2200, (c.say || '').length * 55)) : 950;
-    me.timer = setTimeout(next, waitMs);
+  const willSpeak = !c.hear || !ok;
+  if (willSpeak) speak(c.say);
+  if (ok && S.set.speed < 2) {
+    // Wait until after back.innerHTML renders so nextDelay measures the actual visible feedback text.
+    me.willSpeak = willSpeak;
   }
   return pat && (s.c || s.n > 9) ? PAT[c.src.id].rule : '';
 }
@@ -1472,7 +1523,7 @@ function openPlacement() {
 
 function sheet(p, reveal) {
   const s = S.p[p.id], known = s?.c || reveal, i = ROUTE.indexOf(p.id);
-  const d = $('sheet'); clearTimeout(cur?.timer);
+  const d = $('sheet'); cur?.pauseTimer?.();
   openSheet(`<h2 id="s-title">${ttl(known ? p.title : p.teaser)}</h2>
     <p class="lead">${p.level}. ${s?.n ? `${s.ok} of ${s.n} right${s.c ? ', cracked' : ''}.` : 'Not played yet.'}</p>
     ${known && p.formula ? `<div class="formula">${esc(p.formula)}</div>` : ''}
@@ -1492,7 +1543,7 @@ function sheet(p, reveal) {
   if ($('s-from')) $('s-from').onclick = () => { d.close(); S.from = i; S.focus = ''; save(); toast('The route now starts here'); playNow(); };
 }
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
-$('sheet').addEventListener('close', () => { if (cur?.done && cur.ok && !cur.hold && cur.card && viewNow === 'play') next(); });
+$('sheet').addEventListener('close', () => { if (cur?.done && cur.ok && !cur.paused && cur.card && viewNow === 'play') next(); });
 function playNow() { panels = []; queue = []; parked = null; if (viewNow === 'play') next(); else { cur = null; location.hash = 'play'; } }
 
 /* ================= Keyboard ================= */
@@ -1513,8 +1564,8 @@ addEventListener('keydown', e => {
   if (/^[1-9]$/.test(e.key)) { e.preventDefault(); if (e.repeat) return; if (cur.done) { if (cur.ok) cur.next?.(); } else if (cur.put) cur.put(+e.key - 1); else cur.choose?.(+e.key - 1); }
   else if (e.key === 'Backspace' && cur.undo) { e.preventDefault(); cur.undo(); }
   else if (e.key.toLowerCase() === 'm' && cur.toggleMic && !cur.done) { e.preventDefault(); cur.toggleMic(); }
-  else if (e.key.toLowerCase() === 'r' && cur.card && (cur.done || cur.card.hear || cur.promptSay)) speak(cur.done || cur.card.hear ? cur.card.say : cur.promptSay, true, 0.95);
-  else if (e.key.toLowerCase() === 's' && cur.card && (cur.done || cur.card.hear || cur.promptSay)) speak(cur.done || cur.card.hear ? cur.card.say : cur.promptSay, true, 0.65);
+  else if (e.key.toLowerCase() === 'r' && cur.card && (cur.done || cur.card.hear || cur.promptSay)) { if (cur.done && viewNow === 'play') cur.pauseTimer?.(); speak(cur.done || cur.card.hear ? cur.card.say : cur.promptSay, true, 0.95); }
+  else if (e.key.toLowerCase() === 's' && cur.card && (cur.done || cur.card.hear || cur.promptSay)) { if (cur.done && viewNow === 'play') cur.pauseTimer?.(); speak(cur.done || cur.card.hear ? cur.card.say : cur.promptSay, true, 0.65); }
   else if (e.key.toLowerCase() === 'h' && v === 'play') triggerHint();
   else if (e.key.toLowerCase() === 'b' && v === 'play' && cur.card?.src) toggleBookmark(cur.card.src);
   else if (e.key.toLowerCase() === 'e' && v === 'play' && cur.card?.src.t === 'p') sheet(PAT[cur.card.src.id], true);
@@ -2239,7 +2290,7 @@ function drawProgress() {
       <div class="set"><span>Streak shields<small>${S.grace.shields} of 3 (earn 1 per finished print)</small></span><span class="badge">${S.grace.shields ? '🛡️'.repeat(S.grace.shields) : 'None'}</span></div>
       <div class="set"><span>Theme<small>Auto follows your device</small></span><button type="button" data-theme>${{ auto: 'Auto', light: 'Light', dark: 'Dark' }[S.set.theme]}</button></div>
       <div class="set"><span>Daily goal<small>Answers per day</small></span><button type="button" data-goal>${S.set.goal}</button></div>
-      <div class="set"><span>Speed<small>How fast it moves on after a right answer. Article cards wait for you</small></span><button type="button" data-speed>${['Fast', 'Normal', 'Manual'][S.set.speed]}</button></div>
+      <div class="set"><span>Speed<small>How fast right answers move on (scales with text). Wrong answers wait; tap feedback or audio to pause</small></span><button type="button" data-speed>${['Fast', 'Normal', 'Manual'][S.set.speed]}</button></div>
     </div></div>
     <div class="prog-card" data-seg="prints"><h2>Your prints</h2>
       <p class="lead">${S.posters.length ? `${S.posters.length} finished across 6 German landscapes (3 seasonal editions each). Tap any earned print to download or use as your theme.` : 'Every right answer prints one colour. Twenty finish a landscape.'}</p>

@@ -139,8 +139,9 @@ button.pill:hover{background:var(--block);color:var(--ink)}
 .daily-story{display:flex;flex-direction:column;gap:16px}.daily-story .story-quiz{margin-top:12px;gap:18px}.daily-story h3{font-size:24px}
 
 /* The verdict: one solid block of green or red */
-.back{min-height:136px;border-radius:var(--cut);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:end;padding:18px 22px;visibility:hidden}
+.back{position:relative;overflow:hidden;min-height:136px;border-radius:var(--cut);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;align-items:end;padding:18px 22px;visibility:hidden}
 .back.on{visibility:visible;color:#fff;animation:drop .14s}.back.yes{background:var(--ok)}.back.no{background:var(--no)}
+.back-timer{position:absolute;left:0;right:0;top:0;height:4px;background:#ffffff30;pointer-events:none}.back-timer i{display:block;height:100%;background:#ffffffc8;transform-origin:left;transform:scaleX(1);will-change:transform}.back-timer.paused{opacity:.35}
 .tag{font-weight:600}.tag span{font-weight:500;margin-left:10px}
 .sol{font:700 clamp(23px,1.9vw,31px)/1.25 var(--d);margin-top:2px;overflow-wrap:break-word}.sol s{opacity:.8;text-decoration-thickness:3px;margin-right:.5em}.back mark{background:#fff;color:var(--night)}
 .note{font-size:18px}.note.mean{font-size:23px;font-weight:500;line-height:1.35}.why{margin-top:8px;line-height:1.45}
