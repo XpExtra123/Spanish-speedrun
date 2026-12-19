@@ -1,0 +1,378 @@
+// node test/check.js : checks patterns, words, stories, grammar labs, placement, and tens of thousands of generated cards.
+const fs = require('fs'), path = require('path'), js = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
+new Function('fail', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'prints.js', 'engine.js', 'casual.js'].map(js).join('\n') + `
+const bad = {}; const flag = (why, c) => { (bad[why] ??= new Set()).add(typeof c === 'string' ? c : c.key + ' | ' + c.q + ' | ' + JSON.stringify(c.opts || c.toks) + ' | ' + JSON.stringify(c.a)); };
+const ids = PATTERNS.map(p => p.id);
+ids.filter(i => !ROUTE.includes(i)).forEach(i => flag('not on the route', i));
+ROUTE.filter((x, i) => !ids.includes(x) || ROUTE.indexOf(x) !== i).forEach(i => flag('bad route entry', i));
+for (const p of PATTERNS) {
+  for (const k of ['formula', 'hook', 'rule', 'tag']) if (!p[k]) flag('pattern missing ' + k, p.id);
+}
+const test = (c, p) => {
+  for (const k of ['ask', 'full', 'ev', 'say', 'kind', 'key']) if (!c[k]) flag('missing ' + k, c);
+  if (!c.q && !c.hear) flag('no question', c);
+  if (/undefined|\\bnull\\b(?! acht| Uhr)|NaN/.test([c.q, c.sub, c.full, c.en, c.opts].join(' ').replace('null = ', ''))) flag('broken text', c);
+  if ((c.full.match(/\\*/g) || []).length % 2) flag('odd stars', c);
+  if (c.kind === 'pick' || c.kind === 'fix') {
+    if (c.opts.filter(o => o === c.a).length !== 1) flag('answer not offered once', c);
+    if (new Set(c.opts).size !== c.opts.length) flag('duplicate options', c);
+    if (c.opts.length < 2) flag('too few options', c);
+    if (c.opts.some(o => /\\*/.test(o))) flag('star in option', c);
+  }
+  if (c.kind === 'type' && !c.a.every(Boolean)) flag('no typed answer', c);
+  if (c.kind === 'type' && judge(c.a[0], c.a, c) !== 'right') flag('typed answer rejected', c);
+  if (c.kind === 'speak' && (!c.a.every(Boolean) || !judgeSpeech([c.a[0]], c.a, c).ok)) flag('speak answer rejected', c);
+  if (c.kind === 'build' && c.a.some(a => a.split(' ').sort().join() !== c.toks.join(' ').split(' ').sort().join())) flag('tiles do not match', c);
+  // The direction tag must match what is asked: a German answer never says "to English", and a translation always has a tag
+  if (c.dir && !/^(de-en|en-de|de-no|no-de)$/.test(c.dir)) flag('bad direction', c);
+  if (/^(Say it in German|Type it in German|Build the sentence|Official 24-hour time)$/.test(c.ask) && !/^(en|no)-de$/.test(c.dir || '')) flag('should go into German', c);
+  if (c.ask === 'What does it mean?' && c.dir !== 'de-en') flag('should go into English', c);
+  if (/^(Fill the gap|Fix the mistake|der, die or das\\?|Read it aloud|Use it in the sentence|Complete the sentence)/.test(c.ask) && c.dir) flag('stays in German but has a direction', c);
+  const h = getHint(c, p); if (!h || typeof h.text !== 'string' || !h.text) flag('bad hint', c);
+  const em = explainMiss(c, c.opts?.[0] || '', p); if (typeof em !== 'string') flag('bad explainMiss', c); if (p?.hook && em === p.hook) flag('tip is not about this card', c); if (p && !em) flag('no tip on a miss', c);
+};
+let n = 0;
+for (const p of PATTERNS) { for (const t of [false, true]) for (let k = 0; k < (p.gen ? 350 : p.items.length * 6); k++, n++) test(patternCard(p, p.gen ? -1 : k % p.items.length, t, true), p); }
+for (const w of WORDS) for (let b = 0; b < 5; b++, n++) test(wordCard(w, b, { type: true, audio: true, speak: true }), null);
+// Every word must have a context example sentence, starting with story lines
+{
+  let fromStory = 0;
+  for (const w of WORDS) {
+    const ex = getWordExample(w);
+    if (!ex && !w.framed) continue;
+    if (!ex || !ex.de || !ex.en || !ex.q || !ex.match) flag('missing word example', w.id);
+    else if (ex.fromStory) fromStory++;
+    const cl = wordCard(w, 4, { type: true, audio: true, speak: true, forceMode: 'cloze' });
+    test(cl, null);
+    const sp = wordCard(w, 4, { type: true, audio: true, speak: true, forceMode: 'speak' });
+    test(sp, null);
+    const dc = wordCard(w, 3, { type: true, audio: true, speak: true, forceMode: 'dictate' });
+    test(dc, null);
+  }
+  if (fromStory < 200) flag('too few story examples', String(fromStory));
+  // Production ratio check on strong words (box 4)
+  let prod = 0, clozeCnt = 0;
+  const framed = WORDS.filter(w => w.framed); // casual phrases have no example sentence
+  for (let i = 0; i < 400; i++) {
+    const c = wordCard(framed[i % framed.length], 4, { type: true, audio: true, speak: true });
+    if (c.kind !== 'pick') prod++;
+    if (c.mode === 'cloze') clozeCnt++;
+  }
+  if (prod < 300) flag('box 4 words too little production', prod + '/400');
+  if (clozeCnt < 100) flag('box 4 words too few sentence cloze', clozeCnt + '/400');
+  // Speech grading checks
+  if (!judgeSpeech(['der Hund'], ['Hund'], { g: 'r' }).ok) flag('judgeSpeech basic', 'der Hund');
+  if (!judgeSpeech(['Ich habe 2 Hunde'], ['Ich habe zwei Hunde']).ok) flag('judgeSpeech numbers', '2/zwei');
+  if (judgeSpeech(['völlig falsch'], ['der Tisch'], { g: 'r' }).ok) flag('judgeSpeech false positive', 'wrong');
+}
+for (const w of WORDS) {
+  if (!w.en || !w.de) flag('word without meaning', w.id);
+  if (!w.g && w.pl) flag('plural on a non-noun', w.id);
+  if (/[res]/.test(w.g) && w.g && !w.pl) flag('noun without plural', w.id);
+  if (w.g && w.g !== 'p' && !/^[A-ZÄÖÜ]/.test(w.de)) flag('noun in lower case', w.id);
+}
+const byG = {};
+for (const p of PATTERNS) for (const x of p.items) if (x.k === 'gender') (byG[bare(x.de)] ??= new Set()).add(x.g);
+for (const w of WORDS) if (byG[w.de] && 'res'.includes(w.g) && w.g) byG[w.de].add(w.g);
+for (const p of PATTERNS) for (const x of p.items) if (p.opts === 'plural') { const [a, nw] = x.left.split(' '), w = WORDS.find(y => y.de === nw && ART[y.g] === a); if (w && w.pl !== bare(x.a)) flag('plural disagrees', nw + ': ' + w.pl + ' / ' + bare(x.a)); }
+for (const [k, v] of Object.entries(byG)) if (v.size > 1) flag('two genders', k);
+
+// Stories checks
+for (const s of STORIES) {
+  if (!s.title || !s.level || !s.sentences.length) flag('bad story', s.id);
+  for (const pid of s.patterns) if (!PAT[pid]) flag('story bad pattern', s.id + ':' + pid);
+  for (const st of s.sentences) if (!st.de || !st.en) flag('story empty sentence', s.id);
+  for (const st of s.sentences) if (!s.cast?.[st.by]) flag('story line without a speaker', s.id + ': ' + st.de);
+  for (const [name, [sex, en]] of Object.entries(s.cast || {})) if (!'mf'.includes(sex) || !en || !s.sentences.some(st => st.by === name)) flag('bad story cast', s.id + ': ' + name);
+  for (const q of s.quiz) {
+    if (!q.opts.includes(q.a)) flag('story quiz answer missing', s.id + ':' + q.q);
+    if (new Set(q.opts).size !== q.opts.length) flag('story quiz dup opts', s.id + ':' + q.q);
+  }
+}
+
+// Story voices: a real man or woman where the device has one, a shifted pitch where it does not
+{
+  const V = (name, lang = 'de-DE') => ({ name, lang }), goog = V('Google Deutsch'), katja = V('Microsoft Katja Online (Natural) - German (Germany)'), conrad = V('Microsoft Conrad Online (Natural) - German (Germany)'), jonas = V('Microsoft Jonas Online (Natural) - German (Austria)', 'de-AT'), plain = V('German Germany');
+  const is = (why, got, voice, shifted) => { if (got.voice !== voice || (got.pitch !== 1) !== shifted) flag('castVoice ' + why, got.voice?.name + ' ' + got.pitch); };
+  is('edge man', castVoice('m', [jonas, katja, conrad], katja), conrad, false);
+  is('edge woman', castVoice('f', [jonas, katja, conrad], katja), katja, false);
+  is('chrome man', castVoice('m', [goog], goog), goog, true);
+  is('chrome woman', castVoice('f', [goog], goog), goog, false);
+  if (castVoice('m', [plain], plain).pitch >= castVoice('f', [plain], plain).pitch) flag('castVoice unknown', 'same pitch');
+}
+
+// Grammar lab checks
+for (const det of ['def', 'indef', 'poss', 'none']) {
+  for (const cas of ['n', 'a', 'd', 'g']) {
+    for (const g of ['r', 'e', 's', 'p']) {
+      const r = declinePhrase(det, cas, g, 'groß', 0);
+      if (!r.full || /undefined|NaN/.test(r.full + r.why)) flag('bad declinePhrase', [det, cas, g].join(':'));
+    }
+  }
+}
+for (let i = 0; i < NOUNS.length; i++) {
+  const n = NOUNS[i];
+  const r = declinePhrase('def', 'n', n.g, 'neu', i);
+  if (r.det !== DEF[n.g].n) flag('declinePhrase gender mismatch', n.n + ':' + r.full);
+  const p = declinePhrase('def', 'd', 'p', 'neu', i);
+  if (p.det !== 'den') flag('declinePhrase plural dative', n.n + ':' + p.full);
+}
+const allVerbs = uniq([...Object.keys(SPECIAL_VERBS), ...REG.map(v => v[0]), ...STEM.map(v => v[0]), ...STRONG.map(v => v.inf)]);
+for (const inf of allVerbs) {
+  const v = conjugateFull(inf);
+  if (!v.present || v.present.length !== 6 || !v.past || v.past.length !== 6 || /undefined|NaN/.test(v.present.join(' ') + v.past.join(' ') + v.perfect + v.konj2)) flag('bad conjugateFull', inf);
+  if (/(?:durf|wuss|brach|dach|kann|rann|soll|woll|moch)teen\b/.test(v.past.join(' '))) flag('conjugateFull double-e past', inf + ':' + v.past.join(','));
+  if (v.bracket[0] === 'Ich' && (v.bracket[1] === 'hat' || v.bracket[1] === 'ist')) flag('conjugateFull Ich hat/ist', inf + ':' + v.bracket.join(' '));
+}
+const eq = (label, got, want) => { if (got !== want) flag('regression ' + label, got + ' !== ' + want); };
+{
+  const v = conjugateFull('dürfen');
+  eq('dürfen ich', v.present[0], 'darf'); eq('dürfen du', v.present[1], 'darfst'); eq('dürfen wir past', v.past[3], 'durften'); eq('dürfen konj2', v.konj2, 'dürfte');
+}
+{
+  const v = conjugateFull('wissen');
+  eq('wissen ich', v.present[0], 'weiß'); eq('wissen du', v.present[1], 'weißt'); eq('wissen wir past', v.past[3], 'wussten'); eq('wissen konj2', v.konj2, 'wüsste');
+}
+{
+  const v = conjugateFull('raten');
+  eq('raten du', v.present[1], 'rätst'); eq('raten er', v.present[2], 'rät');
+}
+{
+  const v = conjugateFull('lassen');
+  eq('lassen du', v.present[1], 'lässt'); eq('lassen er', v.present[2], 'lässt');
+}
+{
+  const v = conjugateFull('umsteigen');
+  eq('umsteigen ich', v.present[0], 'steige um'); eq('umsteigen er', v.present[2], 'steigt um');
+  if (!v.sub[2].includes('umsteigt')) flag('regression umsteigen sub', v.sub.join(' '));
+}
+{
+  const v = conjugateFull('kommen');
+  eq('kommen konj2', v.konj2, 'käme');
+}
+
+// Typing nudge & article-preserving judge checks
+eq('nudge umlaut', typingNudge('tur', ['Tür'], { g: 'e', full: 'die Tür' }), 'Right! Mind the umlaut.');
+eq('nudge typo', typingNudge('schreibem', ['schreiben'], {}), 'Close! Watch the spelling.');
+eq('nudge noun cap', typingNudge('hund', ['Hund'], { g: 'r', full: 'der Hund' }), 'Right! Remember German nouns are capitalized.');
+eq('nudge stem', typingNudge('machst', ['machen'], {}), 'Right stem — check the ending!');
+eq('judge noun optional art', judge('der Hund', ['Hund']), 'right');
+eq('judge genitive keeps art ok', judge('der Frau', ['der Frau']), 'right');
+eq('judge genitive keeps art wrong', judge('die Frau', ['der Frau']), 'wrong');
+eq('judge genitive bare wrong', judge('Frau', ['der Frau']), 'wrong');
+eq('wrong art judge', judge('die Hund', ['Hund'], { g: 'r', full: 'der Hund' }), 'wrong-art');
+if (!typingNudge('die Hund', ['Hund'], { g: 'r', full: 'der Hund' }).includes('wrong article')) flag('wrong art nudge', 'die Hund');
+eq('right art judge', judge('der Hund', ['Hund'], { g: 'r', full: 'der Hund' }), 'right');
+
+// Fix cards must never include the wrong prompt sentence as an option
+for (const p of PATTERNS) {
+  for (let i = 0; i < p.items.length; i++) {
+    const it = p.items[i];
+    if (it.k !== 'fix') continue;
+    const c = patternCard(p, i, false, false);
+    if (c.opts.length < 3) flag('fix too few opts', p.id + ':' + i);
+    if (c.opts.includes(it.wrong)) flag('fix includes wrong prompt', p.id + ':' + i);
+  }
+}
+
+// Fading gender hint check
+{
+  const c = patternCard(PAT.c1, -1, false, false, { hideGender: true });
+  if (c.sub) flag('hideGender did not clear sub', c.key);
+  if (!c.genderHint) flag('hideGender missing genderHint', c.key);
+  if (!/der|die|das/.test(getHint(c, PAT.c1).text)) flag('hideGender hint missing article', c.key);
+}
+
+// detectConfusion check
+eq('detectConfusion dem/den', detectConfusion({ a: 'dem' }, 'den'), 'dem ↔ den');
+
+// declinePhrase sentence & patternId check
+{
+  const dp = declinePhrase('def', 'a', 'r', 'groß', 0);
+  if (!dp.sentence || !dp.sentence.includes(dp.full)) flag('declinePhrase sentence', dp.sentence);
+  if (!PAT[dp.patternId]) flag('declinePhrase patternId', String(dp.patternId));
+}
+
+// Inflected Read Studio lookup checks
+if (!lookupWord('kleinen', STORIES[1])) flag('lookupWord adj', 'kleinen');
+if (!lookupWord('trinke', STORIES[2])) flag('lookupWord verb', 'trinke');
+if (!lookupWord('sieben', STORIES[2])) flag('lookupWord number', 'sieben');
+if (!lookupWord('Freunden', STORIES[2])) flag('lookupWord dative pl', 'Freunden');
+if (!lookupWord('abfuhr', STORIES[3])) flag('lookupWord sep verb', 'abfuhr');
+if (!PAT[verbPatternId('sprechen')] || !PAT[verbPatternId('machen')] || !PAT[verbPatternId('können')]) flag('verbPatternId', 'missing');
+
+// World focus & non-build safety checks
+for (const [wid] of WORLDS) {
+  const wl = PATTERNS.filter(p => p.world === wid);
+  if (!wl.length) flag('empty world', wid);
+  else patternCard(wl[0]);
+}
+for (const id of ['w1', 'w2', 'w3', 'w4', 'w6']) {
+  if (!PAT[id]) flag('missing build-only pattern', id);
+}
+if (!PATTERNS.some(p => p.gen || p.items.some(x => x.k !== 'build'))) flag('no non-build patterns', 'all');
+
+// Placement checks
+if (PLACEMENT.length !== 10) flag('placement count', String(PLACEMENT.length));
+for (const q of PLACEMENT) if (!q.opts.includes(q.a)) flag('placement missing answer', q.q);
+eq('placement zero', scorePlacement({}).level, 'A1');
+eq('placement A1 cleared', scorePlacement({ A1: 2 }).level, 'A2');
+eq('placement A2 cleared', scorePlacement({ A1: 2, A2: 2, B1: 1 }).level, 'B1');
+eq('placement slip on A1 tolerated', scorePlacement({ A1: 1, A2: 2, B1: 2 }).level, 'B2');
+eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).level, 'C1');
+// B1 placement must skip A1/A2 words AND spread reviews out (no 82-card spike on one day!)
+{
+  const now = 1766000000000, DAY = 24 * 36e5;
+  const st = { from: 0, p: {}, w: {}, set: { onboarded: false } };
+  const res = scorePlacement({ A1: 2, A2: 2, B1: 1 });
+  applyPlacement(st, res, now);
+  const first30Unseen = WORDS.filter(w => !st.w[w.id]).slice(0, 30);
+  if (first30Unseen.some(w => w.level === 'A1' || w.level === 'A2')) flag('B1 placement still shows easy words', first30Unseen.map(w => w.level).join(','));
+  const byDay = {};
+  for (const ps of Object.values(st.p)) {
+    const d = Math.floor((ps.due - now) / DAY);
+    byDay[d] = (byDay[d] || 0) + 1;
+  }
+  for (const ws of Object.values(st.w)) {
+    const d = Math.floor((ws[1] - now) / DAY);
+    byDay[d] = (byDay[d] || 0) + 1;
+  }
+  const maxOneDay = Math.max(0, ...Object.values(byDay));
+  if (maxOneDay > 12) flag('placement review spike', 'max ' + maxOneDay + ' due on one day');
+}
+
+// Multi-device CRDT sync check: 30 answers on device A + 20 on device B = 50 (not 30!)
+{
+  const makeDevState = (did, n, okCnt, xpVal, day, patId) => ({
+    at: 1000, ans: n, ok: okCnt, xp: xpVal, best: 5, combo: 2, from: 0,
+    fill: okCnt % 20, seed: Math.floor(okCnt / 20) + 1, posters: Array.from({ length: Math.floor(okCnt / 20) }, (_, i) => i + 1),
+    days: { [day]: n }, newDays: { [day]: 3 },
+    dev: { [did]: { ans: n, ok: okCnt, xp: xpVal, printOk: okCnt, days: { [day]: n }, newDays: { [day]: 3 }, p: { [patId]: { n, ok: okCnt } }, conf: { vocab: { n, miss: n - okCnt } } } },
+    p: { [patId]: { n, ok: okCnt, h: '11111111', c: 900, t: 1000, box: 1, due: 5000 } },
+    w: {}, conf: { vocab: { n, miss: n - okCnt } }, stories: {}, pb: {}, set: {},
+  });
+  const devA = makeDevState('d_aaaaaaaa', 30, 25, 300, '2026-12-19', 'd1');
+  const devB = makeDevState('d_bbbbbbbb', 20, 17, 200, '2026-12-19', 'd1');
+  const m1 = mergeStates(devA, devB);
+  eq('sync sum ans', m1.ans, 50);
+  eq('sync sum ok', m1.ok, 42);
+  eq('sync sum xp', m1.xp, 500);
+  eq('sync sum day', m1.days['2026-12-19'], 50);
+  eq('sync sum pattern n', m1.p.d1.n, 50);
+  eq('sync sum posters', m1.posters.length, 2);
+  eq('sync sum fill', m1.fill, 2);
+  // Idempotency check
+  const m2 = mergeStates(m1, devA);
+  eq('sync idempotent ans', m2.ans, 50);
+  eq('sync idempotent day', m2.days['2026-12-19'], 50);
+}
+
+// 90-day simulated learner (30 cards/day, 85% right): must meet >= 400 words & respect CEFR word gates!
+{
+  const HOUR = 36e5, DAY = 24 * HOUR;
+  const GAPS = [6e4, 6e5, 20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 960 * HOUR, 1440 * HOUR];
+  const PGAPS = [20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 720 * HOUR, 1440 * HOUR, 2160 * HOUR];
+  const sim = { from: 0, p: {}, w: {}, newDays: {}, set: { newWords: 6 } };
+  let t = 1766000000000, totalCards = 0, prodCards = 0;
+  // Deterministic PRNG for repeatable simulation
+  let seed = 42;
+  const nextRand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let day = 0; day < 90; day++) {
+    const dk = 'd' + day;
+    const dueP = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
+    const dueW = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
+    let revTarget = Math.min(18, dueP.length + dueW.length), revDone = 0;
+    for (let cardI = 0; cardI < 30; cardI++) {
+      const ok = nextRand() < 0.85;
+      totalCards++;
+      const needNew = Math.max(0, 6 - (sim.newDays[dk] || 0));
+      let pickWord = false, preferNew = false;
+      if (revDone < revTarget && (dueP.length || dueW.length)) {
+        revDone++;
+        const dwNow = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
+        const dpNow = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
+        pickWord = dwNow.length > 0 && (!dpNow.length || nextRand() < 0.68);
+      } else {
+        const fi = frontierInfo(sim);
+        if (needNew > 0 && (!fi.id || cardI % 2 === 0 || nextRand() < 0.58)) { pickWord = true; preferNew = true; }
+        else if (fi.id && nextRand() < 0.52) { pickWord = false; }
+        else { pickWord = true; preferNew = needNew > 0; }
+      }
+      if (pickWord) {
+        const dwNow = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
+        const unseen = WORDS.filter(w => !sim.w[w.id]);
+        const w = preferNew && unseen.length ? unseen[0] : (dwNow.length ? dwNow[0] : unseen[0] || WORDS[0]);
+        const ws = sim.w[w.id], b = ws?.[0] ?? 0;
+        const card = wordCard(w, b, { type: true, audio: true, speak: true });
+        if (card.kind !== 'pick') prodCards++;
+        if (!ws) sim.newDays[dk] = (sim.newDays[dk] || 0) + 1;
+        const nb = ok ? Math.min(7, b + (ws ? 1 : 2)) : Math.max(0, b - 2);
+        sim.w[w.id] = [nb, t + (ok ? GAPS[nb] : 0), t];
+      } else {
+        const fi = frontierInfo(sim);
+        const dpNow = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
+        const pid = (revDone <= revTarget && dpNow.length) ? dpNow[0] : (fi.id || dpNow[0] || ROUTE[0]);
+        const ps = sim.p[pid] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
+        const canT = ps.c ? nextRand() < 0.72 : ps.n >= 3 && nextRand() < 0.38;
+        const card = patternCard(PAT[pid], -1, canT, true, { allowSpeak: !!ps.c });
+        if (card.kind !== 'pick') prodCards++;
+        ps.n++; ps.ok += ok ? 1 : 0; ps.h = (ps.h + (ok ? '1' : '0')).slice(-10); ps.t = t;
+        const ones8 = [...ps.h.slice(-8)].filter(x => x === '1').length;
+        if (!ps.c && ((ps.n === 5 && ps.ok === 5) || (ps.n >= 8 && ones8 >= 7))) { ps.c = t; ps.box = 1; ps.due = t + PGAPS[1]; }
+        else if (ps.c) { ps.box = ok ? Math.min(6, (ps.box || 1) + 1) : Math.max(0, (ps.box || 1) - 2); ps.due = t + (ok ? PGAPS[ps.box] : 6e5); }
+      }
+      t += 30000;
+    }
+    // Check CEFR gate invariant: never crack a level's pattern unless previous level's word gate is open
+    for (let li = 1; li < LEVEL_ORDER.length; li++) {
+      const lv = LEVEL_ORDER[li], prevLv = LEVEL_ORDER[li - 1];
+      const crackedAtLv = PATTERNS.some(p => p.level === lv && sim.p[p.id]?.c);
+      if (crackedAtLv && !levelWordStats(sim, prevLv).unlocked) {
+        flag('word gate violated', 'cracked ' + lv + ' before ' + prevLv + ' words known');
+      }
+    }
+    t += DAY - 30 * 30000;
+  }
+  const met90 = Object.keys(sim.w).length;
+  const known90 = WORDS.filter(w => (sim.w[w.id]?.[0] ?? 0) >= 3).length;
+  const cracked90 = PATTERNS.filter(p => sim.p[p.id]?.c).length;
+  const prodPct = Math.round(prodCards / totalCards * 100);
+  if (met90 < 400) flag('90-day sim too few words met', String(met90));
+  if (prodPct < 35) flag('90-day sim too little production', prodPct + '%');
+  console.log('90-day sim (30/day, 85%): ' + met90 + ' words met, ' + known90 + ' known, ' + cracked90 + ' patterns cracked, ' + prodPct + '% production cards');
+}
+
+// Casual page checks
+{
+  const named = CASUAL_GROUPS.flatMap(g => g[2]), have = THEMES.filter(t => t.casual).map(t => t.name);
+  for (const n of named) if (!have.includes(n)) flag('casual group without theme', n);
+  for (const n of have) if (!named.includes(n)) flag('casual theme not on the page', n);
+  for (const c of CHATS) for (const l of c.lines) if (l.length < 3 || l.length > 4 || l.some(x => x === '')) flag('broken chat line', c.id);
+  for (const t of THEMES.filter(t => t.name === 'Text abbreviations')) for (const w of t.words) if (/^Short for/.test(w.note) && !w.long) flag('abbreviation without long form', w.id);
+  for (const g of CASUAL_GROUPS) if (!groupWords(g[0]).length) flag('empty casual group', g[0]);
+  if (CASUAL.length < 1850 || WORDS.length < 6200) flag('vocabulary shrank', WORDS.length + '/' + CASUAL.length);
+  for (const w of WORDS) if (/[~=;]/.test(w.de + w.en + w.note)) flag('stray separator', w.id);
+}
+
+// Prints checks (6 base prints x 3 seasonal editions = 18)
+if (PRINTS.length !== 6) flag('prints count', String(PRINTS.length));
+if (TOTAL_EDITIONS !== 18) flag('editions count', String(TOTAL_EDITIONS));
+for (let s = 1; s <= TOTAL_EDITIONS; s++) {
+  const { print } = getPrintMeta(s);
+  if (!print.id || !print.title || print.layers.length !== 20) flag('bad print', print.id);
+  for (const n of [0, 1, 10, 20]) {
+    const svg = renderPrintSvg(s, n, n === 10, 't-' + s + '-' + n);
+    if (!svg.includes('<svg') || /undefined|NaN/.test(svg)) flag('bad print svg', print.id + ':' + n);
+  }
+}
+{
+  const e1 = getPrintMeta(1).print, e2 = getPrintMeta(7).print, e3 = getPrintMeta(13).print;
+  if (e1.inks.night === e2.inks.night && e1.accent === e2.accent) flag('edition 2 same as 1', 'alpen');
+  if (e1.inks.night === e3.inks.night && e1.accent === e3.accent) flag('edition 3 same as 1', 'alpen');
+  if (e2.inks.night === e3.inks.night && e2.accent === e3.accent) flag('edition 3 same as 2', 'alpen');
+}
+
+console.log(PATTERNS.length + ' patterns, ' + WORDS.length + ' words, ' + STRONG.length + ' strong verbs, ' + STORIES.length + ' stories, ' + PRINTS.length + ' prints, ' + n + ' cards checked');
+for (const [k, v] of Object.entries(bad)) console.log('\\n' + k + ' (' + v.size + ')\\n  ' + [...v].slice(0, 12).join('\\n  '));
+if (Object.keys(bad).length) process.exitCode = 1; else console.log('All good.');
+`)();

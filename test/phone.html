@@ -1,0 +1,4 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Phone sizes</title><body style="margin:0;display:flex;gap:14px;background:#888"><script>
+const v=new URLSearchParams(location.search).get('v')||'play,patterns,read,blitz,tables';
+for(const x of v.split(',')){const f=document.createElement('iframe');f.src='../index.html?'+Math.random()+'#'+x;f.style='width:375px;height:780px;border:0;flex:none';document.body.append(f)}
+</script>

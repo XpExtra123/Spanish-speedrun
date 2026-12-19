@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset="utf-8"><title>All prints</title>
+<style>body{margin:0;background:#222;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:8px}svg{width:100%;display:block}.w{grid-column:span 3}</style>
+<!-- Every print at 20, 9 and 0 blocks, then as a wide strip. -->
+<body><script src="../js/prints.js"></script><script>
+const add=(h,c='')=>{const d=document.createElement('div');d.className=c;d.innerHTML=h;document.body.append(d)};
+const only=+new URLSearchParams(location.search).get('s');
+if(only){document.body.style.gridTemplateColumns='1fr 1fr 1fr';for(const n of [20,9,0])add(renderPrintSvg(only,n,false,'o'+n));}
+else{for(const n of [20,9,0])for(let s=1;s<7;s++)add(renderPrintSvg(s,n,false,'p'+n));
+for(let s=1;s<7;s++)add(renderPrintSvg(s,20,false,'w','-400 150 1200 200'),'w')}
+</script>
