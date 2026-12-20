@@ -61,7 +61,8 @@ function judge(typed, accepted, card = null) {
   if (accepted.some(a => lf(a) === lt)) return 'right';
   const ft = fl(typed);
   if (accepted.some(a => fl(a) === ft)) return 'umlaut';
-  if (lt.length >= 5 && accepted.some(a => { const la = lf(a); return la.length >= 5 && levenshtein(lt, la) === 1; })) return 'typo';
+  const room = card?.sent ? Math.max(1, Math.floor(lt.length / 15)) : 1;
+  if (lt.length >= 5 && accepted.some(a => { const la = lf(a); return la.length >= 5 && levenshtein(lt, la) <= room; })) return 'typo';
   return 'wrong';
 }
 function speechNorm(s) {
@@ -671,6 +672,13 @@ const PLACEMENT = [
 const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1'];
 const LEVEL_IDX = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4 };
 const WORD_GATE_RATIO = 0.4;
+// Words a level needs before the next level's grammar opens, at most. 40% of A1 alone was 327 words, which kept learners on A1 grammar for months.
+const WORD_GATE_CAP = 120;
+// The Decoder (English th = German d, and so on) is one idea. After this many sound shifts are cracked, the rest are skipped on the route.
+// They stay open under Patterns. Spelling rules and false friends are not sound shifts, so they stay.
+const DECODE_ENOUGH = 3, DECODE_KEEP = new Set(['pron', 'false']);
+const isShift = p => p?.world === 'decode' && !DECODE_KEEP.has(p.id);
+const decoderDone = state => PATTERNS.filter(p => isShift(p) && state.p?.[p.id]?.c).length >= DECODE_ENOUGH;
 
 function scorePlacement(hitsByLevel) {
   const order = LEVEL_ORDER;
@@ -995,6 +1003,23 @@ function getWordExample(w) {
   return _WORD_EX[w.id] || null;
 }
 
+/* ---------- Whole-sentence cards, made from each word's example sentence ---------- */
+const sentToks = de => de.replace(/[.?!…]+$/, '').trim().split(/\s+/);
+const sentEnd = de => (de.match(/[.?!…]+$/) || [''])[0];
+let _EX_POOL = null;
+const exPool = () => _EX_POOL ??= uniq(WORDS.map(getWordExample).filter(e => e && e.de && e.en)).filter((e, i, a) => a.findIndex(x => x.de === e.de) === i);
+// Wrong meanings for a heard sentence: other example sentences that share German words with it, so you have to
+// actually hear the difference. Then sentences from the same theme, then any.
+const _EX_KEYS = new Map();
+const exKeys = e => { let k = _EX_KEYS.get(e); if (!k) _EX_KEYS.set(e, k = new Set(cleanText(e.de).split(' ').filter(t => t.length >= 3))); return k; };
+function sentDecoys(w, ex) {
+  const ok = e => e && e.de !== ex.de && cleanText(e.en) !== cleanText(ex.en);
+  const mine = exKeys(ex), pool = exPool().filter(ok);
+  const overlap = shuffle(pool.map(e => [e, [...exKeys(e)].filter(t => mine.has(t)).length]).filter(([, n]) => n > 0)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e]) => e);
+  const near = shuffle(WORDS.filter(x => x !== w && x.theme === w.theme).map(getWordExample).filter(ok));
+  return [...overlap, ...near.slice(0, 2), ...shuffle(pool).slice(0, 3)].map(e => e.en);
+}
+
 function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, forceMode = '' } = {}) {
   const ex = getWordExample(w);
   const c = { key: 'w:' + w.id, src: { t: 'w', id: w.id }, kind: 'pick', say: sayOf(w), full: withArt(w) + (w.pl && w.pl !== '-' ? `, die ${w.pl}` : ''), en: w.en, g: w.g, sub: '', example: ex };
@@ -1004,27 +1029,34 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
   const canTypeWord = type && w.pos !== 'p' && w.de.replace(/^sich /, '').split(' ').length < 3;
   const canDictate = audio && canTypeWord && !w.long && !w.de.includes('...');
   const canSpeakWord = speak && !w.long && !w.de.includes('...');
+  const sent = ex && ex.de && ex.en ? ex : null, nToks = sent ? sentToks(sent.de).length : 0;
+  const canBuild = nToks >= 4 && nToks <= 9;
+  const canHearSent = audio && !!sent && nToks >= 3;
+  const canDictSent = audio && type && nToks >= 3 && nToks <= 8 && sent.de.length <= 60;
 
   let modes;
   if (box <= 0) {
     modes = ['de'];
   } else if (box === 1) {
-    modes = ['en', ...(ART[w.g] ? ['art'] : []), ...(canTypeWord ? ['type', ...(typeMore ? ['type'] : [])] : ['de']), ...(canCloze ? ['cloze'] : [])];
+    modes = ['en', ...(ART[w.g] ? ['art'] : []), ...(canTypeWord ? ['type', ...(typeMore ? ['type'] : [])] : ['de']), ...(canCloze ? ['cloze'] : []), ...(canBuild ? ['sbuild'] : [])];
   } else if (box === 2) {
+    // From the second meeting on, most cards are whole sentences: build it, hear it, fill it.
     modes = [
-      ...(canTypeWord ? ['type', 'type', 'type'] : ['en']),
+      ...(canTypeWord ? ['type', 'type'] : ['en']),
       ...(canCloze ? ['cloze', 'cloze'] : []),
-      ...(canDictate ? ['dictate', 'dictate'] : audio ? ['hear'] : []),
+      ...(canBuild ? ['sbuild', 'sbuild'] : []),
+      ...(canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio ? ['hear'] : []),
       ...(canSpeakWord ? ['speak'] : []),
       ...(ART[w.g] ? ['art'] : []),
       ...(w.pl && w.pl !== '-' ? ['pl'] : []),
     ];
   } else {
-    // Box 3+: strong words shift to sentence use (cloze), typing, dictation, speaking & typed plurals
+    // Box 3+: strong words are used in sentences: build, cloze, sentence dictation, speaking & typed plurals
     modes = [
-      ...(canCloze ? ['cloze', 'cloze', 'cloze', 'cloze'] : []),
-      ...(canTypeWord ? ['type', 'type'] : ['en']),
-      ...(canDictate ? ['dictate', 'dictate'] : audio ? ['hear'] : []),
+      ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []),
+      ...(canBuild ? ['sbuild', 'sbuild', 'sbuild'] : []),
+      ...(canDictSent ? ['sdict', 'sdict'] : canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio ? ['hear'] : []),
+      ...(canTypeWord ? ['type'] : ['en']),
       ...(canSpeakWord ? ['speak', 'speak'] : []),
       ...(w.pl && w.pl !== '-' ? ['pl'] : []),
     ];
@@ -1073,6 +1105,16 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
       say: withArt(w),
     });
   }
+  if (mode === 'sbuild') {
+    const toks = sentToks(sent.de);
+    Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: sent.en, toks: shuffle(toks), end: sentEnd(sent.de), a: [toks.join(' ')], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, sub: '', sent: true });
+  }
+  if (mode === 'shear') {
+    Object.assign(c, { ask: 'Listen. What does it mean?', dir: 'de-en', q: '', hear: true, opts: few(sent.en, sentDecoys(w, sent)), a: sent.en, full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, en: sent.en, sent: true });
+  }
+  if (mode === 'sdict') {
+    Object.assign(c, { kind: 'type', hear: true, ask: 'Listen and type the sentence', q: '', a: [sent.de], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, en: sent.en, sent: true });
+  }
   if (mode === 'cloze') {
     if (canCloze) {
       const target = ex.match;
@@ -1116,7 +1158,7 @@ function levelWordStats(state, lv) {
   const list = WORDS.filter(w => w.level === lv);
   const knownCount = list.filter(w => (state.w?.[w.id]?.[0] ?? 0) >= 3).length;
   const metCount = list.filter(w => !!state.w?.[w.id]).length;
-  const required = Math.max(1, Math.ceil(list.length * WORD_GATE_RATIO));
+  const required = Math.max(1, Math.min(WORD_GATE_CAP, Math.ceil(list.length * WORD_GATE_RATIO)));
   return { level: lv, total: list.length, known: knownCount, met: metCount, required, unlocked: knownCount >= required };
 }
 function maxUnlockedLevelIdx(state) {
@@ -1130,8 +1172,10 @@ function maxUnlockedLevelIdx(state) {
 function frontierInfo(state) {
   const maxLvIdx = maxUnlockedLevelIdx(state);
   let blockedCandidate = null;
+  const skipShifts = decoderDone(state);
   for (let i = 0; i < ROUTE.length; i++) {
     const id = ROUTE[(state.from + i) % ROUTE.length], s = state.p?.[id];
+    if (skipShifts && isShift(PAT[id])) continue;
     if (!s?.c && (s?.n || 0) < 30) {
       const pLvIdx = LEVEL_IDX[PAT[id].level] ?? 0;
       if (pLvIdx <= maxLvIdx) return { id, blockedBy: null };

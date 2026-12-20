@@ -477,7 +477,9 @@ const HOUR = 36e5, GAPS = [6e4, 6e5, 20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOU
 const PGAPS = [20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 720 * HOUR, 1440 * HOUR, 2160 * HOUR];
 const pst = id => S.p[id] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
 const ones = h => [...h].filter(x => x === '1').length;
-const cracks = s => (s.n === 5 && s.ok === 5) || (s.n >= 8 && ones(s.h.slice(-8)) >= 7);
+const cracks = (s, id) => (isShift(PAT[id]) && s.n === 3 && s.ok === 3) || (s.n === 5 && s.ok === 5) || (s.n >= 8 && ones(s.h.slice(-8)) >= 7);
+// A cracked sound shift starts far out in review: it is one idea, and it needs no drilling.
+const crackBox = id => isShift(PAT[id]) ? 4 : 1;
 const strength = id => { const s = S.p[id]; if (!s?.c) return 0; const good = ones(s.h) / Math.max(1, s.h.length); return s.ok >= 35 && good >= .9 ? 3 : s.ok >= 15 && good >= .8 ? 2 : 1; };
 const duePatterns = () => { const now = NOW(); return Object.keys(S.p).filter(id => S.p[id].c && (S.p[id].due || 0) <= now); };
 const dueWords = () => { const now = NOW(); return WORDS.filter(w => S.w[w.id] && S.w[w.id][1] <= now); };
@@ -515,7 +517,7 @@ function ensureDailyRun(forceFresh = false) {
   }
   const dueCnt = duePatterns().length + dueWords().length;
   const goal = S.set.goal || 30;
-  const reviewTarget = Math.min(Math.round(goal * 0.6), dueCnt);
+  const reviewTarget = Math.min(Math.round(goal * 0.45), dueCnt);
   const newTarget = Math.max(8, goal - reviewTarget);
   S.daily = {
     day: today,
@@ -599,8 +601,8 @@ function recordOutcome(card, ok, choseText = '') {
 }
 function pcard(id, allowTypeOverride = null) {
   const p = PAT[id], s = pst(id), tm = S.set.typeMode;
-  if (!p.gen && s.n < 3 && !s.c) return patternCard(p, s.n % p.items.length, false, false);
-  const canType = allowTypeOverride ?? (tm === 'off' ? false : tm === 'more' ? (s.c ? Math.random() < .9 : s.n >= 2 && Math.random() < .75) : (s.c ? Math.random() < .72 : s.n >= 3 && Math.random() < .38));
+  if (!p.gen && s.n < 2 && !s.c) return patternCard(p, s.n % p.items.length, false, false);
+  const canType = allowTypeOverride ?? (tm === 'off' ? false : tm === 'more' ? (s.c ? Math.random() < .9 : s.n >= 2 && Math.random() < .75) : (s.c ? Math.random() < .8 : s.n >= 2 && Math.random() < .6));
   const allowAudio = canListenNow() && (s.c || (p.world === 'num' && s.n >= 2));
   const allowSpeak = canSpeakNow() && s.c;
   const hideGender = strength(id) >= 2;
@@ -708,11 +710,9 @@ function pick() {
     }
     if (dr.stage === 'new') {
       const fi = frontierInfo(S), needW = newWordsNeed();
-      // Prioritize daily new words so learner reliably hits daily new word target
-      if (needW > 0 && (!fi.id || dr.newDone % 2 === 0 || Math.random() < .58)) {
-        return wcard(WORDS, '', true);
-      }
-      if (fi.id && Math.random() < .52) return pcard(fi.id);
+      // Every other new card is a new word, so the daily word target is met; the rest go to the next grammar pattern.
+      if (needW > 0 && (!fi.id || dr.newDone % 2 === 0)) return wcard(WORDS, '', true);
+      if (fi.id && Math.random() < .8) return pcard(fi.id);
       const dw = dueWords();
       if (dw.length && Math.random() < .65) return wcard(dw);
       return wcard(WORDS, '', needW > 0);
@@ -745,11 +745,11 @@ function pick() {
   }
   const fi = frontierInfo(S), f = fi.id, needW = newWordsNeed(), r = Math.random();
   const dw = dueWords(), dp = duePatterns();
-  if (needW > 0 && r < .36) return wcard(WORDS, '', true);
-  if (dw.length && r < .62) return wcard(dw);
-  if (f && (S.ans < 4 || r < (pst(f).n < 5 ? .82 : .76))) return pcard(f);
-  if (dp.length && r < .88) return pcard(any(dp));
-  const back = Object.keys(S.p).filter(id => id !== f && S.p[id].n > 4);
+  if (f && (S.ans < 4 || r < .42)) return pcard(f);
+  if (needW > 0 && r < .66) return wcard(WORDS, '', true);
+  if (dw.length && r < .84) return wcard(dw);
+  if (dp.length && r < .9) return pcard(any(dp));
+  const back = Object.keys(S.p).filter(id => id !== f && S.p[id].n > 4 && !isShift(PAT[id]));
   if (back.length && r < .93 && !fi.blockedBy) {
     const w = back.map(id => (11 - ones(S.p[id].h)) * (1 + Math.min(10, (NOW() - S.p[id].t) / HOUR / 12)));
     let x = Math.random() * w.reduce((a, b) => a + b, 0);
@@ -803,7 +803,7 @@ function show(root, card, done, quick) {
   root.innerHTML = `<p class="ask"><span>${esc(card.ask || 'Pick one')}</span>${dirTag(dir)}</p>` +
     (card.hear ? hearHtml : isDePrompt ? `<div class="q-row">${qTag}<button type="button" class="q-say" title="Hear pronunciation (R)" aria-label="Hear pronunciation">${VOL_ICON_ON}</button></div>` : qTag) +
     ctxHtml +
-    (build ? '' : `<p class="sub">${card.sub || (card.en && card.src.t === 'p' && !fix ? esc(card.en) : '')}${card.sub && card.en && card.sub.includes('chip') ? ' &nbsp; ' + esc(card.en) : ''}</p>`) +
+    (build || card.hear ? '' : `<p class="sub">${card.sub || (card.en && card.src.t === 'p' && !fix ? esc(card.en) : '')}${card.sub && card.en && card.sub.includes('chip') ? ' &nbsp; ' + esc(card.en) : ''}</p>`) +
     (build ? `<p class="slots-hint">${esc(buildHint(patObj))}</p><div class="line"></div><div class="tiles"></div><div class="row"><button class="plain" type="button" id="b-undo">Undo</button><button class="plain" type="button" id="b-show">Show me</button></div>` :
       speaking ? speakHtml :
       typing ? `<form class="typed"><input id="answer" aria-label="Your answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" lang="de"${/^(en|no)-de$/.test(dir) ? ' placeholder="in German"' : ''}><button class="btn" type="submit">Check</button></form><div class="umls">${[...'äöüß'].map(x => `<button type="button" tabindex="-1">${x}</button>`).join('')}<span class="uml-note">ae, oe, ue and ss work too</span>${card.hear ? '<button class="plain" type="button" id="t-nolisten">Can’t listen now</button>' : ''}<button class="plain" type="button" id="t-show">Show me</button></div>` :
@@ -865,7 +865,7 @@ function show(root, card, done, quick) {
     const subNote = note || (card.src.t === 'w' || /=/.test(card.full) ? (card.src.t === 'w' ? card.en : '') : card.en || '');
     const answer = card.kind === 'build' ? card.a[0] + card.end : (card.kind === 'type' || card.kind === 'speak') ? card.a[0] : card.a, missed = !ok && choseText;
     const sol = missed ? `<s>${esc(choseText)}</s> ${esc(answer)}` : solved(card);
-    const ex = card.example && card.mode !== 'cloze' ? card.example : null;
+    const ex = card.example && card.mode !== 'cloze' && !card.sent ? card.example : null;
     const exHtml = ex ? `<p class="back-ex"><span lang="de">${hl(ex.marked)}</span> <span class="back-ex-en">${esc(ex.en)}${ex.fromStory ? ` · <em>${esc(ex.source)}</em>` : ''}</span></p>` : '';
     const showWhy = (!ok && (why || rule)) || (ok && !!why && (hold || (card.note && !quick)));
     back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${ok ? 'Right' : 'Not quite'}${ok ? `<span>+${gained} XP</span>` : ''}</p><p class="sol">${sol}</p>` +
@@ -1100,7 +1100,7 @@ function meta(c, answered) {
   if (c.src.t === 'p') {
     const p = PAT[c.src.id], s = pst(p.id), h = [...s.h.slice(-8)];
     $('pname').textContent = s.c ? p.title : p.teaser;
-    $('pnote').textContent = `${p.level}. ` + (s.c ? `${['', 'Cracked', 'Strong', 'Mastered'][strength(p.id)]}, back for review.` : s.n < 3 ? 'New pattern. Misses are free.' : '7 of 8 right cracks it.');
+    $('pnote').textContent = `${p.level}. ` + (s.c ? `${['', 'Cracked', 'Strong', 'Mastered'][strength(p.id)]}, back for review.` : s.n < 2 ? 'New pattern. Misses are free.' : isShift(p) ? '3 right in a row cracks it.' : '7 of 8 right cracks it.');
     $('pips').innerHTML = [...Array(8)].map((_, i) => `<i class="${h[i] === '1' ? 'on' : h[i] ? 'no' : 'gap'}${answered === 'right' && i === h.length - 1 ? ' just' : ''}"></i>`).join('');
     $('pips').setAttribute('aria-label', `${ones(h.join(''))} of the last ${h.length} right.`);
   } else {
@@ -1359,7 +1359,7 @@ function next() {
   const me = show($('card'), c, (ok, me) => answered(c, ok, me)); me.next = next;
 }
 function answered(c, ok, me) {
-  const pat = c.src.t === 'p', s = pat ? pst(c.src.id) : null, ws = pat ? null : S.w[c.src.id], isNewWord = !pat && !ws, free = pat ? s.n < 3 && !s.c : !ws, before = level(S.xp);
+  const pat = c.src.t === 'p', s = pat ? pst(c.src.id) : null, ws = pat ? null : S.w[c.src.id], isNewWord = !pat && !ws, free = pat ? s.n < 2 && !s.c : !ws, before = level(S.xp);
   S.ans++; round.n++; const k = dayKey(), first = !S.days[k]; S.days[k] = (S.days[k] || 0) + 1;
   if (isNewWord) S.newDays[k] = (S.newDays[k] || 0) + 1;
   if (S.ans >= 8 && !$('legend').hidden) { S.set.onboarded = true; $('legend').hidden = true; }
@@ -1374,7 +1374,7 @@ function answered(c, ok, me) {
   let cracked = false;
   if (pat) {
     s.n++; s.ok += ok; s.h = (s.h + (ok ? 1 : 0)).slice(-10); s.t = NOW();
-    if (!s.c && cracks(s)) { s.c = NOW(); s.box = 1; s.due = NOW() + PGAPS[1]; S.xp += 100; xpGain += 100; cracked = true; }
+    if (!s.c && cracks(s, c.src.id)) { s.c = NOW(); s.box = crackBox(c.src.id); s.due = NOW() + PGAPS[s.box]; S.xp += 100; xpGain += 100; cracked = true; }
     else if (s.c) {
       s.box = ok ? Math.min(6, (s.box || 1) + 1) : Math.max(0, (s.box || 1) - 2);
       s.due = NOW() + (ok ? PGAPS[s.box] : 6e5);
@@ -1614,7 +1614,7 @@ function runNext() {
     } else { run.combo = 0; run.lost += 3000; run.misses.push(c); sfx.no(); }
     if (pat) {
       const s = pst(c.src.id); s.n++; s.ok += ok; s.h = (s.h + (ok ? 1 : 0)).slice(-10); s.t = NOW();
-      if (!s.c && cracks(s)) { s.c = NOW(); s.box = 1; s.due = NOW() + PGAPS[1]; S.xp += 100; xpGain += 100; toast('Pattern cracked: ' + PAT[c.src.id].title); }
+      if (!s.c && cracks(s, c.src.id)) { s.c = NOW(); s.box = crackBox(c.src.id); s.due = NOW() + PGAPS[s.box]; S.xp += 100; xpGain += 100; toast('Pattern cracked: ' + PAT[c.src.id].title); }
       else if (s.c) { s.box = ok ? Math.min(6, (s.box || 1) + 1) : Math.max(0, (s.box || 1) - 2); s.due = NOW() + (ok ? PGAPS[s.box] : 6e5); }
     } else {
       // Advance word SRS on right answers too, not just misses!

@@ -48,6 +48,11 @@ for (const w of WORDS) for (let b = 0; b < 5; b++, n++) test(wordCard(w, b, { ty
     test(sp, null);
     const dc = wordCard(w, 3, { type: true, audio: true, speak: true, forceMode: 'dictate' });
     test(dc, null);
+    // Whole-sentence cards: build it from tiles, hear it and pick the meaning, hear it and type it
+    const n = ex ? ex.de.replace(/[.?!…]+$/, '').trim().split(/\s+/).length : 0;
+    if (n >= 4 && n <= 9) { const sb = wordCard(w, 3, { type: true, audio: true, speak: true, forceMode: 'sbuild' }); test(sb, null); if (sb.kind !== 'build' || sb.full !== ex.marked) flag('bad sentence build', sb); }
+    if (n >= 3) { const sh = wordCard(w, 2, { type: true, audio: true, speak: true, forceMode: 'shear' }); test(sh, null); if (!sh.hear || sh.q || sh.a !== ex.en) flag('bad sentence listening', sh); }
+    if (n >= 3 && n <= 8 && ex.de.length <= 60) { const sd = wordCard(w, 3, { type: true, audio: true, speak: true, forceMode: 'sdict' }); test(sd, null); if (judge(ex.de.toLowerCase().replace(/[,.!?]/g, ''), sd.a, sd) === 'wrong') flag('sentence dictation too strict', sd); }
   }
   if (fromStory < 200) flag('too few story examples', String(fromStory));
   // Production ratio check on strong words (box 4)
@@ -56,10 +61,10 @@ for (const w of WORDS) for (let b = 0; b < 5; b++, n++) test(wordCard(w, b, { ty
   for (let i = 0; i < 400; i++) {
     const c = wordCard(framed[i % framed.length], 4, { type: true, audio: true, speak: true });
     if (c.kind !== 'pick') prod++;
-    if (c.mode === 'cloze') clozeCnt++;
+    if (c.mode === 'cloze' || c.sent) clozeCnt++;
   }
   if (prod < 300) flag('box 4 words too little production', prod + '/400');
-  if (clozeCnt < 100) flag('box 4 words too few sentence cloze', clozeCnt + '/400');
+  if (clozeCnt < 200) flag('box 4 words too few sentence cards', clozeCnt + '/400');
   // Speech grading checks
   if (!judgeSpeech(['der Hund'], ['Hund'], { g: 'r' }).ok) flag('judgeSpeech basic', 'der Hund');
   if (!judgeSpeech(['Ich habe 2 Hunde'], ['Ich habe zwei Hunde']).ok) flag('judgeSpeech numbers', '2/zwei');
@@ -267,6 +272,17 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
   eq('sync idempotent day', m2.days['2026-12-19'], 50);
 }
 
+// The Decoder is one idea: once 3 sound shifts are cracked, the route skips the rest, but keeps spelling rules and false friends.
+{
+  const st = { from: 0, p: {}, w: {} };
+  for (const id of ['th', 'dt']) st.p[id] = { c: 1 };
+  eq('decoder still on route after 2', frontierInfo(st).id, 'g1');
+  const mid = { from: ROUTE.indexOf('pf'), p: { th: { c: 1 }, dt: { c: 1 }, tz: { c: 1 } }, w: {} };
+  if (isShift(PAT[frontierInfo(mid).id])) flag('decoder not skipped after 3', frontierInfo(mid).id);
+  const late = { from: ROUTE.indexOf('pron'), p: { th: { c: 1 }, dt: { c: 1 }, tz: { c: 1 } }, w: {} };
+  eq('spelling rules kept on route', frontierInfo(late).id, 'pron');
+}
+
 // 90-day simulated learner (30 cards/day, 85% right): must meet >= 400 words & respect CEFR word gates!
 {
   const HOUR = 36e5, DAY = 24 * HOUR;
@@ -281,7 +297,7 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
     const dk = 'd' + day;
     const dueP = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
     const dueW = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
-    let revTarget = Math.min(18, dueP.length + dueW.length), revDone = 0;
+    let revTarget = Math.min(14, dueP.length + dueW.length), revDone = 0;
     for (let cardI = 0; cardI < 30; cardI++) {
       const ok = nextRand() < 0.85;
       totalCards++;
@@ -294,8 +310,8 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
         pickWord = dwNow.length > 0 && (!dpNow.length || nextRand() < 0.68);
       } else {
         const fi = frontierInfo(sim);
-        if (needNew > 0 && (!fi.id || cardI % 2 === 0 || nextRand() < 0.58)) { pickWord = true; preferNew = true; }
-        else if (fi.id && nextRand() < 0.52) { pickWord = false; }
+        if (needNew > 0 && (!fi.id || cardI % 2 === 0)) { pickWord = true; preferNew = true; }
+        else if (fi.id && nextRand() < 0.8) { pickWord = false; }
         else { pickWord = true; preferNew = needNew > 0; }
       }
       if (pickWord) {
@@ -313,12 +329,13 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
         const dpNow = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
         const pid = (revDone <= revTarget && dpNow.length) ? dpNow[0] : (fi.id || dpNow[0] || ROUTE[0]);
         const ps = sim.p[pid] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
-        const canT = ps.c ? nextRand() < 0.72 : ps.n >= 3 && nextRand() < 0.38;
+        const canT = ps.c ? nextRand() < 0.8 : ps.n >= 2 && nextRand() < 0.6;
         const card = patternCard(PAT[pid], -1, canT, true, { allowSpeak: !!ps.c });
         if (card.kind !== 'pick') prodCards++;
         ps.n++; ps.ok += ok ? 1 : 0; ps.h = (ps.h + (ok ? '1' : '0')).slice(-10); ps.t = t;
         const ones8 = [...ps.h.slice(-8)].filter(x => x === '1').length;
-        if (!ps.c && ((ps.n === 5 && ps.ok === 5) || (ps.n >= 8 && ones8 >= 7))) { ps.c = t; ps.box = 1; ps.due = t + PGAPS[1]; }
+        const shift = isShift(PAT[pid]);
+        if (!ps.c && ((shift && ps.n === 3 && ps.ok === 3) || (ps.n === 5 && ps.ok === 5) || (ps.n >= 8 && ones8 >= 7))) { ps.c = t; ps.box = shift ? 4 : 1; ps.due = t + PGAPS[ps.box]; }
         else if (ps.c) { ps.box = ok ? Math.min(6, (ps.box || 1) + 1) : Math.max(0, (ps.box || 1) - 2); ps.due = t + (ok ? PGAPS[ps.box] : 6e5); }
       }
       t += 30000;

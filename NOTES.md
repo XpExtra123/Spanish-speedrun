@@ -19,6 +19,13 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - **Volume slider** (0–100%) in the header and Settings controlling both chimes and German speech.
 - **Automatic Cloud Save**: Automatically saves your personal progress privately to **Vercel Blob** via `/api/progress` (no accounts or sync keys needed — wherever you open the site, your progress is already there, and concurrent devices merge cleanly).
 
+## How Play picks cards
+
+- After the first meeting, most word cards are **whole sentences** made from the word's example: build it from tiles, hear it and pick the meaning, hear it and type it, or fill the gap.
+- The **Decoder** sound shifts (th = d, d = t...) crack after 3 right in a row. Once 3 are cracked, the route skips the rest (spelling rules and false friends stay), and they no longer come back as random revisits.
+- A level's grammar opens once 40% of the level below's words are known, **capped at 120 words**.
+- Listening cards show nothing but the play button: no English, no hint.
+
 ## Shortcuts
 
 `1–4` answer / tile · `Space` / `Enter` next · `H` progressive hint (twice for full rule) · `E` pattern dossier · `R` hear audio · `S` slow audio · `Backspace` undo tile · `?` shortcuts guide
