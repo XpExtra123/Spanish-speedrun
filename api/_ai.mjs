@@ -3,7 +3,7 @@
 // Each model has its own allowance, so when one is busy or used up the next one answers. Change the list with GEMINI_MODELS.
 const URL_ = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MODELS = (process.env.GEMINI_MODELS || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
-const TOTAL_MS = 40000, ONE_MS = 20000, PER_MINUTE = 20;
+const TOTAL_MS = 40000, ONE_MS = 9000, PER_MINUTE = 20;
 
 export const str = { type: 'string' };
 export const obj = props => ({ type: 'object', additionalProperties: false, required: Object.keys(props), properties: props });
@@ -42,9 +42,9 @@ async function askOne(model, { system, input, schema }, key, ms) {
 export async function ask(job, key = process.env.GEMINI_API_KEY, models = MODELS) {
   if (!key) throw fail('key', 'GEMINI_API_KEY is not set');
   const until = Date.now() + TOTAL_MS; let worst = null;
-  for (const model of models) {
+  for (const [i, model] of models.entries()) {
     const left = until - Date.now(); if (left < 3000) break;
-    try { return await askOne(model, job, key, Math.min(ONE_MS, left)); } catch (err) {
+    try { return await askOne(model, job, key, i < models.length - 1 ? Math.min(ONE_MS, left) : left); } catch (err) {
       const e = err?.kind ? err : fail('failed', err?.message);
       console.error('ai', model, e.kind, e.status || '', e.message);
       if (e.kind === 'key') throw e; // the same key will not work for the next model either

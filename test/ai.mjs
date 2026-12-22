@@ -37,7 +37,8 @@ let r = tidy({ verdict: 'fix', better: 'Ich bin gestern nach Berlin gefahren.', 
 assert.equal(r.verdict, 'fix'); assert.equal(r.notes.length, 1); assert.equal(r.natural, ''); assert.equal(r.naturalEn, '');
 r = tidy({ verdict: 'fix', better: 'ich habe gestern nach berlin gefahren', notes: [n('Ich', 'ich')] }, c); assert.deepEqual([r.verdict, r.better, r.notes.length], ['perfect', '', 0]);
 assert.equal(tidy({ right: 'yes' }, { job: 'same' }), null); assert.deepEqual(tidy({ right: true, why: ' ok ' }, { job: 'same' }), { right: true, why: 'ok' });
-assert.equal(tidy({ en: '' }, { job: 'explain' }), null); assert.equal(tidy({ en: 'x', parts: [{ de: 'a' }, { de: 'a', en: 'b' }] }, { job: 'explain' }).parts.length, 1);
+assert.equal(tidy({ en: '' }, { job: 'explain' }), null); assert.equal(tidy({ en: 'x', parts: [{ de: 'Er' }, { de: 'Er', en: 'he' }, { de: 'gang', en: 'went' }] }, { job: 'explain', text: 'Er ging.' }).parts.length, 1); // a misquoted piece is dropped
+assert.equal(tidy({ en: 'x', parts: [{ de: 'gehen', en: 'to go' }] }, { job: 'explain', text: 'Er ging.', word: 'ging' }).parts.length, 1); // but a word's dictionary form need not be in the sentence
 
 // only the site itself gets an answer
 const post = (headers, body) => POST(new Request('https://x.test/api/tutor', { method: 'POST', headers: { host: 'x.test', ...headers }, body: JSON.stringify(body) }));
