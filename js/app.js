@@ -394,7 +394,6 @@ function speak(text, asked = false, rate = null, as = null) {
 /* ================= Prints: the landscape on the press, and the page inked to match ================= */
 const phone = app; // the phone layout, see shell.js
 const shot = (seed, n, box) => `url("${printShot(seed, n, box)}")`;
-let printed = 0;
 /* A wide frame shows more landscape at the sides; a narrow one crops them. Never the top or bottom. */
 const fitPrint = () => { const w = $('print-wrap'), g = w.firstElementChild; if (g && !phone.matches) g.setAttribute('preserveAspectRatio', w.clientWidth / w.clientHeight > .8 ? 'xMidYMid meet' : 'xMidYMid slice'); };
 const frame = new ResizeObserver(fitPrint); frame.observe($('print-wrap'));
@@ -405,7 +404,7 @@ function drawPrint(fresh = 0) {
   root.setProperty('--night', print.inks.night); root.setProperty('--sun', print.accent);
   fresh = S.set.pinPrint ? 0 : +fresh;
   $('print-wrap').innerHTML = renderPrintSvg(showSeed, showFill, fresh, 'main', phone.matches ? stripBox(showSeed, 560, 190) : undefined);
-  fitPrint(); printed = S.fill + S.ink / 2; $('print-name').textContent = print.title;
+  fitPrint(); const printed = Math.min(20, S.fill + S.ink / 2); $('st-print').textContent = `${Math.floor(printed)}${printed % 1 ? '½' : ''} of 20 colours`; $('print-name').textContent = print.title;
   if ($('print-sub')) $('print-sub').textContent = print.subtitle;
   $('inks').innerHTML = blockColours(showSeed).map((c, i) => `<i${i < showFill ? ` style="background:${c}"` : ''}${i < showFill && i >= showFill - fresh ? ' class="fresh"' : !S.set.pinPrint && i === showFill && S.ink ? ` class="half" style="--c:${c}"` : ''} title="Colour ${i + 1} of 20${i < showFill ? ' (printed)' : ''}"></i>`).join('');
   $('inks').setAttribute('aria-label', `${showFill} of 20 colours printed`);
@@ -1014,7 +1013,7 @@ function learnFrom(c, ok, me, times = 1) {
     finished = S.seed; S.posters.push(finished);
     const extra = S.fill - 20; S.fill = 20; drawPrint(colours);
     S.seed = nextSeed(S); S.fill = extra;
-  } else if (colours) drawPrint(colours);
+  } else if (half) drawPrint(colours);
   Object.assign(me, { quick: g.quick, gained: xp, ink: half });
   return { ws, isNewWord, cracked, xp, finished };
 }
@@ -1042,7 +1041,6 @@ function hud() {
   if ($('st-goal-bar')) $('st-goal-bar').style.width = `${pct}%`;
   if ($('st-today-m')) $('st-today-m').textContent = `${todayN}/${S.set.goal}`;
   if ($('st-goal-bar-m')) $('st-goal-bar-m').style.width = `${pct}%`;
-  $('st-print').textContent = `${Math.floor(printed)}${printed % 1 ? '½' : ''} of 20 colours`;
   $('st-xp').textContent = S.xp.toLocaleString('en');
   $('combo').textContent = S.combo > 1 ? `${S.combo} in a row${mult() > 1 ? `, ×${mult()}` : ''}` : '';
   updateSyncHud();
