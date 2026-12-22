@@ -61,6 +61,10 @@ function judge(typed, accepted, card = null) {
   if (accepted.some(a => lf(a) === lt)) return 'right';
   const ft = fl(typed);
   if (accepted.some(a => fl(a) === ft)) return 'umlaut';
+  if (card?.needArt) {
+    const [, art = '', noun = ''] = cleanText(typed).match(/^(\S+) (.+)$/) || [], close = a => { const n = foldRaw(a.replace(/^\S+ /, '')); return levenshtein(foldRaw(noun), n) <= (n.length >= 5 ? 1 : 0); };
+    if (noun && accepted.some(a => close(a) && cleanText(a).split(' ')[0] !== art) && !accepted.some(a => close(a) && cleanText(a).split(' ')[0] === art)) return 'wrong-art';
+  }
   const room = card?.sent ? Math.max(1, Math.floor(lt.length / 15)) : 1;
   if (lt.length >= 5 && accepted.some(a => { const la = lf(a); return la.length >= 5 && levenshtein(lt, la) <= room; })) return 'typo';
   return 'wrong';
@@ -93,13 +97,15 @@ function judgeSpeech(transcripts, accepted, card = null) {
   }
   return { ok: false, best: list[0]?.trim() || '' };
 }
+/* A noun is learned with its article, so a bare noun is sent back once instead of being marked */
+const articleMissing = (typed, card) => !!card?.needArt && !/^\s*(der|die|das|den|dem|des)\s+\S/i.test(typed);
 function typingNudge(typed, accepted, card) {
   const j = judge(typed, accepted, card);
   if (j === 'wrong-art') {
     const ft = fold(typed), lt = longForm(typed);
     const wordOk = accepted.some(a => longForm(a) === lt || fold(a) === ft);
     return wordOk
-      ? `Right word, wrong article — it is ${ART[card.g]} ${bare(accepted[0])}.`
+      ? `Right word, wrong article. It is ${ART[card.g]} ${bare(accepted[0]).replace(/^(der|die|das) /, '')}.`
       : `Watch the article (${ART[card.g]}) and spelling.`;
   }
   if (j === 'umlaut') return 'Right! Mind the umlaut.';
@@ -385,7 +391,7 @@ const GEN = {
 const DECODE = PATTERNS.filter(p => p.world === 'decode' && p.id !== 'false' && p.id !== 'pron').flatMap(p => p.items);
 const samePrefix = (a, b) => { let i = 0; a = a.toLowerCase(); b = b.toLowerCase().replace('to ', ''); while (i < a.length && a[i] === b[i]) i++; return i; };
 function patternCard(p, i = -1, allowType = false, allowAudio = false, opts = {}) {
-  const { hideGender = false, allowSpeak = false } = opts || {};
+  const { hideGender = false, allowSpeak = false, spare = false } = opts || {};
   if (p.gen) {
     const c = GEN[p.gen](p, allowAudio, hideGender, allowType);
     if (!c.kind) c.kind = 'pick';
@@ -412,6 +418,7 @@ function patternCard(p, i = -1, allowType = false, allowAudio = false, opts = {}
   if (x.k === 'build') {
     const end = x.de.match(/[.?!]$/)[0], toks = s => s.replace(/[.?!]$/, '').split(' ').map(t => t.replace(/_/g, ' ')), t = toks(x.de);
     Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: x.en, toks: shuffle(t), end, a: [x.de, ...x.alt].map(s => toks(s).join(' ')), full: t.join(' ') + end, en: '' });
+    if (spare) addSpare(c);
     c.ev = c.full;
   }
   if (x.k === 'eq') {
@@ -785,6 +792,40 @@ function blankMatch(sentence, match) {
     exact: m[2],
   };
 }
+/* ---------- Look-alike wrong answers ----------
+   Four options used to give the answer away: the right one was often the only one that looked like the question.
+   Now the wrong ones look like it too, and have the same shape, so you have to know the word. */
+const BY_POS = {}; for (const w of WORDS) (BY_POS[w.pos] ??= []).push(w);
+const plainOf = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/^\s*(to|sich|the|a|der|die|das) /, '').replace(/[^a-zäöüß ]/g, '').trim();
+const alike = (a, b) => { const x = plainOf(a), y = plainOf(b); return x && y ? 1 - levenshtein(x, y) / Math.max(x.length, y.length) : 0; };
+const senses = w => w.sn ??= w.en.split(',').map(plainOf).filter(Boolean);
+const alikeEn = (de, w) => Math.max(0, ...senses(w).map(x => alike(de, x)));
+const looksEnglish = w => w.le ??= alikeEn(w.de, w) >= .7; // Hand, Wasser: the meaning is on the page, so ask for the German instead
+const shapeGap = (a, b) => Math.min(2, Math.abs(a.split(',').length - b.split(',').length)) + Math.min(3, Math.abs(a.split(' ').length - b.split(' ').length)) / 2 + (/[?!]/.test(a) !== /[?!]/.test(b) ? 2 : 0) + (/\(/.test(a) !== /\(/.test(b) ? .5 : 0);
+function lookalikes(w, side, n = 3) {
+  const de = side === 'de', list = BY_POS[w.pos], ans = x => de ? x.de : x.en, right = ans(w), pool = new Set(THEMES.find(t => t.name === w.theme)?.words.filter(x => x.pos === w.pos).slice(0, 60));
+  for (let i = 0; i < 170; i++) pool.add(list[rnd(list.length)]);
+  const real = de ? senses(w).reduce((m, x) => Math.max(m, alike(x, w.de)), 0) : alikeEn(w.de, w);
+  const scored = [...pool].filter(x => x !== w && ans(x) !== right && !clash(x, w)).map(x => {
+    const cue = de ? Math.max(0, ...senses(w).map(y => alike(y, x.de))) : alikeEn(w.de, x), twin = alike(right, ans(x));
+    return { t: ans(x), cue, s: Math.max(cue, twin * .9) + (x.theme === w.theme ? .14 : 0) - shapeGap(right, ans(x)) * .3 + Math.random() * .1 };
+  }).sort((a, b) => b.s - a.s);
+  const out = [], add = x => { if (x && !out.includes(x.t)) out.push(x.t); };
+  add(scored.slice(0, 40).filter(x => x.cue >= real - .05).sort(() => Math.random() - .5)[0]); // one that looks at least as much like the question as the answer does
+  for (const x of scored) { if (out.length >= n) break; add(x); }
+  return out;
+}
+
+/* ---------- A spare tile: one that nearly fits, so a sentence cannot be built by using up what is left ---------- */
+const SPARE = { der: 'den', den: 'dem', dem: 'den', die: 'der', das: 'dem', ein: 'einen', eine: 'einer', einen: 'einem', einem: 'einen', ist: 'sind', sind: 'ist', bin: 'ist', bist: 'ist', hat: 'habe', habe: 'hat', haben: 'hat', nicht: 'kein', kein: 'nicht', keine: 'nicht', keinen: 'nicht', mir: 'mich', mich: 'mir', dir: 'dich', dich: 'dir', ihm: 'ihn', ihn: 'ihm', zum: 'zur', zur: 'zum', im: 'in', in: 'im', am: 'an', mein: 'meine', meine: 'meinen', meinen: 'meinem', dein: 'deine', weil: 'denn', dass: 'das', wenn: 'als', als: 'wenn', kann: 'können', will: 'wollen', muss: 'müssen', ich: 'mich', du: 'dich', wir: 'uns', er: 'ihn', sie: 'ihr' };
+function addSpare(c) {
+  const have = c.toks.map(t => t.toLowerCase()), opts = uniq(have.filter(t => SPARE[t] && !have.includes(SPARE[t])));
+  if (!opts.length) return c;
+  const t = any(opts), big = c.toks.some(x => x !== t && x.toLowerCase() === t), extra = big ? SPARE[t][0].toUpperCase() + SPARE[t].slice(1) : SPARE[t];
+  c.need = c.toks.length; c.spare = extra; c.toks = shuffle([...c.toks, extra]);
+  return c;
+}
+
 let _WORD_EX = null;
 function buildWordExamples() {
   const map = Object.create(null);
@@ -1020,45 +1061,49 @@ function sentDecoys(w, ex) {
   return [...overlap, ...near.slice(0, 2), ...shuffle(pool).slice(0, 3)].map(e => e.en);
 }
 
-function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, forceMode = '' } = {}) {
-  const ex = getWordExample(w);
+function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, tap = false, forceMode = '' } = {}) {
+  const ex = getWordExample(w), phrase = w.pos === 'p';
   const c = { key: 'w:' + w.id, src: { t: 'w', id: w.id }, kind: 'pick', say: sayOf(w), full: withArt(w) + (w.pl && w.pl !== '-' ? `, die ${w.pl}` : ''), en: w.en, g: w.g, sub: '', example: ex };
   c.ev = `${withArt(w)} = ${w.en}`;
-  const near = WORDS.filter(x => x !== w && x.pos === w.pos && !clash(x, w)), same = near.filter(x => x.theme === w.theme), pool = [...shuffle(same).slice(0, 3), ...shuffle(near.filter(x => x.level === w.level)).slice(0, 3), ...shuffle(near).slice(0, 3)].slice(0, 5);
-  const canCloze = !!(ex && ex.q && ex.match && ex.match.length >= 2 && w.pos !== 'p');
-  const canTypeWord = type && w.pos !== 'p' && w.de.replace(/^sich /, '').split(' ').length < 3;
-  const canDictate = audio && canTypeWord && !w.long && !w.de.includes('...');
-  const canSpeakWord = speak && !w.long && !w.de.includes('...');
-  const sent = ex && ex.de && ex.en ? ex : null, nToks = sent ? sentToks(sent.de).length : 0;
-  const canBuild = nToks >= 4 && nToks <= 9;
-  const canHearSent = audio && !!sent && nToks >= 3;
+  const nWords = w.de.replace(/^sich /, '').split(' ').length, open = w.de.includes('...');
+  const canCloze = !!(ex && ex.q && ex.match && ex.match.length >= 2 && !phrase);
+  const canTypeWord = type && !open && !w.long && (phrase ? nWords <= 3 && w.de.length <= 24 : nWords < 3);
+  const canDictate = audio && canTypeWord;
+  const canSpeakWord = speak && !w.long && !open;
+  const own = phrase && !open && nWords >= 3 ? { de: w.de, en: w.en, marked: w.de } : null, good = ex && ex.de && ex.en ? ex : null;
+  const sent = box <= 1 ? own || good : good || own, nToks = sent ? sentToks(sent.de).length : 0; // a phrase is its own sentence until you know it
+  const canBuild = !tap && nToks >= (sent === own ? 3 : 4) && nToks <= 9;
+  const canHearSent = audio && !!sent && sent !== own && nToks >= 3;
   const canDictSent = audio && type && nToks >= 3 && nToks <= 8 && sent.de.length <= 60;
+  const isNoun = !!ART[w.g], canPl = w.pl && w.pl !== '-';
 
   let modes;
   if (box <= 0) {
-    modes = ['de'];
+    modes = [looksEnglish(w) && !phrase ? 'en' : 'de'];
   } else if (box === 1) {
-    modes = ['en', ...(ART[w.g] ? ['art'] : []), ...(canTypeWord ? ['type', ...(typeMore ? ['type'] : [])] : ['de']), ...(canCloze ? ['cloze'] : []), ...(canBuild ? ['sbuild'] : [])];
+    // Second meeting, a few cards after the first: pull it out of memory instead of recognising it again.
+    modes = [...(canTypeWord ? ['type', 'type', ...(typeMore ? ['type'] : []), ...(canCloze ? ['cloze'] : [])] : []), ...(canBuild ? ['sbuild'] : [])];
+    if (!modes.length) modes = ['en', ...(isNoun ? ['art'] : [])];
   } else if (box === 2) {
-    // From the second meeting on, most cards are whole sentences: build it, hear it, fill it.
     modes = [
-      ...(canTypeWord ? ['type', 'type'] : ['en']),
+      ...(canTypeWord ? ['type', 'type'] : canBuild ? [] : ['en']),
       ...(canCloze ? ['cloze', 'cloze'] : []),
       ...(canBuild ? ['sbuild', 'sbuild'] : []),
-      ...(canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio ? ['hear'] : []),
+      ...(canHearSent ? ['shear'] : canDictate ? ['dictate'] : audio && !canTypeWord ? ['hear'] : []),
       ...(canSpeakWord ? ['speak'] : []),
-      ...(ART[w.g] ? ['art'] : []),
-      ...(w.pl && w.pl !== '-' ? ['pl'] : []),
+      ...(isNoun ? ['art'] : []),
+      ...(canPl ? ['pl'] : []),
     ];
   } else {
-    // Box 3+: strong words are used in sentences: build, cloze, sentence dictation, speaking & typed plurals
+    // Strong words are used in sentences: build, cloze, sentence dictation, speaking and typed plurals
     modes = [
       ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []),
       ...(canBuild ? ['sbuild', 'sbuild', 'sbuild'] : []),
       ...(canDictSent ? ['sdict', 'sdict'] : canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio ? ['hear'] : []),
-      ...(canTypeWord ? ['type'] : ['en']),
+      ...(canTypeWord ? ['type', 'type'] : canBuild ? [] : ['en']),
       ...(canSpeakWord ? ['speak', 'speak'] : []),
-      ...(w.pl && w.pl !== '-' ? ['pl'] : []),
+      ...(isNoun && !canTypeWord ? ['art'] : []),
+      ...(canPl ? ['pl'] : []),
     ];
   }
   if (!modes.length) modes = ['de'];
@@ -1067,13 +1112,13 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
   if (w.note && !['art', 'pl'].includes(mode)) { c.why = w.note; c.note = box < 2; }
 
   if (mode === 'de') {
-    Object.assign(c, { ask: 'What does it mean?', dir: 'de-en', q: withArt(w), opts: few(w.en, pool.map(x => x.en)), a: w.en, contextDe: ex?.marked || '' });
+    Object.assign(c, { ask: 'What does it mean?', dir: 'de-en', q: withArt(w), opts: few(w.en, lookalikes(w, 'en')), a: w.en, contextDe: phrase ? '' : ex?.marked || '' });
   }
   if (mode === 'hear') {
-    Object.assign(c, { ask: 'Listen. What did you hear?', dir: 'de-en', q: '', hear: true, opts: few(w.en, pool.map(x => x.en)), a: w.en });
+    Object.assign(c, { ask: 'Listen. What did you hear?', dir: 'de-en', q: '', hear: true, opts: few(w.en, lookalikes(w, 'en')), a: w.en });
   }
   if (mode === 'en') {
-    Object.assign(c, { ask: 'Say it in German', dir: 'en-de', q: w.en, opts: few(w.de, pool.map(x => x.de)), a: w.de });
+    Object.assign(c, { ask: 'Say it in German', dir: 'en-de', q: w.en, opts: few(w.de, lookalikes(w, 'de')), a: w.de });
   }
   if (mode === 'art') {
     Object.assign(c, { ask: 'der, die or das?', q: w.de, sub: esc(w.en), opts: ['der', 'die', 'das'], a: ART[w.g] });
@@ -1086,11 +1131,13 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
     }
   }
   if (mode === 'type') {
-    const syms = WORDS.filter(x => x !== w && x.pos === w.pos && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
-    Object.assign(c, { kind: 'type', ask: 'Type it in German', dir: 'en-de', q: w.en, a: [w.de, ...syms] });
+    const same = BY_POS[w.pos].filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g)));
+    // A noun is typed with its article. A phrase has many translations, so it says how the wanted one starts.
+    if (isNoun) Object.assign(c, { kind: 'type', ask: 'Type it in German', dir: 'en-de', q: w.en, needArt: true, sub: 'with der, die or das', a: uniq([withArt(w), ...same.filter(x => ART[x.g]).map(withArt)]) });
+    else Object.assign(c, { kind: 'type', ask: 'Type it in German', dir: 'en-de', q: w.en, sub: phrase ? esc(nWords > 1 ? `${nWords} words, starts with “${w.de[0]}”` : `Starts with “${w.de[0]}”`) : '', a: uniq([w.de, ...same.map(x => x.de)]) });
   }
   if (mode === 'dictate') {
-    const syms = WORDS.filter(x => x !== w && x.pos === w.pos && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
+    const syms = BY_POS[w.pos].filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
     Object.assign(c, { kind: 'type', hear: true, ask: 'Listen and type what you hear', q: '', a: [w.de, ...syms], say: withArt(w) });
   }
   if (mode === 'speak') {
@@ -1108,6 +1155,7 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
   if (mode === 'sbuild') {
     const toks = sentToks(sent.de);
     Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: sent.en, toks: shuffle(toks), end: sentEnd(sent.de), a: [toks.join(' ')], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, sub: '', sent: true });
+    if (box >= 2) addSpare(c);
   }
   if (mode === 'shear') {
     Object.assign(c, { ask: 'Listen. What does it mean?', dir: 'de-en', q: '', hear: true, opts: few(sent.en, sentDecoys(w, sent)), a: sent.en, full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, en: sent.en, sent: true });
@@ -1121,9 +1169,9 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
       const inflected = cleanText(target) !== cleanText(w.de);
       const hintParts = [esc(ex.en)];
       if (inflected) hintParts.push(`(${esc(withArt(w))})`);
-      const decoys = pool.map(x => x.de).filter(d => cleanText(d) !== cleanText(target));
+      const decoys = lookalikes(w, 'de', 4).filter(d => cleanText(d) !== cleanText(target));
       if (type) {
-        const syms = WORDS.filter(x => x !== w && x.pos === w.pos && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
+        const syms = BY_POS[w.pos].filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
         const accepted = uniq([target, ...(inflected ? [] : [w.de, ...syms])]);
         Object.assign(c, {
           kind: 'type',
@@ -1147,7 +1195,7 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
         });
       }
     } else {
-      Object.assign(c, { ask: 'Say it in German', dir: 'en-de', q: w.en, opts: few(w.de, pool.map(x => x.de)), a: w.de });
+      Object.assign(c, { ask: 'Say it in German', dir: 'en-de', q: w.en, opts: few(w.de, lookalikes(w, 'de')), a: w.de });
     }
   }
   return c;
@@ -1307,7 +1355,7 @@ function mergeStates(aRaw, bRaw) {
   const finishedPrints = Math.floor(totPrintOk / 20);
   const basePosters = (a.posters?.length || 0) >= (b.posters?.length || 0) ? (a.posters || []) : (b.posters || []);
   const posters = [...basePosters];
-  while (posters.length < finishedPrints) posters.push(posters.length + 1);
+  while (posters.length < finishedPrints) posters.push(posters.length % 6 + 1); // one of the six landscapes that are never locked
   s.posters = posters.slice(-400);
   s.seed = Math.max(a.seed || 1, b.seed || 1, posters.length + 1);
   s.fill = totPrintOk % 20;
@@ -1333,9 +1381,14 @@ function mergeStates(aRaw, bRaw) {
     else {
       const maxMiss = Math.max(wa[3] || 0, wb[3] || 0);
       const base = wb[2] > wa[2] || (wb[2] === wa[2] && wb[0] > wa[0]) ? wb : wa;
-      s.w[wid] = maxMiss > 0 ? [base[0], base[1], base[2], maxMiss] : [base[0], base[1], base[2]];
+      s.w[wid] = [...base]; if (maxMiss > 0) s.w[wid][3] = maxMiss;
     }
   }
+
+  const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
+  for (const k of ['fit', 'rw', 'ink']) if ((late[k] ?? early[k]) !== undefined) s[k] = late[k] ?? early[k];
+  for (const k in s.conf) { const r = late.conf?.[k]?.r || early.conf?.[k]?.r; if (r) s.conf[k].r = r; }
+  s.v = Math.max(a.v || 0, b.v || 0);
 
   // Merge confusion pairs, bookmarks, personal bests, stories, daily run
   if (a.pairs || b.pairs) {
@@ -1377,6 +1430,7 @@ function mergeStates(aRaw, bRaw) {
         n: Math.max(da.n || 0, db.n || 0),
         ok: Math.max(da.ok || 0, db.ok || 0),
         xp: Math.max(da.xp || 0, db.xp || 0),
+        base: Math.min(da.base ?? db.base ?? 0, db.base ?? da.base ?? 0),
         newWordIds: uniq([...(da.newWordIds || []), ...(db.newWordIds || [])]).slice(0, 60),
         crackedIds: uniq([...(da.crackedIds || []), ...(db.crackedIds || [])]).slice(0, 40),
       };

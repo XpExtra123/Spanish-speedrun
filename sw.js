@@ -1,4 +1,4 @@
-const CACHE = 'gsr-v8';
+const CACHE = 'gsr-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/examples.js',
   './js/prints.js',
   './js/engine.js',
+  './js/learn.js',
   './js/casual.js',
   './js/texting.js',
   './js/shell.js',

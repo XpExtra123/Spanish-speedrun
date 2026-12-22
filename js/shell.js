@@ -4,7 +4,9 @@
 const HOST = { view: '', running: () => false, draw: () => { }, route: () => { } };
 const app = matchMedia('(max-width:820px),(max-height:500px) and (max-width:1000px)');
 const still = matchMedia('(prefers-reduced-motion:reduce)');
-const TABS = ['play', 'patterns', 'read', 'blitz', 'words', 'casual', 'texting', 'tables', 'progress'];
+// The menu has five places. Most hold two pages, which sit side by side at the top.
+const GROUPS = [['play', 'blitz'], ['patterns', 'tables'], ['read', 'texting'], ['words', 'casual'], ['progress']];
+const TABS = GROUPS.flat();
 const pane = v => document.getElementById('v-' + v);
 const stage = document.querySelector('main');
 
@@ -110,7 +112,7 @@ document.addEventListener('click', e => { if (app.matches && e.target.closest?.(
 
 /* ---------- Bottom bar: tapping the tab you are on goes back to its start ---------- */
 document.getElementById('bnav').addEventListener('click', e => {
-  if (!e.target.closest('a[aria-current]')) return;
+  if (e.target.closest('a[aria-current]')?.hash !== '#' + HOST.view) return;
   const back = HOST.view === 'read' && !document.getElementById('read-view').hidden && document.getElementById('rd-back');
   if (back) back.click(); else pane(HOST.view).querySelectorAll('.box').forEach(b => b.scrollTo({ top: 0, behavior: 'smooth' }));
 });

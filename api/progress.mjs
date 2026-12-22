@@ -1,7 +1,7 @@
 import { del, get, put } from '@vercel/blob';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
-const MAX_BYTES = 512 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
 const PERSONAL_PATH = 'progress/personal.json';
 
 function ensureDevSlot(state, devId) {
@@ -58,9 +58,21 @@ function hydrateBaseDev(state) {
   return state;
 }
 
+// Saves before version 3 counted six landscapes in three editions; now there are eight. Same rule as moveSeed() and clean() in js/app.js.
+function upgrade(state) {
+  if ((state.v || 0) >= 3) return state;
+  const move = seed => { if (!(seed > 6)) return seed; const at = (seed - 1) % 18; return Math.floor((seed - 1) / 18) * 24 + Math.floor(at / 6) * 8 + at % 6 + 1; };
+  if (state.seed) state.seed = move(state.seed);
+  if (Array.isArray(state.posters)) state.posters = state.posters.map(move);
+  if (state.set?.pinPrint) state.set.pinPrint = move(state.set.pinPrint);
+  if (state.set?.newWords === 6) state.set.newWords = 0;
+  state.v = 3;
+  return state;
+}
+
 export function mergeServerStates(aRaw, bRaw) {
   const clone = o => JSON.parse(JSON.stringify(o || {}));
-  const a = hydrateBaseDev(clone(aRaw)), b = hydrateBaseDev(clone(bRaw));
+  const a = hydrateBaseDev(upgrade(clone(aRaw))), b = hydrateBaseDev(upgrade(clone(bRaw)));
   const lead = (a.ans || 0) > (b.ans || 0) || ((a.ans || 0) === (b.ans || 0) && (a.at || 0) >= (b.at || 0)) ? a : b;
   const s = clone(lead);
   s.at = Math.max(a.at || 0, b.at || 0);
@@ -117,7 +129,7 @@ export function mergeServerStates(aRaw, bRaw) {
   const finishedPrints = Math.floor(totPrintOk / 20);
   const basePosters = (a.posters?.length || 0) >= (b.posters?.length || 0) ? (a.posters || []) : (b.posters || []);
   const posters = [...basePosters];
-  while (posters.length < finishedPrints) posters.push(posters.length + 1);
+  while (posters.length < finishedPrints) posters.push(posters.length % 6 + 1); // one of the six landscapes that are never locked
   s.posters = posters.slice(-400);
   s.seed = Math.max(a.seed || 1, b.seed || 1, posters.length + 1);
   s.fill = totPrintOk % 20;
@@ -143,9 +155,15 @@ export function mergeServerStates(aRaw, bRaw) {
     else {
       const maxMiss = Math.max(wa[3] || 0, wb[3] || 0);
       const base = wb[2] > wa[2] || (wb[2] === wa[2] && wb[0] > wa[0]) ? wb : wa;
-      s.w[wid] = maxMiss > 0 ? [base[0], base[1], base[2], maxMiss] : [base[0], base[1], base[2]];
+      s.w[wid] = [...base]; if (maxMiss > 0) s.w[wid][3] = maxMiss;
     }
   }
+
+  // The memory model's personal settings, and the recent run of right and wrong per topic: the newest device wins
+  const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
+  for (const k of ['fit', 'rw', 'ink']) if ((late[k] ?? early[k]) !== undefined) s[k] = late[k] ?? early[k];
+  for (const k in s.conf) { const r = late.conf?.[k]?.r || early.conf?.[k]?.r; if (r) s.conf[k].r = r; }
+  s.v = Math.max(a.v || 0, b.v || 0);
 
   if (a.pairs || b.pairs) {
     s.pairs = {};
@@ -202,6 +220,7 @@ export function mergeServerStates(aRaw, bRaw) {
         n: Math.max(da.n || 0, db.n || 0),
         ok: Math.max(da.ok || 0, db.ok || 0),
         xp: Math.max(da.xp || 0, db.xp || 0),
+        base: Math.min(da.base ?? db.base ?? 0, db.base ?? da.base ?? 0),
         newWordIds: [...new Set([...(da.newWordIds || []), ...(db.newWordIds || [])])].slice(0, 60),
         crackedIds: [...new Set([...(da.crackedIds || []), ...(db.crackedIds || [])])].slice(0, 40),
       };

@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const NOW = () => Date.now();
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/* ================= State (v2, backwards-compatible with v1 saves) ================= */
+/* ================= State (v3: words carry a memory strength; v1 and v2 saves still load) ================= */
 const KEY = 'german-speedrun';
 const DEV_STORE = 'german-speedrun-dev-id';
 const KNOWN_TAGS = new Set([...PATTERNS.map(p => p.tag).filter(Boolean), 'vocab', 'gender', 'plural']);
@@ -21,17 +21,19 @@ try {
 } catch { devId = 'd_local000'; }
 
 const fresh = () => ({
-  v: 2, at: 0, xp: 0, ans: 0, ok: 0, combo: 0, best: 0, from: 0,
+  v: 3, at: 0, xp: 0, ans: 0, ok: 0, combo: 0, best: 0, from: 0,
   days: {}, newDays: {}, dev: {}, daily: null,
   p: {}, w: {}, conf: {}, stories: {},
   saved: { p: [], w: [] },
   misses: {}, pairs: {},
   grace: { used: [], shields: 0 },
   wordFloor: 'A1',
-  seed: 1, fill: 0, posters: [], pb: {},
-  set: { sound: true, voice: true, voiceName: '', slow: false, type: true, typeMode: 'normal', speak: true, newWords: 6, speed: 1, theme: 'auto', goal: 30, vol: 70, onboarded: false, pinPrint: 0 },
+  seed: 1, fill: 0, ink: 0, posters: [], pb: {},
+  fit: 1, rw: '',
+  set: { sound: true, voice: true, voiceName: '', slow: false, type: true, typeMode: 'normal', speak: true, newWords: 0, speed: 1, theme: 'auto', goal: 30, vol: 70, onboarded: false, pinPrint: 0 },
   focus: '', mode: 'daily',
 });
+const NEW_WORDS = [0, 4, 6, 8, 12, 16, 20];
 const num = (v, d = 0) => Number.isFinite(+v) ? Math.max(0, +v) : d;
 const validFocus = f => typeof f === 'string' && (
   (f.startsWith('p:') && PAT[f.slice(2)]) ||
@@ -41,10 +43,14 @@ const validFocus = f => typeof f === 'string' && (
   (f.startsWith('cg:') && CASUAL_GROUPS.some(g => g[0] === f.slice(3))) ||
   ['casual', 'due-words', 'gender-words', 'leech-words', 'saved', 'traps', 'blitz-miss'].includes(f)
 );
+/* Older saves counted six landscapes in three editions. Two more came along, so later prints get a new number. */
+const moveSeed = (seed, old) => { if (!old || seed <= 6) return seed; const at = (seed - 1) % 18; return Math.floor((seed - 1) / 18) * TOTAL_EDITIONS + Math.floor(at / 6) * PRINTS.length + at % 6 + 1; };
 function clean(o) {
   const s = fresh(); if (!o || typeof o !== 'object') return s;
   for (const k of ['at', 'xp', 'ans', 'ok', 'combo', 'best', 'from', 'seed', 'fill']) s[k] = Math.floor(num(o[k], s[k]));
-  s.from %= ROUTE.length; s.fill %= 20; s.seed ||= 1;
+  const old = num(o.v) < 3;
+  s.from %= ROUTE.length; s.fill %= 20; s.seed = moveSeed(s.seed || 1, old); s.ink = num(o.ink) >= 1 ? 1 : 0;
+  s.fit = o.fit > 0 ? hold(+o.fit, .4, 3) : 1; s.rw = String(o.rw || '').replace(/[^01]/g, '').slice(-40);
   for (const [k, v] of Object.entries(o.days || {})) if (/^\d{4}-\d\d-\d\d$/.test(k)) s.days[k] = num(v);
   for (const [k, v] of Object.entries(o.newDays || {})) if (/^\d{4}-\d\d-\d\d$/.test(k)) s.newDays[k] = num(v);
   for (const [did, dv] of Object.entries(o.dev || {})) {
@@ -70,14 +76,14 @@ function clean(o) {
       n: Math.floor(num(o.daily.n)),
       ok: Math.floor(num(o.daily.ok)),
       xp: Math.floor(num(o.daily.xp)),
+      base: Math.floor(num(o.daily.base)),
       newWordIds: Array.isArray(o.daily.newWordIds) ? uniq(o.daily.newWordIds.filter(id => WORD[id])).slice(0, 60) : [],
       crackedIds: Array.isArray(o.daily.crackedIds) ? uniq(o.daily.crackedIds.filter(id => PAT[id])).slice(0, 40) : [],
     };
   }
-  for (const [k, v] of Object.entries(o.p || {})) if (PAT[k] && v) s.p[k] = { n: num(v.n), ok: num(v.ok), h: String(v.h || '').replace(/[^01]/g, '').slice(-10), c: num(v.c), t: num(v.t), box: Math.min(6, num(v.box)), due: num(v.due) };
+  for (const [k, v] of Object.entries(o.p || {})) if (PAT[k] && v) s.p[k] = { n: num(v.n), ok: num(v.ok), h: String(v.h || '').replace(/[^01]/g, '').slice(-10), c: num(v.c), t: num(v.t), box: Math.min(6, num(v.box)), due: num(v.due), q: Math.min(9, num(v.q)) };
   for (const [k, v] of Object.entries(o.w || {})) if (WORD[k] && Array.isArray(v)) {
-    const miss = Math.floor(num(v[3]));
-    s.w[k] = miss > 0 ? [Math.min(7, num(v[0])), num(v[1]), num(v[2]), miss] : [Math.min(7, num(v[0])), num(v[1]), num(v[2])];
+    s.w[k] = [Math.min(7, Math.floor(num(v[0]))), num(v[1]), num(v[2]), Math.floor(num(v[3])), ...(v.length > 4 ? [num(v[4]), Math.min(10, num(v[5]))] : [])];
   }
   for (const [k, v] of Object.entries(o.conf || {})) if (v && typeof v === 'object') s.conf[k] = { n: num(v.n), miss: num(v.miss), r: String(v.r || '').replace(/[^01]/g, '').slice(-16) };
   for (const [k, v] of Object.entries(o.stories || {})) if (v && typeof v === 'object') s.stories[k] = { done: !!v.done, score: num(v.score) };
@@ -91,7 +97,7 @@ function clean(o) {
     }
   }
   for (const [k, v] of Object.entries(o.pairs || {})) if (typeof k === 'string' && k.includes(' ↔ ') && num(v) > 0) s.pairs[k.slice(0, 40)] = Math.min(999, Math.floor(num(v)));
-  if (Array.isArray(o.posters)) s.posters = o.posters.map(x => Math.floor(num(x))).slice(-400);
+  if (Array.isArray(o.posters)) s.posters = o.posters.map(x => moveSeed(Math.floor(num(x)), old)).slice(-400);
   if (o.grace && typeof o.grace === 'object') {
     s.grace.used = Array.isArray(o.grace.used) ? uniq(o.grace.used.filter(k => /^\d{4}-\d\d-\d\d$/.test(k))).slice(-90) : [];
     s.grace.shields = Math.min(3, Math.floor(num(o.grace.shields)));
@@ -103,25 +109,23 @@ function clean(o) {
   for (const k of ['sound', 'voice', 'slow', 'type', 'speak', 'onboarded']) if (typeof o.set?.[k] === 'boolean') s.set[k] = o.set[k];
   s.set.typeMode = ['off', 'normal', 'more'].includes(o.set?.typeMode) ? o.set.typeMode : (o.set?.type === false ? 'off' : 'normal');
   s.set.type = s.set.typeMode !== 'off';
-  s.set.newWords = [4, 6, 8, 12, 16].includes(o.set?.newWords) ? o.set.newWords : 6;
+  s.set.newWords = NEW_WORDS.includes(o.set?.newWords) && !(old && o.set.newWords === 6) ? o.set.newWords : 0; // 6 was the old default, 0 follows how well it is going
   s.set.voiceName = typeof o.set?.voiceName === 'string' ? o.set.voiceName.slice(0, 120) : '';
   s.set.speed = [0, 1, 2].includes(o.set?.speed) ? o.set.speed : 1;
   s.set.theme = ['auto', 'light', 'dark'].includes(o.set?.theme) ? o.set.theme : 'auto';
   s.set.goal = [15, 30, 50, 100].includes(o.set?.goal) ? o.set.goal : 30;
   s.set.vol = Number.isFinite(+o.set?.vol) ? Math.max(0, Math.min(100, Math.round(+o.set.vol))) : 70;
-  s.set.pinPrint = Math.max(0, Math.min(TOTAL_EDITIONS, Math.floor(num(o.set?.pinPrint))));
+  s.set.pinPrint = Math.max(0, Math.min(TOTAL_EDITIONS, moveSeed(Math.floor(num(o.set?.pinPrint)), old)));
   s.focus = validFocus(o.focus) && o.focus !== 'blitz-miss' ? o.focus : '';
   s.mode = ['daily', 'mix', 'review', 'new', 'weak'].includes(o.mode) ? o.mode : 'daily';
+  if (!isOpen(PRINTS[(s.seed - 1) % TOTAL_EDITIONS % PRINTS.length], crackedCount(s))) s.seed = nextSeed(s); // adding two devices up can land on a locked landscape
   hydrateBaseDev(s);
   return s;
 }
 function merge(a, b) {
   const m = mergeStates(a, b);
-  // Preserve app-specific collections (saved, misses, grace, wordFloor, conf.r)
+  // Preserve app-specific collections (saved, misses, grace, wordFloor)
   for (const x of [a, b]) {
-    for (const k in x.conf) {
-      if (m.conf[k] && x.conf[k]?.r) m.conf[k].r = x.conf[k].r;
-    }
     for (const k in x.misses) {
       if (!m.misses[k] || x.misses[k].at > m.misses[k].at || (x.misses[k].at === m.misses[k].at && x.misses[k].m > m.misses[k].m)) m.misses[k] = { ...x.misses[k] };
     }
@@ -137,12 +141,12 @@ function merge(a, b) {
   m.wordFloor = LEVEL_ORDER.indexOf(a.wordFloor) >= LEVEL_ORDER.indexOf(b.wordFloor) ? a.wordFloor : b.wordFloor;
   return clean(m);
 }
-function recordDevAnswer({ ok, xpGain = 0, day = dayKey(), isNewWord = false, patId = '', tag = '', printCredit = false }) {
+function recordDevAnswer({ ok, xpGain = 0, day = dayKey(), isNewWord = false, patId = '', tag = '', colours = 0 }) {
   const d = ensureDevSlot(S, devId);
   d.ans++;
   if (ok) d.ok++;
   if (xpGain > 0) d.xp += xpGain;
-  if (printCredit) d.printOk++;
+  d.printOk += colours;
   d.days[day] = (d.days[day] || 0) + 1;
   if (isNewWord) d.newDays[day] = (d.newDays[day] || 0) + 1;
   if (patId) {
@@ -198,9 +202,9 @@ function pickBlitzCard(list) {
 const DECKS = [
   { id: 'art', name: 'der die das', note: 'Three buttons. Pure reflex.', make() { const l = WORDS.filter(w => ART[w.g] && w.level < 'B2'); if (Math.random() < .5) return wordCard(any(l), 1, { forceMode: 'art' }); return patternCard(any(PATTERNS.filter(p => p.world === 'gender' && p.id !== 'g11'))); } },
   { id: 'dec', name: 'Decoder', note: 'Read German words you were never taught.', make: fromPats(p => p.world === 'decode') },
-  { id: 'wrd', name: 'Words', note: 'The words you have met, plus the first 250.', make() { const l = WORDS.filter((w, i) => i < 250 || S.w[w.id]); return wordCard(any(l), any([0, 1])); } },
-  { id: 'cas-de', name: 'Casual German', note: 'Sweet talk, slang and what people really say.', make: () => wordCard(any(CASUAL), any([0, 1])) },
-  { id: 'txt', name: 'Texting', note: 'vllt, hdl, kp: read German texts at full speed.', make: () => wordCard(any(groupWords('text')), any([0, 0, 1])) },
+  { id: 'wrd', name: 'Words', note: 'The words you have met, plus the first 250.', make() { const l = WORDS.filter((w, i) => i < 250 || S.w[w.id]); return wordCard(any(l), any([0, 1]), { tap: true }); } },
+  { id: 'cas-de', name: 'Casual German', note: 'Sweet talk, slang and what people really say.', make: () => wordCard(any(CASUAL), any([0, 1]), { tap: true }) },
+  { id: 'txt', name: 'Texting', note: 'vllt, hdl, kp: read German texts at full speed.', make: () => wordCard(any(groupWords('text')), any([0, 0, 1]), { tap: true }) },
   { id: 'vrb', name: 'Verbs', note: 'Endings, vowel changes, modals & dual prefixes.', make: fromPats(p => p.world === 'verbs') },
   { id: 'cas', name: 'Case endings', note: 'den, dem, des, prepositions and every adjective ending.', make: fromPats(p => p.world === 'cases' && !['c12', 'c13', 'c15'].includes(p.id)) },
   { id: 'ord', name: 'Word order', note: 'V2, brackets, weil/dass, connectors & traps.', make: () => pickBlitzCard(PATTERNS.filter(p => p.world === 'order' || p.id === 'x17')) },
@@ -208,7 +212,7 @@ const DECKS = [
   { id: 'num', name: 'Numbers and clocks', note: '48 or 84? Halb vier? 24-hour schedules.', make: fromPats(p => p.world === 'num') },
   { id: 'adv', name: 'B2 / C1 Gauntlet', note: 'Passive, Konjunktiv, traps, academic German.', make: () => pickBlitzCard(PATTERNS.filter(p => ['B2', 'C1'].includes(p.level))) },
   { id: 'wk', name: 'Weak spots', note: 'Rapid fire from your lowest-accuracy patterns.', make: () => { const l = Object.keys(S.p).filter(id => S.p[id].n >= 3 && ones(S.p[id].h) / Math.max(1, S.p[id].h.length) < .85).map(id => PAT[id]); return pickBlitzCard(l.length ? l : PATTERNS); } },
-  { id: 'any', name: 'Everything', note: 'All 126 patterns and words, shuffled.', make() { if (Math.random() < .32) return wordCard(any(WORDS.slice(0, 700)), any([0, 1])); return pickBlitzCard(PATTERNS); } },
+  { id: 'any', name: 'Everything', note: 'All 126 patterns and words, shuffled.', make() { if (Math.random() < .32) return wordCard(any(WORDS.slice(0, 700)), any([0, 1]), { tap: true }); return pickBlitzCard(PATTERNS); } },
 ];
 
 /* ================= Local Storage + Single-Owner Vercel Private Blob Cloud Save ================= */
@@ -266,9 +270,7 @@ async function syncPush(useBeacon = false, reset = false) {
   if (useBeacon && !reset && navigator.sendBeacon) {
     try {
       const blob = new Blob([JSON.stringify({ data: S })], { type: 'application/json' });
-      navigator.sendBeacon('/api/progress', blob);
-      syncDirty = false;
-      return;
+      if (navigator.sendBeacon('/api/progress', blob)) { syncDirty = false; return; } // it refuses more than 64 KB; then save the normal way
     } catch { }
   }
   if (syncBusy && !reset) { syncDirty = true; return; }
@@ -397,14 +399,15 @@ let printed = 0;
 const fitPrint = () => { const w = $('print-wrap'), g = w.firstElementChild; if (g && !phone.matches) g.setAttribute('preserveAspectRatio', w.clientWidth / w.clientHeight > .8 ? 'xMidYMid meet' : 'xMidYMid slice'); };
 const frame = new ResizeObserver(fitPrint); frame.observe($('print-wrap'));
 const activePrintSeed = () => S.set.pinPrint || S.seed;
-function drawPrint(fresh = false) {
+function drawPrint(fresh = 0) {
   const showSeed = activePrintSeed(), showFill = S.set.pinPrint ? 20 : S.fill;
   const { print } = getPrintMeta(showSeed), root = document.documentElement.style;
   root.setProperty('--night', print.inks.night); root.setProperty('--sun', print.accent);
-  $('print-wrap').innerHTML = renderPrintSvg(showSeed, showFill, fresh && !S.set.pinPrint, 'main', phone.matches ? stripBox(showSeed, 560, 190) : undefined);
-  fitPrint(); printed = S.fill; $('print-name').textContent = print.title;
+  fresh = S.set.pinPrint ? 0 : +fresh;
+  $('print-wrap').innerHTML = renderPrintSvg(showSeed, showFill, fresh, 'main', phone.matches ? stripBox(showSeed, 560, 190) : undefined);
+  fitPrint(); printed = S.fill + S.ink / 2; $('print-name').textContent = print.title;
   if ($('print-sub')) $('print-sub').textContent = print.subtitle;
-  $('inks').innerHTML = blockColours(showSeed).map((c, i) => `<i${i < showFill ? ` style="background:${c}"` : ''}${fresh && !S.set.pinPrint && i === S.fill - 1 ? ' class="fresh"' : ''} title="Colour ${i + 1} of 20${i < showFill ? ' (printed)' : ''}"></i>`).join('');
+  $('inks').innerHTML = blockColours(showSeed).map((c, i) => `<i${i < showFill ? ` style="background:${c}"` : ''}${i < showFill && i >= showFill - fresh ? ' class="fresh"' : !S.set.pinPrint && i === showFill && S.ink ? ` class="half" style="--c:${c}"` : ''} title="Colour ${i + 1} of 20${i < showFill ? ' (printed)' : ''}"></i>`).join('');
   $('inks').setAttribute('aria-label', `${showFill} of 20 colours printed`);
   applyTheme();
 }
@@ -473,13 +476,9 @@ function openPrint(seed) {
 }
 
 /* ================= Smart Scheduling & SRS ================= */
-const HOUR = 36e5, GAPS = [6e4, 6e5, 20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 960 * HOUR, 1440 * HOUR];
-const PGAPS = [20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 720 * HOUR, 1440 * HOUR, 2160 * HOUR];
+const HOUR = 36e5;
 const pst = id => S.p[id] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
 const ones = h => [...h].filter(x => x === '1').length;
-const cracks = (s, id) => (isShift(PAT[id]) && s.n === 3 && s.ok === 3) || (s.n === 5 && s.ok === 5) || (s.n >= 8 && ones(s.h.slice(-8)) >= 7);
-// A cracked sound shift starts far out in review: it is one idea, and it needs no drilling.
-const crackBox = id => isShift(PAT[id]) ? 4 : 1;
 const strength = id => { const s = S.p[id]; if (!s?.c) return 0; const good = ones(s.h) / Math.max(1, s.h.length); return s.ok >= 35 && good >= .9 ? 3 : s.ok >= 15 && good >= .8 ? 2 : 1; };
 const duePatterns = () => { const now = NOW(); return Object.keys(S.p).filter(id => S.p[id].c && (S.p[id].due || 0) <= now); };
 const dueWords = () => { const now = NOW(); return WORDS.filter(w => S.w[w.id] && S.w[w.id][1] <= now); };
@@ -493,10 +492,11 @@ let muteAudioSession = false, muteSpeakSession = false, activeRec = null;
 const canListenNow = () => canHear() && !muteAudioSession;
 const canSpeakNow = () => canSpeechRec && S.set.speak && !muteSpeakSession;
 
-let step = 0, queue = [], recent = [], panels = [], blitzMissQueue = [];
+let step = 0, drained = 0, queue = [], recent = [], panels = [], blitzMissQueue = [];
 const opt = () => ({ type: S.set.typeMode !== 'off', typeMore: S.set.typeMode === 'more', audio: canListenNow(), speak: canSpeakNow() });
 const newWordsToday = () => S.newDays[dayKey()] || 0;
-const newWordsNeed = () => Math.max(0, (S.set.newWords || 6) - newWordsToday());
+const newWordsGoal = () => S.set.newWords || newWordPace(S, dueWords().length);
+const newWordsNeed = () => Math.max(0, newWordsGoal() - newWordsToday());
 
 function pickDailyStoryId() {
   const lvIdx = Math.max(LEVEL_IDX[S.wordFloor] || 0, maxUnlockedLevelIdx(S));
@@ -532,6 +532,7 @@ function ensureDailyRun(forceFresh = false) {
     n: 0,
     ok: 0,
     xp: 0,
+    base: knownInAMonth(S),
     newWordIds: [],
     crackedIds: [],
   };
@@ -547,7 +548,7 @@ function updateBookmarkBtn(c) {
   const on = isSavedSrc(c.src);
   b.hidden = false;
   b.setAttribute('aria-pressed', String(on));
-  b.innerHTML = on ? '★ Saved' : '☆ Save';
+  b.querySelector('span').textContent = on ? 'Saved' : 'Save';
   b.title = on ? 'Remove bookmark (B)' : 'Bookmark this card (B)';
 }
 function toggleBookmark(src) {
@@ -600,36 +601,48 @@ function recordOutcome(card, ok, choseText = '') {
   }
 }
 function pcard(id, allowTypeOverride = null) {
-  const p = PAT[id], s = pst(id), tm = S.set.typeMode;
-  if (!p.gen && s.n < 2 && !s.c) return patternCard(p, s.n % p.items.length, false, false);
-  const canType = allowTypeOverride ?? (tm === 'off' ? false : tm === 'more' ? (s.c ? Math.random() < .9 : s.n >= 2 && Math.random() < .75) : (s.c ? Math.random() < .8 : s.n >= 2 && Math.random() < .6));
+  const p = PAT[id], s = pst(id), tm = S.set.typeMode, early = s.n < 2 && !s.c;
+  if (!p.gen && early) { const c = patternCard(p, s.n % p.items.length, false, false); return { ...c, clues: clues(p, c, S) }; }
+  const canType = allowTypeOverride ?? (tm === 'off' || early ? false : Math.random() < (tm === 'more' ? (s.c ? .95 : .85) : (s.c ? .88 : .7)));
   const allowAudio = canListenNow() && (s.c || (p.world === 'num' && s.n >= 2));
   const allowSpeak = canSpeakNow() && s.c;
   const hideGender = strength(id) >= 2;
-  let c; for (let i = 0; i < 12; i++) { c = patternCard(p, -1, canType, allowAudio, { hideGender, allowSpeak }); if (!recent.includes(c.key)) break; }
-  return c;
+  let c; for (let i = 0; i < 12; i++) { c = patternCard(p, -1, canType, allowAudio, { hideGender, allowSpeak, spare: !!s.c }); if (!recent.includes(c.key)) break; }
+  return early ? { ...c, clues: clues(p, c, S) } : c;
 }
+/* While you crack a pattern, now and then one it is easy to mix up with comes in between */
+function crackCard(id) {
+  const rivals = metRivals(S, id);
+  return pcard(rivals.length && pst(id).n >= 3 && Math.random() < .25 ? any(rivals) : id);
+}
+const wordNow = (w, more = {}) => wordCard(w, S.w[w.id]?.[0] ?? 0, { ...opt(), ...more });
+const isRecent = w => recent.includes('w:' + w.id);
 function wcard(list = WORDS, forceMode = '', preferNew = false) {
-  const now = NOW(), seen = list.filter(w => S.w[w.id]), due = seen.filter(w => S.w[w.id][1] <= now && !recent.includes('w:' + w.id)).sort((a, b) => S.w[a.id][1] - S.w[b.id][1]);
+  const now = NOW(), due = list.filter(w => S.w[w.id] && S.w[w.id][1] <= now && !isRecent(w)).sort((a, b) => S.w[a.id][1] - S.w[b.id][1]);
   const floorIdx = LEVEL_ORDER.indexOf(S.wordFloor || 'A1');
-  const unseenAll = list.filter(w => !S.w[w.id] && !recent.includes('w:' + w.id));
+  const unseenAll = list.filter(w => !S.w[w.id] && !isRecent(w));
   const unseenFloor = list === WORDS && floorIdx > 0 ? unseenAll.filter(w => LEVEL_ORDER.indexOf(w.level) >= floorIdx) : unseenAll;
-  const next = (unseenFloor.length ? unseenFloor : unseenAll).slice(0, 8);
+  const next = unseenFloor[0] || unseenAll[0];
   let w;
-  if (preferNew && next.length) w = next[0];
-  else if (due.length && (!next.length || (newWordsNeed() <= 0 && Math.random() < .82) || Math.random() < .58)) w = any(due.slice(0, 6));
-  else if (next.length && (newWordsNeed() > 0 || !due.length)) w = next[0];
-  else if (due.length) w = any(due.slice(0, 6));
-  else {
-    const freshPool = list.filter(x => !recent.includes('w:' + x.id));
-    w = any(freshPool.length ? freshPool : list);
-  }
-  return wordCard(w, S.w[w.id]?.[0] ?? 0, { ...opt(), forceMode });
+  if (preferNew && next) w = next;
+  else if (due.length && (!next || newWordsNeed() <= 0 || Math.random() < .6)) w = any(due.slice(0, 6));
+  else if (next) w = next;
+  else { const here = new Set(list.map(x => x.id)); w = fadingWord(S, now, id => !here.has(id) || isRecent(WORD[id])) || any(list); }
+  return wordNow(w, { forceMode });
+}
+/* Practice for one weak topic, from what you have already met */
+function tagCard(tag) {
+  if (Math.random() < .4) { const mc = pickWeightedMiss(([, v]) => v.tag === tag); if (mc) return mc; }
+  const now = NOW(), met = f => WORDS.filter(w => f(w) && S.w[w.id] && S.w[w.id][1] > now && !isRecent(w));
+  if (tag === 'gender' && Math.random() < .5) { const l = met(w => ART[w.g]); if (l.length > 3) return wordNow(any(l), { forceMode: 'art' }); }
+  if (tag === 'plural' && Math.random() < .5) { const l = met(w => w.pl && w.pl !== '-'); if (l.length > 3) return wordNow(any(l), { forceMode: 'pl' }); }
+  const l = PATTERNS.filter(p => p.tag === tag && S.p[p.id]?.n && !isShift(p));
+  return l.length ? pcard(any(l).id) : null;
 }
 function makeMissCard(missKey) {
   if (missKey.startsWith('w:')) {
     const w = WORD[missKey.slice(2)];
-    return w ? wordCard(w, S.w[w.id]?.[0] ?? 0, opt()) : null;
+    return w ? wordNow(w) : null;
   }
   if (missKey.startsWith('i:')) {
     const [, pid, idxStr] = missKey.split(':');
@@ -663,7 +676,7 @@ function pick() {
   if (S.focus === 'saved') {
     const sp = S.saved.p.filter(id => PAT[id]), sw = S.saved.w.filter(id => WORD[id]);
     if (sp.length && (!sw.length || Math.random() < .5)) return pcard(any(sp));
-    if (sw.length) return wordCard(WORD[any(sw)], S.w[sw[0]]?.[0] ?? 0, opt());
+    if (sw.length) return wordNow(WORD[any(sw)]);
     S.focus = ''; save(); toast('No saved items left — back to Mix.');
   }
   if (S.focus === 'traps') {
@@ -697,32 +710,15 @@ function pick() {
   if (S.focus[0] === 't') return wcard(THEMES[S.focus.slice(2)].words);
   if (S.focus[0] === 'w') { const l = PATTERNS.filter(p => p.world === S.focus.slice(2)); if (l.length) return pcard(any(l).id); }
 
+  let stage = 'mix';
   if (S.mode === 'daily') {
     const dr = ensureDailyRun();
-    if (dr.stage === 'review') {
-      const dp = duePatterns(), dw = dueWords();
-      if (dr.reviewDone < dr.reviewTarget && (dp.length || dw.length)) {
-        if (dw.length && (!dp.length || Math.random() < .68)) return wcard(dw);
-        if (dp.length) return pcard(any(dp));
-      }
-      dr.stage = 'new';
-      save();
-    }
-    if (dr.stage === 'new') {
-      const fi = frontierInfo(S), needW = newWordsNeed();
-      // Every other new card is a new word, so the daily word target is met; the rest go to the next grammar pattern.
-      if (needW > 0 && (!fi.id || dr.newDone % 2 === 0)) return wcard(WORDS, '', true);
-      if (fi.id && Math.random() < .8) return pcard(fi.id);
-      const dw = dueWords();
-      if (dw.length && Math.random() < .65) return wcard(dw);
-      return wcard(WORDS, '', needW > 0);
-    }
+    if (dr.stage === 'review' && (dr.reviewDone >= dr.reviewTarget || !(duePatterns().length || dueWords().length))) { dr.stage = 'new'; save(); }
+    stage = dr.stage === 'review' ? 'review' : 'new';
   }
   if (S.mode === 'review') {
-    const dp = duePatterns(), dw = dueWords();
-    if (dw.length && (!dp.length || Math.random() < .62)) return wcard(dw);
-    if (dp.length) return pcard(any(dp));
-    S.mode = 'mix'; save(); toast('All due items cleared! Back to Mix.');
+    if (duePatterns().length || dueWords().length) stage = 'review';
+    else { S.mode = 'mix'; save(); toast('All due items cleared! Back to Mix.'); }
   }
   if (S.mode === 'weak') {
     if (Math.random() < .6) { const mc = pickWeightedMiss(); if (mc) return mc; }
@@ -733,29 +729,21 @@ function pick() {
     const mc = pickWeightedMiss(); if (mc) return mc;
     S.mode = 'mix'; save(); toast('No weak spots left! Back to Mix.');
   }
-  if (S.mode === 'new') {
-    const f = frontier();
-    if (f && newWordsNeed() <= 0 && Math.random() < .6) return pcard(f);
-    if (f && Math.random() < .35) return pcard(f);
-    const unseen = WORDS.filter(w => !S.w[w.id]);
-    const floorIdx = LEVEL_ORDER.indexOf(S.wordFloor || 'A1');
-    const above = floorIdx > 0 ? unseen.filter(w => LEVEL_ORDER.indexOf(w.level) >= floorIdx) : unseen;
-    const pool = above.length ? above : unseen;
-    if (pool.length) return wcard(pool.slice(0, 20), '', true);
-  }
-  const fi = frontierInfo(S), f = fi.id, needW = newWordsNeed(), r = Math.random();
-  const dw = dueWords(), dp = duePatterns();
-  if (f && (S.ans < 4 || r < .42)) return pcard(f);
-  if (needW > 0 && r < .66) return wcard(WORDS, '', true);
-  if (dw.length && r < .84) return wcard(dw);
-  if (dp.length && r < .9) return pcard(any(dp));
-  const back = Object.keys(S.p).filter(id => id !== f && S.p[id].n > 4 && !isShift(PAT[id]));
-  if (back.length && r < .93 && !fi.blockedBy) {
-    const w = back.map(id => (11 - ones(S.p[id].h)) * (1 + Math.min(10, (NOW() - S.p[id].t) / HOUR / 12)));
-    let x = Math.random() * w.reduce((a, b) => a + b, 0);
-    return pcard(back.find((id, j) => (x -= w[j]) <= 0) || back[0]);
-  }
-  return wcard(WORDS, '', needW > 0);
+  if (S.mode === 'new') stage = 'new';
+  return pickNext(stage);
+}
+/* What to ask next, from what is due, what is new today and what goes wrong most. The choice itself is nextKind() in learn.js. */
+function pickNext(stage) {
+  const f = frontier(), dw = dueWords().filter(w => !isRecent(w)).sort((a, b) => S.w[a.id][1] - S.w[b.id][1]), dp = duePatterns().filter(id => !recent.some(k => k.startsWith(id + ':')));
+  if (f && S.ans < 4) return pcard(f);
+  const weak = stage !== 'review' && weakTag(S);
+  if (weak && Math.random() < weak.share) { const c = tagCard(weak.tag); if (c && !recent.includes(c.key)) return c; }
+  const kind = nextKind({ stage, dueWords: dw.length, duePatterns: dp.length, newLeft: S.mode === 'new' ? 9 : newWordsNeed(), frontier: !!f });
+  if (kind === 'due-word') return wordNow(any(dw.slice(0, 6)));
+  if (kind === 'due-pattern') return pcard(any(dp));
+  if (kind === 'pattern' && f) return crackCard(f);
+  if (kind === 'ahead') { const w = fadingWord(S, NOW(), id => isRecent(WORD[id])); if (w) return wordNow(w); }
+  return wcard(WORDS, '', true);
 }
 
 /* ================= One card on screen (shared by Play & Blitz) ================= */
@@ -788,6 +776,8 @@ function dirTag(dir) {
   return `<span class="dir${turned ? ' turned' : ''}">${side(a)}<i role="img" aria-label="to">→</i>${side(b)}</span>`;
 }
 
+const TOUCH = matchMedia('(pointer:coarse)');
+addEventListener('visibilitychange', () => { if (cur) cur.away = true; }); // a card you left open tells nothing about your speed
 function show(root, card, done, quick) {
   clearTimeout(cur?.timer);
   stopSpeechRec();
@@ -800,17 +790,18 @@ function show(root, card, done, quick) {
   const ctxHtml = card.contextDe ? `<p class="ctx-sent" lang="de">${hl(card.contextDe)}</p>` : '';
   const hearHtml = `<div class="hear-wrap"><button class="hear" type="button"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="9" fill="var(--sun)"/><path d="M24 17v30l25-15z" fill="var(--night)"/></svg>Play it again</button><button class="plain hear-slow" type="button">Slow <kbd>S</kbd></button></div>`;
   const speakHtml = `<div class="speak-box"><button type="button" class="mic-btn" id="mic-btn">${MIC_ICON}<span>Tap to speak</span></button><p class="speak-live" id="speak-live" aria-live="polite"></p><div class="row speak-acts">${card.ask === 'Read it aloud' ? '<button class="plain" type="button" id="sp-hear">Hear example</button>' : ''}<button class="plain" type="button" id="sp-type">Type instead</button><button class="plain" type="button" id="sp-mute">Can’t speak now</button><button class="plain" type="button" id="sp-show">Show me</button></div></div>`;
-  root.innerHTML = `<p class="ask"><span>${esc(card.ask || 'Pick one')}</span>${dirTag(dir)}</p>` +
+  const cluesHtml = card.clues?.length ? `<div class="clues"><b>Find the rule in these</b>${card.clues.map(x => `<span>${hl(x)}</span>`).join('')}</div>` : '';
+  root.innerHTML = cluesHtml + `<p class="ask"><span>${esc(card.ask || 'Pick one')}</span>${dirTag(dir)}</p>` +
     (card.hear ? hearHtml : isDePrompt ? `<div class="q-row">${qTag}<button type="button" class="q-say" title="Hear pronunciation (R)" aria-label="Hear pronunciation">${VOL_ICON_ON}</button></div>` : qTag) +
     ctxHtml +
     (build || card.hear ? '' : `<p class="sub">${card.sub || (card.en && card.src.t === 'p' && !fix ? esc(card.en) : '')}${card.sub && card.en && card.sub.includes('chip') ? ' &nbsp; ' + esc(card.en) : ''}</p>`) +
-    (build ? `<p class="slots-hint">${esc(buildHint(patObj))}</p><div class="line"></div><div class="tiles"></div><div class="row"><button class="plain" type="button" id="b-undo">Undo</button><button class="plain" type="button" id="b-show">Show me</button></div>` :
+    (build ? `<p class="slots-hint">${esc(buildHint(patObj))}${card.need ? ' One tile is left over.' : ''}</p><div class="line"></div><div class="tiles"></div><div class="row"><button class="plain" type="button" id="b-undo">Undo</button><button class="plain" type="button" id="b-show">Show me</button></div>` :
       speaking ? speakHtml :
-      typing ? `<form class="typed"><input id="answer" aria-label="Your answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" lang="de"${/^(en|no)-de$/.test(dir) ? ' placeholder="in German"' : ''}><button class="btn" type="submit">Check</button></form><div class="umls">${[...'äöüß'].map(x => `<button type="button" tabindex="-1">${x}</button>`).join('')}<span class="uml-note">ae, oe, ue and ss work too</span>${card.hear ? '<button class="plain" type="button" id="t-nolisten">Can’t listen now</button>' : ''}<button class="plain" type="button" id="t-show">Show me</button></div>` :
+      typing ? `<form class="typed"><input id="answer" aria-label="Your answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" lang="de"${/^(en|no)-de$/.test(dir) ? ' placeholder="in German"' : ''}><button class="btn" type="submit">Check</button></form><div class="umls">${[...'äöüß'].map(x => `<button type="button" tabindex="-1">${x}</button>`).join('')}<span class="uml-note">ae, oe, ue and ss work too</span>${card.hear ? '<button class="plain" type="button" id="t-nolisten">Can’t listen now</button>' : ''}<button class="plain" type="button" id="t-show">Show me</button></div>${card.needArt ? '<div class="need-art" hidden><span>Right word. Which article?</span><button type="button" class="r">der</button><button type="button" class="e">die</button><button type="button" class="s">das</button></div>' : ''}` :
         `<div class="opts ${art ? 'three' : fix ? 'one' : ''} ${enAnswers || art ? '' : 'de'}">${card.opts.map((o, i) => `<button type="button" class="opt ${art ? G[o] : ''}" data-i="${i}"${enAnswers ? '' : ' lang="de"'}><small>${i + 1}</small>${esc(o)}</button>`).join('')}</div>`) +
     `<div class="back" aria-live="polite"></div>`;
   root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter');
-  const me = cur = { root, card, done: false, ok: false, timer: 0, paused: false, used: [], hinted: false, nudge: '', choseText: '', promptSay: isDePrompt ? bare(card.q) : '' };
+  const me = cur = { root, card, done: false, ok: false, timer: 0, paused: false, used: [], hinted: false, helped: false, away: document.hidden, t0: performance.now(), ms: 0, nudge: '', choseText: '', promptSay: isDePrompt ? bare(card.q) : '' };
   me.pauseTimer = () => {
     clearTimeout(me.timer); me.timer = 0; me.paused = true;
     const bar = root.querySelector('.back-timer');
@@ -841,7 +832,7 @@ function show(root, card, done, quick) {
   const qSay = root.querySelector('.q-say');
   if (qSay) qSay.onclick = () => speak(me.promptSay, true, 0.92);
   const finish = (ok, note = '', choseText = '') => {
-    if (me.done) return; me.done = true; me.ok = ok; me.choseText = choseText;
+    if (me.done) return; me.done = true; me.ok = ok; me.choseText = choseText; me.ms = me.away ? 0 : performance.now() - me.t0; me.helped ||= me.hinted;
     stopSpeechRec();
     const hold = me.hold = holds(card);
     root.querySelectorAll('.opt').forEach(b => {
@@ -851,7 +842,7 @@ function show(root, card, done, quick) {
       else if (+b.dataset.i === me.chose) b.classList.add('no');
       else b.classList.add('dim');
     });
-    root.querySelectorAll('.tile,.umls button,.typed .btn,#b-undo,#b-show,#t-show,#t-nolisten,#mic-btn,#sp-type,#sp-mute,#sp-show').forEach(b => b.disabled = true);
+    root.querySelectorAll('.tile,.need-art button,.umls button,.typed .btn,#b-undo,#b-show,#t-show,#t-nolisten,#mic-btn,#sp-type,#sp-mute,#sp-show').forEach(b => b.disabled = true);
     const inp = root.querySelector('input');
     if (inp) { inp.readOnly = true; inp.classList.add(ok ? 'is-ok' : 'is-no'); }
     const line = root.querySelector('.line');
@@ -860,7 +851,6 @@ function show(root, card, done, quick) {
     const back = root.querySelector('.back');
     back.classList.add('on', ok ? 'yes' : 'no'); if (quick && ok && !hold) back.classList.add('brief');
     const rule = done(ok, me);
-    const gained = ok ? (quick ? 8 : (10 + (card.kind === 'pick' ? 0 : 5)) * mult()) : 0;
     const why = !ok ? explainMiss(card, choseText, patObj) : (card.why || '');
     const subNote = note || (card.src.t === 'w' || /=/.test(card.full) ? (card.src.t === 'w' ? card.en : '') : card.en || '');
     const answer = card.kind === 'build' ? card.a[0] + card.end : (card.kind === 'type' || card.kind === 'speak') ? card.a[0] : card.a, missed = !ok && choseText;
@@ -868,7 +858,7 @@ function show(root, card, done, quick) {
     const ex = card.example && card.mode !== 'cloze' && !card.sent ? card.example : null;
     const exHtml = ex ? `<p class="back-ex"><span lang="de">${hl(ex.marked)}</span> <span class="back-ex-en">${esc(ex.en)}${ex.fromStory ? ` · <em>${esc(ex.source)}</em>` : ''}</span></p>` : '';
     const showWhy = (!ok && (why || rule)) || (ok && !!why && (hold || (card.note && !quick)));
-    back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${ok ? 'Right' : 'Not quite'}${ok ? `<span>+${gained} XP</span>` : ''}</p><p class="sol">${sol}</p>` +
+    back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${ok ? (me.quick ? 'Right, and quick' : 'Right') : 'Not quite'}${ok ? `<span>+${me.gained} XP</span><span>${colourText(me.ink)}</span>` : ''}</p><p class="sol">${sol}</p>` +
       (missed && bare(card.full) !== answer ? `<p class="note">${solved(card)}</p>` : '') + (subNote && subNote !== answer ? `<p class="note${hold ? ' mean' : ''}">${esc(subNote)}</p>` : '') +
       exHtml +
       (showWhy ? `<p class="why">${hl(why || rule)}</p>` : '') +
@@ -887,6 +877,7 @@ function show(root, card, done, quick) {
     }
   };
   me.choose = i => { if (me.done || !(i in card.opts)) return; me.chose = i; finish(card.opts[i] === card.a, '', card.opts[i]); };
+  me.finish = finish;
   me.reveal = () => finish(false, 'You will see this one again soon.');
   if (card.hear) {
     root.querySelector('.hear').onclick = () => speak(card.say, true);
@@ -898,7 +889,10 @@ function show(root, card, done, quick) {
     const inp = root.querySelector('input'), form = root.querySelector('form');
     form.onsubmit = e => {
       e.preventDefault(); if (me.done) return me.next(); if (!inp.value.trim()) return;
+      const needArt = root.querySelector('.need-art');
+      if (articleMissing(inp.value, card) && card.a.some(a => judge(inp.value, [a.replace(/^(der|die|das) /, '')]) !== 'wrong')) { needArt.hidden = false; needArt.classList.remove('nudge'); void needArt.offsetWidth; needArt.classList.add('nudge'); inp.setSelectionRange(0, 0); return; }
       const j = judge(inp.value, card.a, card);
+      if (j === 'typo') me.helped = true;
       const nudge = typingNudge(inp.value, card.a, card);
       me.nudge = nudge;
       finish(j !== 'wrong' && j !== 'wrong-art', nudge, inp.value.trim());
@@ -907,6 +901,7 @@ function show(root, card, done, quick) {
       if (b.id === 't-show' || b.id === 't-nolisten') return;
       b.onclick = () => { const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + b.textContent + inp.value.slice(inp.selectionEnd ?? p); inp.focus(); inp.setSelectionRange(p + 1, p + 1); };
     });
+    root.querySelectorAll('.need-art button').forEach(b => { b.onclick = () => { inp.value = b.textContent + ' ' + inp.value.trim(); form.requestSubmit(); }; });
     const ts = root.querySelector('#t-show'); if (ts) ts.onclick = me.reveal;
     const tnl = root.querySelector('#t-nolisten');
     if (tnl) tnl.onclick = () => { muteAudioSession = true; toast('Listening & dictation paused for this session'); me.next?.(); };
@@ -971,15 +966,15 @@ function show(root, card, done, quick) {
     };
   }
   if (build) {
-    const line = root.querySelector('.line'), pool = root.querySelector('.tiles');
+    const line = root.querySelector('.line'), pool = root.querySelector('.tiles'), need = card.need ?? card.toks.length;
     const draw = () => {
-      line.innerHTML = me.used.map((t, i) => `<button type="button" class="tile" data-u="${i}">${esc(card.toks[t])}</button>`).join('') + (me.used.length === card.toks.length ? `<span>${esc(card.end)}</span>` : '');
+      line.innerHTML = me.used.map((t, i) => `<button type="button" class="tile" data-u="${i}">${esc(card.toks[t])}</button>`).join('') + (me.used.length === need ? `<span>${esc(card.end)}</span>` : '');
       pool.innerHTML = card.toks.map((t, i) => me.used.includes(i) ? '' : `<button type="button" class="tile" data-t="${i}"><small>${i + 1}</small>${esc(t)}</button>`).join('');
     };
     me.put = i => {
       if (me.done || me.used.includes(i) || !(i in card.toks)) return;
       me.used.push(i); draw();
-      if (me.used.length === card.toks.length) {
+      if (me.used.length === need) {
         const built = me.used.map(t => card.toks[t]).join(' ');
         finish(card.a.includes(built), '', built + card.end);
       }
@@ -994,6 +989,38 @@ function show(root, card, done, quick) {
 }
 
 /* ================= Play & Companion Panel ================= */
+/* Everything one answer changes in your progress. Play and Blitz both come through here. */
+const tagOf = c => c.src.t === 'p' ? PAT[c.src.id].tag || 'vocab' : c.mode === 'art' ? 'gender' : c.mode === 'pl' ? 'plural' : 'vocab';
+const colourText = half => half === 1 ? 'half a colour' : half === 2 ? '1 colour' : `${half >> 1}${half % 2 ? '½' : ''} colours`;
+function learnFrom(c, ok, me, times = 1) {
+  const now = NOW(), day = dayKey(), pat = c.src.t === 'p', id = c.src.id, ws = pat ? null : S.w[id], isNewWord = !pat && !ws;
+  const g = gradeOf(c, ok, { ms: me.ms, helped: me.helped, touch: TOUCH.matches });
+  S.ans++; S.days[day] = (S.days[day] || 0) + 1; if (isNewWord) S.newDays[day] = (S.newDays[day] || 0) + 1;
+  recordOutcome(c, ok, me.choseText || '');
+  let cracked = false, xp = ok ? Math.round((g.recall ? 20 : 10) * times) : 0;
+  if (pat) cracked = stepPattern(pst(id), id, { ok, quick: g.quick, recall: g.recall, now, fit: S.fit });
+  else {
+    if (ws) { if (g.recall) S.fit = fitAfter(S.fit, ws, ok, now); S.rw = (S.rw + (ok ? 1 : 0)).slice(-40); }
+    S.w[id] = reviewWord(ws, g.grade, { recall: g.recall, now, fit: S.fit, roll: Math.random() });
+  }
+  if (cracked) xp += 100;
+  if (ok) S.ok++;
+  S.xp += xp;
+  // Half colours wait in S.ink. The print and this device's counter always go up by the same whole number, or two devices could not be added up.
+  const half = ok ? inkFor(c, { ws, cracked, now }) : 0, colours = (S.ink + half) >> 1; S.ink = (S.ink + half) % 2; S.fill += colours;
+  recordDevAnswer({ ok, xpGain: xp, day, isNewWord, patId: pat ? id : '', tag: tagOf(c), colours });
+  let finished = 0;
+  if (S.fill >= 20) {
+    finished = S.seed; S.posters.push(finished);
+    const extra = S.fill - 20; S.fill = 20; drawPrint(colours);
+    S.seed = nextSeed(S); S.fill = extra;
+  } else if (colours) drawPrint(colours);
+  Object.assign(me, { quick: g.quick, gained: xp, ink: half });
+  return { ws, isNewWord, cracked, xp, finished };
+}
+/* Landscapes that this pattern has just unlocked */
+const justOpened = () => PRINTS.filter(p => p.need && p.need === crackedCount(S));
+
 let round = { n: 0, ok: 0, t: NOW(), xp: 0 };
 const racks = {};
 const mult = () => 1 + Math.min(4, Math.floor(S.combo / 5));
@@ -1015,7 +1042,7 @@ function hud() {
   if ($('st-goal-bar')) $('st-goal-bar').style.width = `${pct}%`;
   if ($('st-today-m')) $('st-today-m').textContent = `${todayN}/${S.set.goal}`;
   if ($('st-goal-bar-m')) $('st-goal-bar-m').style.width = `${pct}%`;
-  $('st-print').textContent = `${printed} of 20 colours`;
+  $('st-print').textContent = `${Math.floor(printed)}${printed % 1 ? '½' : ''} of 20 colours`;
   $('st-xp').textContent = S.xp.toLocaleString('en');
   $('combo').textContent = S.combo > 1 ? `${S.combo} in a row${mult() > 1 ? `, ×${mult()}` : ''}` : '';
   updateSyncHud();
@@ -1095,18 +1122,21 @@ $('legend').hidden = S.set.onboarded || S.ans > 8;
 $('lg-close').onclick = () => { S.set.onboarded = true; save(); $('legend').hidden = true; };
 if ($('mb-place')) $('mb-place').onclick = openPlacement;
 
+const daysText = n => n < 1 ? 'today' : n < 2 ? 'a day' : n < 60 ? Math.round(n) + ' days' : Math.round(n / 30) + ' months';
+const lastTime = t => { const n = (NOW() - t) / DAY_MS; return n < .8 ? '' : `Last seen ${daysText(Math.max(1, n))} ago.`; };
+const nextTime = t => { const n = (t - NOW()) / DAY_MS; return n < .1 ? 'Coming back in a few cards.' : n < .8 ? 'Coming back later today.' : `Coming back in ${daysText(Math.max(1, n))}.`; };
 function meta(c, answered) {
   $('hint-box').hidden = true;
   if (c.src.t === 'p') {
     const p = PAT[c.src.id], s = pst(p.id), h = [...s.h.slice(-8)];
     $('pname').textContent = s.c ? p.title : p.teaser;
-    $('pnote').textContent = `${p.level}. ` + (s.c ? `${['', 'Cracked', 'Strong', 'Mastered'][strength(p.id)]}, back for review.` : s.n < 2 ? 'New pattern. Misses are free.' : isShift(p) ? '3 right in a row cracks it.' : '7 of 8 right cracks it.');
+    $('pnote').textContent = `${p.level}. ` + (s.c ? `${['', 'Cracked', 'Strong', 'Mastered'][strength(p.id)]}, back for review.` : s.n < 2 ? 'New pattern. Misses are free.' : isShift(p) ? '3 right in a row cracks it.' : '7 of 8 right cracks it, or 5 quick ones in a row.');
     $('pips').innerHTML = [...Array(8)].map((_, i) => `<i class="${h[i] === '1' ? 'on' : h[i] ? 'no' : 'gap'}${answered === 'right' && i === h.length - 1 ? ' just' : ''}"></i>`).join('');
     $('pips').setAttribute('aria-label', `${ones(h.join(''))} of the last ${h.length} right.`);
   } else {
     const w = WORD[c.src.id], b = S.w[w.id]?.[0] ?? -1;
     $('pname').textContent = w.theme;
-    $('pnote').textContent = `${w.level}. ` + (b < 0 ? 'New word. Misses are free.' : b >= 3 ? 'You know this one.' : 'Still learning this one.');
+    $('pnote').textContent = `${w.level}. ` + (b < 0 ? 'New word. Misses are free.' : answered ? nextTime(S.w[w.id][1]) : !(strengthOf(S.w[w.id]) > 0) ? 'You have just met. Now from memory.' : `${b >= 3 ? 'You know this one.' : 'Still learning this one.'} ${lastTime(S.w[w.id][2])}`);
     $('pips').innerHTML = [...Array(6)].map((_, i) => `<i class="${i < b ? 'on' : 'gap'}${answered === 'right' && i === Math.max(0, b - 1) ? ' just' : ''}"></i>`).join('');
     $('pips').setAttribute('aria-label', `Word strength ${Math.max(0, b)} of 6`);
   }
@@ -1309,6 +1339,8 @@ function showDailyResults(dr) {
   const story = STORIES.find(s => s.id === dr.storyId);
   const acc = dr.n ? Math.round(dr.ok / dr.n * 100) : 100;
   const newW = (dr.newWordIds || []).map(id => WORD[id]).filter(Boolean);
+  const month = knownInAMonth(S), dayEnd = new Date(); dayEnd.setHours(47, 59, 59);
+  const tomorrow = [...Object.values(S.w).map(w => w[1]), ...Object.values(S.p).filter(p => p.c).map(p => p.due)].filter(t => t <= +dayEnd).length;
   const crackedP = (dr.crackedIds || []).map(id => PAT[id]).filter(Boolean);
   $('pname').textContent = 'Daily run complete';
   $('pnote').textContent = `${streakDays()} day streak · ${S.days[dayKey()] || 0} answers today`;
@@ -1322,7 +1354,9 @@ function showDailyResults(dr) {
       <div><b>${acc}%</b>accuracy</div>
       <div><b>+${dr.xp}</b>XP</div>
       <div><b>${streakDays()}</b>day streak</div>
+      <div><b>${month}${month > (dr.base || 0) ? `<small> +${month - (dr.base || 0)} today</small>` : ''}</b>words you would still know in a month</div>
     </div>
+    <p>${tomorrow ? `Tomorrow ${tomorrow} card${tomorrow === 1 ? '' : 's'} will be ready to review.` : 'Nothing is due tomorrow, so it will be all new ground.'}</p>
     ${newW.length ? `<p>New words met today (tap to hear):</p><div class="exs">${newW.map(w => `<button type="button" data-drsay="${esc(withArt(w))}">${esc(withArt(w))} = ${esc(w.en)}</button>`).join('')}</div>` : ''}
     ${crackedP.length ? `<p>Patterns cracked: ${crackedP.map(p => `<b>${esc(p.title)}</b>`).join(', ')}</p>` : ''}
     ${story && S.stories[story.id]?.done ? `<p>Story read: <b>${esc(story.title)}</b> (${story.level})</p>` : ''}
@@ -1349,7 +1383,8 @@ function next() {
   setPlayChrome(true);
   if (S.mode === 'daily' && !S.focus) {
     const dr = ensureDailyRun();
-    if (dr.stage === 'story') return showDailyStory(dr);
+    if (dr.stage === 'story' && queue.length && drained++ < 10) queue[0].at = 0; // first the words that are still waiting to be asked again
+    else if (dr.stage === 'story') { queue = []; drained = 0; return showDailyStory(dr); }
     if (dr.stage === 'done') return showDailyResults(dr);
   }
   if (scrollY) scrollTo(0, 0);
@@ -1359,33 +1394,12 @@ function next() {
   const me = show($('card'), c, (ok, me) => answered(c, ok, me)); me.next = next;
 }
 function answered(c, ok, me) {
-  const pat = c.src.t === 'p', s = pat ? pst(c.src.id) : null, ws = pat ? null : S.w[c.src.id], isNewWord = !pat && !ws, free = pat ? s.n < 2 && !s.c : !ws, before = level(S.xp);
-  S.ans++; round.n++; const k = dayKey(), first = !S.days[k]; S.days[k] = (S.days[k] || 0) + 1;
-  if (isNewWord) S.newDays[k] = (S.newDays[k] || 0) + 1;
+  const pat = c.src.t === 'p', s = pat ? pst(c.src.id) : null, free = pat ? s.n < 2 && !s.c : !S.w[c.src.id], before = level(S.xp), k = dayKey(), first = !S.days[k];
+  if (ok) { S.combo++; S.best = Math.max(S.best, S.combo); sfx.ok(S.combo - 1); } else { if (!free) S.combo = 0; sfx.no(); }
+  const { isNewWord, cracked, xp: xpGain, finished } = learnFrom(c, ok, me, mult());
+  round.n++; if (ok) round.ok++; round.xp += xpGain;
   if (S.ans >= 8 && !$('legend').hidden) { S.set.onboarded = true; $('legend').hidden = true; }
-  recordOutcome(c, ok, me?.choseText || '');
-  const tag = pat ? (PAT[c.src.id].tag || 'vocab') : (c.mode === 'art' ? 'gender' : c.mode === 'pl' ? 'plural' : 'vocab');
-  let xpGain = 0;
-  if (ok) {
-    S.ok++; round.ok++; S.combo++; S.best = Math.max(S.best, S.combo);
-    xpGain = (10 + (c.kind === 'pick' ? 0 : 5)) * mult();
-    S.xp += xpGain; round.xp += xpGain; sfx.ok(S.combo - 1);
-  } else { if (!free) S.combo = 0; sfx.no(); }
-  let cracked = false;
-  if (pat) {
-    s.n++; s.ok += ok; s.h = (s.h + (ok ? 1 : 0)).slice(-10); s.t = NOW();
-    if (!s.c && cracks(s, c.src.id)) { s.c = NOW(); s.box = crackBox(c.src.id); s.due = NOW() + PGAPS[s.box]; S.xp += 100; xpGain += 100; cracked = true; }
-    else if (s.c) {
-      s.box = ok ? Math.min(6, (s.box || 1) + 1) : Math.max(0, (s.box || 1) - 2);
-      s.due = NOW() + (ok ? PGAPS[s.box] : 6e5);
-    }
-    if (!s.c && s.n === 24) panels.push(() => rulePanel(PAT[c.src.id], false));
-  } else {
-    const b = ws?.[0] ?? 0, nb = ok ? Math.min(7, b + (ws ? 1 : 2)) : Math.max(0, b - 2);
-    const miss = (ws?.[3] ?? 0) + (ok ? 0 : 1);
-    S.w[c.src.id] = miss > 0 ? [nb, NOW() + (ok ? GAPS[nb] : 0), NOW(), miss] : [nb, NOW() + (ok ? GAPS[nb] : 0), NOW()];
-  }
-  recordDevAnswer({ ok, xpGain, day: k, isNewWord, patId: pat ? c.src.id : '', tag, printCredit: ok });
+  if (pat && !s.c && s.n === 24) panels.push(() => rulePanel(PAT[c.src.id], false));
 
   // Advance Daily Run progress when in daily mode
   if (S.mode === 'daily' && !S.focus) {
@@ -1402,25 +1416,22 @@ function answered(c, ok, me) {
     }
   }
 
-  if (!ok) {
-    const src = c.src, idx = /^\w+:(\d+)/.exec(c.key)?.[1];
-    queue.push({ at: step + 3 + rnd(3), make: () => src.t === 'w' ? wordCard(WORD[src.id], 0, opt()) : PAT[src.id].gen ? { ...c, kind: c.kind, opts: c.opts } : patternCard(PAT[src.id], +idx) });
-  } else {
-    S.fill++;
+  const src = c.src, later = (gap, make) => queue.push({ at: step + gap + rnd(3), id: src.id, make });
+  queue = queue.filter(q => q.id !== src.id);
+  if (src.t === 'w') {
+    if (!ok) later(3, () => wordNow(WORD[src.id], S.set.type || c.kind !== 'type' ? { forceMode: c.mode } : {})); // the same task again: that is the one you missed
+    else if (!(S.w[src.id][4] > 0)) later(4, () => wordNow(WORD[src.id])); // you recognised it, now pull it out of memory
+  } else if (!ok) {
+    const idx = /^\w+:(\d+)/.exec(c.key)?.[1];
+    later(3, () => PAT[src.id].gen ? { ...c, clues: undefined } : patternCard(PAT[src.id], +idx, c.kind === 'type'));
   }
   { const key = rackKey(c), html = c.src.t === 'w' || isArt(c) ? chipped(c.src.t === 'w' ? c.ev : c.full + ' = ' + c.en) : hl(c.ev); racks[key] = [html, ...(racks[key] || []).filter(x => x !== html)].slice(0, 6); }
   if (cracked) { if (S.focus === 'p:' + c.src.id) S.focus = ''; panels.push(() => rulePanel(PAT[c.src.id], true)); }
-  if (S.fill >= 20) {
-    const finishedSeed = S.seed, r = { ...round };
-    S.posters.push(finishedSeed);
-    const gotShield = S.grace.shields < 3;
+  if (finished) {
+    const r = { ...round }, gotShield = S.grace.shields < 3;
     if (gotShield) S.grace.shields++;
-    drawPrint(true);
-    S.seed++; S.fill = 0;
     round = { n: 0, ok: 0, t: NOW(), xp: 0 };
-    panels.push(() => printPanel(finishedSeed, r, gotShield));
-  } else if (ok) {
-    drawPrint(true);
+    panels.push(() => printPanel(finished, r, gotShield));
   }
   if (level(S.xp) > before) toast(`Rank ${level(S.xp)}!`);
   else if (S.days[k] === S.set.goal && S.mode !== 'daily') toast(`Daily goal reached (${S.set.goal})!`);
@@ -1445,7 +1456,7 @@ const examples = (p, n = 6) => { const seen = new Set(); for (let i = 0; i < n *
 function rulePanel(p, won) {
   $('pname').textContent = p.title; $('pnote').textContent = won ? '+100 XP' : ''; if (won) sfx.win();
   const readyStory = won ? STORIES.find(st => !S.stories[st.id]?.done && st.patterns.includes(p.id) && st.patterns.filter(pid => S.p[pid]?.c).length >= Math.ceil(st.patterns.length * 0.75)) : null;
-  panel(`<h2>${won ? 'Cracked it' : 'Here is the rule'}</h2>${p.formula ? `<div class="formula">${esc(p.formula)}</div>` : ''}<p>${ttl(p.rule)}</p>${p.hook ? `<p>${hl(p.hook)}</p>` : ''}${examples(p, 6)}${readyStory ? `<button class="btn alt" id="rp-story" type="button">Read “${esc(readyStory.title)}” (${readyStory.level})</button>` : ''}`);
+  panel(`<h2>${won ? 'Cracked it' : 'Here is the rule'}</h2>${p.formula ? `<div class="formula">${esc(p.formula)}</div>` : ''}<p>${ttl(p.rule)}</p>${p.hook ? `<p>${hl(p.hook)}</p>` : ''}${examples(p, 6)}${won ? justOpened().map(x => `<p><b>You have unlocked a new landscape: ${esc(x.title)}.</b> It comes up after this print.</p>`).join('') : ''}${readyStory ? `<button class="btn alt" id="rp-story" type="button">Read “${esc(readyStory.title)}” (${readyStory.level})</button>` : ''}`);
   if (readyStory && $('rp-story')) $('rp-story').onclick = () => { openStoryId = readyStory.id; drawn.delete('read'); location.hash = 'read'; };
 }
 function printPanel(seed, r, gotShield = false) {
@@ -1539,7 +1550,7 @@ function sheet(p, reveal) {
     </div>`, worldPrint(p.world), worldFill(p.world));
   $('s-drill').onclick = () => { d.close(); S.focus = 'p:' + p.id; save(); playNow(); };
   if ($('s-show')) $('s-show').onclick = () => sheet(p, true);
-  if ($('s-mark')) $('s-mark').onclick = () => { const st = pst(p.id); st.c = NOW(); st.box = 2; st.due = NOW() + PGAPS[2]; save(); d.close(); refresh(); toast('Marked as known'); };
+  if ($('s-mark')) $('s-mark').onclick = () => { const st = pst(p.id); st.c = NOW(); st.box = 2; st.due = NOW() + PATTERN_GAPS[2]; save(); d.close(); refresh(); toast('Marked as known'); };
   if ($('s-from')) $('s-from').onclick = () => { d.close(); S.from = i; S.focus = ''; save(); toast('The route now starts here'); playNow(); };
 }
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
@@ -1551,8 +1562,6 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '?' && !e.target.matches?.('input,textarea')) { e.preventDefault(); return openShortcuts(); }
   if (e.key === 'Escape') {
-    const mm = $('more-menu');
-    if (mm && !mm.hidden) { mm.hidden = true; $('bnav-more')?.setAttribute('aria-expanded', 'false'); return; }
     if (viewNow === 'read') { const pop = $('word-pop'); if (pop && !pop.hidden) { pop.hidden = true; return; } }
   }
   if (!cur || $('sheet').open) return;
@@ -1573,10 +1582,19 @@ addEventListener('keydown', e => {
 
 /* ================= Blitz ================= */
 let run = null;
-function drawDecks() { $('decks').innerHTML = DECKS.map(d => `<button class="deck" type="button" data-d="${d.id}"><span><b>${d.name}</b>${d.note}</span>${S.pb[d.id]?.s ? `<em title="Best score">${S.pb[d.id].s}</em>` : '<em class="none">Not run yet</em>'}</button>`).join(''); }
+/* Picture number i from the six landscapes everyone has, in their first edition, then the second and the third */
+const pictureNo = i => Math.floor(i / 6) * PRINTS.length + i % 6 + 1;
+const WEAK_DECK = { gender: 'art', plural: 'wk', case: 'cas', prep: 'cas', adj: 'cas', verb: 'vrb', past: 'str', order: 'ord', mood: 'adv', vocab: 'wrd' };
+function drawDecks() {
+  const weak = weakTag(S), tip = weak && WEAK_DECK[weak.tag], list = [...DECKS].sort((a, b) => (b.id === tip) - (a.id === tip));
+  $('decks').innerHTML = list.map(d => {
+    const no = DECKS.indexOf(d), seed = pictureNo(no), best = S.pb[d.id]?.s || 0;
+    return `<button class="deck${d.id === tip ? ' tip' : ''}" type="button" data-d="${d.id}"><span class="deck-art" style='background-image:${shot(seed, 8 + Math.min(12, best >> 1), stripBox(seed, 440, 200))}'></span><span class="deck-t"><b>${d.name}</b><span>${d.id === tip ? `Good for you now: you miss ${Math.round(weak.rate * 100)}% on ${weak.tag}. ` : ''}${d.note}</span></span>${best ? `<em><small>Best</small>${best}</em>` : ''}</button>`;
+  }).join('');
+}
 $('decks').onclick = e => { const b = e.target.closest('[data-d]'); if (b) startRun(DECKS.find(d => d.id === b.dataset.d)); };
 function startRun(deck) {
-  const pb = S.pb[deck.id]; run = { deck, t0: performance.now(), lost: 0, score: 0, n: 0, times: [], misses: [], combo: 0, pb, printsFinished: [] };
+  const pb = S.pb[deck.id]; run = { deck, t0: performance.now(), lost: 0, score: 0, n: 0, times: [], misses: [], combo: 0, pb, printsFinished: [], ink: 0 };
   $('blitz-menu').hidden = true; $('blitz-run').hidden = false; drawStrip(); $('r-row').hidden = !pb; $('r-pb').textContent = pb?.s ?? ''; $('b-quit').textContent = 'Stop this run'; document.querySelector('.clock').hidden = document.querySelector('.race').hidden = false; scrollTo(0, 0);
   const mine = run, tick = () => {
     if (run !== mine || run.over) return; const el = (run.pause || performance.now()) - run.t0 + run.lost, left = 60000 - el;
@@ -1588,41 +1606,12 @@ function startRun(deck) {
 function runNext() {
   if (!run || run.over) return; if (run.pause) { run.t0 += performance.now() - run.pause; run.pause = 0; } let c, i = 0; do c = run.deck.make(); while (recent.includes(c.key) && i++ < 10); recent = [c.key, ...recent].slice(0, 10);
   const me = show($('bcard'), c, (ok, me2) => {
-    const k = dayKey(), pat = c.src.t === 'p', ws = pat ? null : S.w[c.src.id], isNewWord = !pat && !ws;
-    run.n++; S.ans++; S.days[k] = (S.days[k] || 0) + 1;
-    if (isNewWord) S.newDays[k] = (S.newDays[k] || 0) + 1;
-    recordOutcome(c, ok, me2?.choseText || '');
-    const tag = pat ? (PAT[c.src.id].tag || 'vocab') : (c.mode === 'art' ? 'gender' : c.mode === 'pl' ? 'plural' : 'vocab');
-    let xpGain = 0;
-    if (ok) {
-      run.score++; run.combo++; S.ok++; S.xp += 8; xpGain += 8;
-      run.times.push(Math.round(performance.now() - run.t0 + run.lost));
-      sfx.ok(run.combo - 1);
-      // Colour the print for every right Blitz answer too!
-      S.fill++;
-      if (S.fill >= 20) {
-        const finishedSeed = S.seed;
-        S.posters.push(finishedSeed);
-        if (S.grace.shields < 3) S.grace.shields++;
-        run.printsFinished.push(finishedSeed);
-        S.seed++; S.fill = 0;
-        drawPrint(false);
-        toast(`Finished print: ${getPrintMeta(finishedSeed).print.title}!`);
-      } else {
-        drawPrint(true);
-      }
-    } else { run.combo = 0; run.lost += 3000; run.misses.push(c); sfx.no(); }
-    if (pat) {
-      const s = pst(c.src.id); s.n++; s.ok += ok; s.h = (s.h + (ok ? 1 : 0)).slice(-10); s.t = NOW();
-      if (!s.c && cracks(s, c.src.id)) { s.c = NOW(); s.box = crackBox(c.src.id); s.due = NOW() + PGAPS[s.box]; S.xp += 100; xpGain += 100; toast('Pattern cracked: ' + PAT[c.src.id].title); }
-      else if (s.c) { s.box = ok ? Math.min(6, (s.box || 1) + 1) : Math.max(0, (s.box || 1) - 2); s.due = NOW() + (ok ? PGAPS[s.box] : 6e5); }
-    } else {
-      // Advance word SRS on right answers too, not just misses!
-      const b = ws?.[0] ?? 0, nb = ok ? Math.min(7, b + (ws ? 1 : 2)) : Math.max(0, b - 2);
-      const miss = (ws?.[3] ?? 0) + (ok ? 0 : 1);
-      S.w[c.src.id] = miss > 0 ? [nb, NOW() + (ok ? GAPS[nb] : 0), NOW(), miss] : [nb, NOW() + (ok ? GAPS[nb] : 0), NOW()];
-    }
-    recordDevAnswer({ ok, xpGain, day: k, isNewWord, patId: pat ? c.src.id : '', tag, printCredit: ok });
+    run.n++; const { cracked, finished } = learnFrom(c, ok, me2, .6);
+    if (ok) { run.score++; run.combo++; run.times.push(Math.round(performance.now() - run.t0 + run.lost)); sfx.ok(run.combo - 1); }
+    else { run.combo = 0; run.lost += 3000; run.misses.push(c); sfx.no(); }
+    run.ink += me2.ink;
+    if (cracked) toast('Pattern cracked: ' + PAT[c.src.id].title);
+    if (finished) { if (S.grace.shields < 3) S.grace.shields++; run.printsFinished.push(finished); drawPrint(false); toast(`Finished print: ${getPrintMeta(finished).print.title}!`); }
     save(); hud(); if (holds(c)) run.pause = performance.now(); me2.timer = setTimeout(runNext, holds(c) ? 1600 : ok ? 180 : 1200); return '';
   }, true); me.next = runNext;
 }
@@ -1631,8 +1620,8 @@ function endRun() {
   document.querySelector('.clock').hidden = document.querySelector('.race').hidden = true; $('b-quit').textContent = 'All decks';
   const miss = [...new Map(r.misses.map(c => [c.key, c])).values()].slice(0, 8);
   const printNote = r.printsFinished.length
-    ? `<p>Finished ${r.printsFinished.length} print${r.printsFinished.length > 1 ? 's' : ''}: <b>${r.printsFinished.map(sd => esc(getPrintMeta(sd).print.title)).join(', ')}</b> (+${r.score} colours inked!)</p>`
-    : r.score > 0 ? `<p>+${r.score} colour${r.score === 1 ? '' : 's'} printed on ${esc(getPrintMeta(S.seed).print.title)} (${S.fill}/20).</p>` : '';
+    ? `<p>Finished ${r.printsFinished.length} print${r.printsFinished.length > 1 ? 's' : ''}: <b>${r.printsFinished.map(sd => esc(getPrintMeta(sd).print.title)).join(', ')}</b> (+${colourText(r.ink)})</p>`
+    : r.score > 0 ? `<p>+${colourText(r.ink)} printed on ${esc(getPrintMeta(S.seed).print.title)} (${S.fill}/20).</p>` : '';
   $('bcard').innerHTML = `<div class="win"><h2>${rec ? (best ? 'New best run' : 'First run on the board') : 'Time is up'}</h2><div class="nums"><div><b>${r.score}</b>right</div><div><b>${r.n ? Math.round(r.score / r.n * 100) : 0}%</b>accuracy</div><div><b>${Math.max(best, r.score)}</b>best</div></div>${printNote}${miss.length ? `<p>You missed these (tap to hear):</p><div class="exs">${miss.map(c => `<button type="button" data-bsay="${esc(c.say)}">${hl(c.full)}${c.src.t === 'w' ? ' = ' + esc(c.en) : ''}</button>`).join('')}</div>` : ''}<div class="row"><button class="btn go" type="button">Run it again</button>${miss.length ? '<button class="btn alt" id="b-drill-miss" type="button">Drill these misses</button>' : ''}</div></div>`;
   $('bcard').querySelectorAll('[data-bsay]').forEach(b => b.onclick = () => speak(b.dataset.bsay, true));
   if ($('b-drill-miss')) $('b-drill-miss').onclick = () => { blitzMissQueue = miss.slice(); S.focus = 'blitz-miss'; save(); playNow(); };
@@ -1643,7 +1632,7 @@ function stopRun() { if (!run) return; clearTimeout(cur?.timer); run.over = true
 $('b-quit').onclick = stopRun;
 
 /* ================= Patterns: every world has a landscape that gains colour as you crack it ================= */
-const worldPrint = id => WORLDS.findIndex(x => x[0] === id) % PRINTS.length + 1;
+const worldPrint = id => pictureNo(WORLDS.findIndex(x => x[0] === id));
 const worldFill = id => { const l = PATTERNS.filter(p => p.world === id); return Math.round(20 * l.filter(p => S.p[p.id]?.c).length / l.length); };
 let patLv = 'All', patSt = 'All';
 function drawPatterns() {
@@ -1705,7 +1694,8 @@ $('pat-list').onclick = e => {
 let readLv = 'All', openStoryId = null, readAudio = null, readShadow = false, shadowTimer = 0;
 const storyQuizState = {}, storyQuizOrder = {}, storyPeeked = {}, storyUnblurred = {};
 const STORY_PRINT = { cafe: 'altstadt', wohnung: 'berlin', muenchen: 'alpen', bahnhof: 'viadukt', handy: 'altstadt', 'berlin-wg': 'berlin', arzt: 'schwarzwald', see: 'alpen', verspaetung: 'viadukt', vorstellung: 'berlin', geburtstag: 'nordsee', 'warum-deutsch': 'altstadt', homeoffice: 'schwarzwald', nachrichten: 'nordsee', komposita: 'viadukt', gemuetlichkeit: 'schwarzwald' };
-const storyPrint = id => printById(STORY_PRINT[id] || 'alpen');
+/* Stories that share a landscape each get another edition of it */
+const storyPrint = id => { const land = STORY_PRINT[id] || 'alpen', same = STORIES.filter(s => (STORY_PRINT[s.id] || 'alpen') === land); return printById(land) + Math.max(0, same.findIndex(s => s.id === id)) % 3 * PRINTS.length; };
 const lens = { g: true, v: false, c: false, k: false, en: false, blur: false };
 function stopStoryAudio() {
   readAudio = null;
@@ -1931,8 +1921,7 @@ function drawStoryReader(story) {
     }
     if (dictWord && $('wp-add')) {
       $('wp-add').onclick = () => {
-        const prevMiss = S.w[dictWord.id]?.[3] || 0;
-        S.w[dictWord.id] = prevMiss ? [Math.min(S.w[dictWord.id]?.[0] ?? 0, 1), NOW(), NOW(), prevMiss] : [Math.min(S.w[dictWord.id]?.[0] ?? 0, 1), NOW(), NOW()];
+        const ws = S.w[dictWord.id]; S.w[dictWord.id] = ws ? Object.assign([...ws], { 1: NOW() }) : [0, NOW(), NOW(), 0, 0, 0];
         save(); hud();
         $('wp-add').textContent = 'Added';
         $('wp-add').disabled = true;
@@ -2003,7 +1992,7 @@ function openWordSheet(w) {
   };
   $('ws-know').onclick = () => {
     if (known(w)) delete S.w[w.id];
-    else S.w[w.id] = [4, NOW() + 7 * 24 * HOUR, NOW()];
+    else S.w[w.id] = [4, NOW() + 7 * 24 * HOUR, NOW(), S.w[w.id]?.[3] || 0, 13, 5];
     save(); hud(); openWordSheet(w);
     if (viewNow === 'words') drawWords();
   };
@@ -2260,9 +2249,9 @@ function drawProgress() {
     const edBadge = edMeta.editionIndex > 0 ? `Ed ${edMeta.editionIndex + 1}` : cnt > 1 ? `×${cnt}` : '✓';
     if (cnt > 0) return `<button type="button" class="col-item" data-print="${latestSeed}" aria-label="Open ${esc(p.title)}"><img alt="" src="${printShot(latestSeed, 20, '0 0 400 500')}"><span class="col-meta"><b>${esc(p.title)}</b><small>${edBadge}</small></span></button>`;
     if (isActive) return `<button type="button" class="col-item active" data-curprint="1" aria-label="Open ${esc(p.title)}"><img alt="" src="${printShot(activePrintSeed(), S.fill, '0 0 400 500')}"><span class="col-meta"><b>${esc(p.title)}</b><small>${S.fill}/20</small></span></button>`;
-    return `<div class="col-item locked"><img alt="" src="${printShot(idx + 1, 0, '0 0 400 500')}"><span class="col-meta"><b>${esc(p.title)}</b><small>Locked</small></span></div>`;
+    return `<div class="col-item locked"><img alt="" src="${printShot(idx + 1, 0, '0 0 400 500')}"><span class="col-meta"><b>${esc(p.title)}</b><small>${isOpen(p, done) ? 'Coming up' : `Crack ${p.need - done} more pattern${p.need - done > 1 ? 's' : ''}`}</small></span></div>`;
   }).join('');
-  $('stats').innerHTML = `<div class="nums" data-seg="now"><div><b>${S.ans}</b>answers</div><div><b>${S.ans ? Math.round(S.ok / S.ans * 100) : 0}%</b>accuracy</div><div><b>${done}/${PATTERNS.length}</b>patterns</div><div><b>${WORDS.filter(known).length}</b>words known</div><div><b>${Object.values(S.stories).filter(x => x.done).length}/${STORIES.length}</b>stories read</div><div><b>${streakDays()}</b>day streak</div></div>
+  $('stats').innerHTML = `<div class="nums" data-seg="now"><div class="month"><b>${knownInAMonth(S)}</b>words you would still know in a month</div><div><b>${S.ans}</b>answers</div><div><b>${S.ans ? Math.round(S.ok / S.ans * 100) : 0}%</b>accuracy</div><div><b>${done}/${PATTERNS.length}</b>patterns</div><div><b>${WORDS.filter(known).length}</b>words known</div><div><b>${Object.values(S.stories).filter(x => x.done).length}/${STORIES.length}</b>stories read</div><div><b>${streakDays()}</b>day streak</div></div>
   <div class="row" data-seg="now"><button class="btn" type="button" id="pg-primary" data-act="${primaryAct[0]}">${primaryAct[1]}</button><button class="btn alt" type="button" id="pg-place">Find my level</button></div>
   <div class="two">
     <div class="prog-card" data-seg="now"><h2>Levels</h2><div>${lv}</div></div>
@@ -2277,6 +2266,10 @@ function drawProgress() {
       ${topMisses.length ? `<p class="subhead">Recurring traps</p><div class="miss-list">${topMisses.map(([mk, v]) => `<div class="miss-row"><button type="button" class="miss-go" data-miss-go="${esc(mk)}"><span>${esc(v.label || mk)}</span><small>${v.m}×</small></button><button type="button" class="miss-x" data-miss-x="${esc(mk)}" aria-label="Dismiss">×</button></div>`).join('')}</div>` : ''}
     </div>
     <div class="prog-card" data-seg="now"><h2>Last 12 weeks</h2><div class="cal-wrap"><div class="cal-days" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div><div class="cal">${cal.join('')}</div></div><div class="cal-leg" aria-hidden="true"><span>Less</span><i></i><i class="a"></i><i class="b"></i><i class="c"></i><span>More</span><i class="sh" title="Streak shield used"></i><span>Shield</span></div></div>
+    <div class="prog-card wide" data-seg="prints"><h2>Your prints</h2>
+      <p class="lead">${S.posters.length ? `${S.posters.length} finished. There are ${PRINTS.length} landscapes in three editions each. Tap a finished one to download it or use it as your theme.` : 'Twenty colours finish a landscape.'} Typing or building an answer prints a whole colour, picking one prints half, and cracking a pattern prints two more.</p>
+      <div class="collector-grid">${collector}</div>
+    </div>
     <div class="prog-card" data-seg="practice"><h2>Weakest patterns</h2><div class="weak">${weak.length ? weak.map(([id, s]) => `<button type="button" data-weak="${id}"><span>${ttl(s.c ? PAT[id].title : PAT[id].teaser)}</span><b>${Math.round(ones(s.h) / s.h.length * 100)}%</b></button>`).join('') : '<p class="lead">Nothing is below 82% yet.</p>'}</div></div>
     <div class="prog-card" data-seg="set"><h2>Settings</h2><div>
       <div class="set"><span>Volume<small>Tones and the German voice</small></span><div class="vol-row"><input id="pg-vol" type="range" min="0" max="100" step="5" value="${S.set.sound ? S.set.vol : 0}" aria-label="Volume"><span class="vol-pct" id="pg-vol-pct">${S.set.sound ? S.set.vol : 0}%</span><button type="button" id="pg-vol-test">Test</button></div></div>
@@ -2285,17 +2278,13 @@ function drawProgress() {
       ${tog('slow', 'Slow voice', 'Speaks at 0.7 speed')}
       <div class="set"><span>Typing cards<small>Off = tap only, Normal = active production, More = extra typing</small></span><button type="button" data-typemode>${{ off: 'Off', normal: 'Normal', more: 'More' }[S.set.typeMode]}</button></div>
       ${tog('speak', 'Speaking cards', canSpeechRec ? 'Say German words and phrases aloud using your microphone' : 'Not supported in this browser (try Chrome, Edge, or Safari)')}
-      <div class="set"><span>New words per day<small>Daily target (${newWordsToday()} of ${S.set.newWords} met today)</small></span><button type="button" data-newwords>${S.set.newWords}</button></div>
+      <div class="set"><span>New words per day<small>${S.set.newWords ? 'Daily target' : 'Auto adds more when you get most right'} (${newWordsToday()} of ${newWordsGoal()} met today)</small></span><button type="button" data-newwords>${S.set.newWords || 'Auto'}</button></div>
       <div class="set"><span>Vocab level<small>Minimum level for new words in Mix</small></span><button type="button" data-wfloor>${S.wordFloor}</button></div>
       <div class="set"><span>Streak shields<small>${S.grace.shields} of 3 (earn 1 per finished print)</small></span><span class="badge">${S.grace.shields ? '🛡️'.repeat(S.grace.shields) : 'None'}</span></div>
       <div class="set"><span>Theme<small>Auto follows your device</small></span><button type="button" data-theme>${{ auto: 'Auto', light: 'Light', dark: 'Dark' }[S.set.theme]}</button></div>
       <div class="set"><span>Daily goal<small>Answers per day</small></span><button type="button" data-goal>${S.set.goal}</button></div>
       <div class="set"><span>Speed<small>How fast right answers move on (scales with text). Wrong answers wait; tap feedback or audio to pause</small></span><button type="button" data-speed>${['Fast', 'Normal', 'Manual'][S.set.speed]}</button></div>
     </div></div>
-    <div class="prog-card" data-seg="prints"><h2>Your prints</h2>
-      <p class="lead">${S.posters.length ? `${S.posters.length} finished across 6 German landscapes (3 seasonal editions each). Tap any earned print to download or use as your theme.` : 'Every right answer prints one colour. Twenty finish a landscape.'}</p>
-      <div class="collector-grid">${collector}</div>
-    </div>
     <div class="prog-card" data-seg="set"><h2>Backup</h2>
       <p class="lead">${canCloud ? 'Your progress saves automatically to the cloud across every device you use. Copy or paste JSON below for a manual backup.' : saveOk ? 'Progress is saved in this browser. Copy it here to move it somewhere else.' : 'This browser blocks saving, so copy your progress before you leave.'}</p>
       <textarea class="io" id="io" aria-label="Progress data" spellcheck="false" placeholder="Copied progress goes here"></textarea>
@@ -2325,7 +2314,7 @@ $('stats').onclick = e => {
   const { set, weak, io } = b.dataset;
   if (set) { S.set[set] = !S.set[set]; save(); hud(); drawProgress(); }
   if ('typemode' in b.dataset) { const o = ['off', 'normal', 'more']; S.set.typeMode = o[(o.indexOf(S.set.typeMode) + 1) % 3]; S.set.type = S.set.typeMode !== 'off'; save(); drawProgress(); }
-  if ('newwords' in b.dataset) { const o = [4, 6, 8, 12, 16]; S.set.newWords = o[(o.indexOf(S.set.newWords) + 1) % o.length]; save(); drawProgress(); }
+  if ('newwords' in b.dataset) { const o = NEW_WORDS; S.set.newWords = o[(o.indexOf(S.set.newWords) + 1) % o.length]; save(); drawProgress(); }
   if ('wfloor' in b.dataset) { S.wordFloor = LEVEL_ORDER[(LEVEL_ORDER.indexOf(S.wordFloor) + 1) % LEVEL_ORDER.length]; save(); drawProgress(); }
   if ('speed' in b.dataset) { S.set.speed = (S.set.speed + 1) % 3; save(); drawProgress(); }
   if ('theme' in b.dataset) { const o = ['auto', 'light', 'dark']; S.set.theme = o[(o.indexOf(S.set.theme) + 1) % 3]; save(); applyTheme(); drawProgress(); }
@@ -2377,36 +2366,18 @@ function enterPlay() {
 const VIEW_NAMES = { play: 'Play', patterns: 'Patterns', read: 'Read', blitz: 'Blitz', words: 'Words', casual: 'Casual', texting: 'Texting', tables: 'Tables', progress: 'Progress' };
 const VIEWS = { play: enterPlay, patterns: drawPatterns, read: drawRead, blitz: drawDecks, words: drawWords, casual: () => drawCasual({ $, speak, known, wrow, toast, getVoice: () => voice, voices: deVoices, volume: () => S.set.vol > 0 ? S.set.vol / 100 : .4, drill: f => { S.focus = f; save(); playNow(); } }), texting: () => drawTexting({ $, speak, toast, getVoice: () => voice, voices: deVoices, ping: () => S.set.sound && tone(880, 0, .09, 'sine', .07) }), tables: drawTables, progress: drawProgress };
 $('go-texting').onclick = () => { location.hash = '#texting'; };
-function closeMoreMenu() {
-  const mm = $('more-menu');
-  if (mm && !mm.hidden) { mm.hidden = true; $('bnav-more')?.setAttribute('aria-expanded', 'false'); }
-}
-if ($('bnav-more')) {
-  $('bnav-more').onclick = e => {
-    e.stopPropagation();
-    const mm = $('more-menu');
-    const open = mm.hidden;
-    mm.hidden = !open;
-    $('bnav-more').setAttribute('aria-expanded', String(open));
-  };
-  document.addEventListener('click', e => {
-    const mm = $('more-menu');
-    if (mm && !mm.hidden && !mm.contains(e.target) && !$('bnav-more').contains(e.target)) closeMoreMenu();
-  });
-}
 function route() {
   const v = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'play'; if (v === viewNow) return;
   clearTimeout(cur?.timer); stopSpeechRec(); if (viewNow === 'blitz') stopRun(); if (viewNow === 'read' || readAudio) stopStoryAudio();
   if (viewNow === 'play') { if (cur) cur.terms = cardTerms(); parked = cur; if ($('ds-stop')) $('ds-stop').hidden = true; }
-  closeMoreMenu();
   stopChat();
   const from = viewNow; cur = null; viewNow = HOST.view = v;
   slideTo(from, v);
-  $('page-title').textContent = v === 'play' ? '' : VIEW_NAMES[v];
-  document.querySelectorAll('header nav a').forEach(a => a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  document.querySelectorAll('#bnav a, #more-menu a').forEach(a => a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  { const more = ['words', 'casual', 'texting', 'tables', 'progress'].includes(v); $('bnav-more').classList.toggle('is-cur', more); $('bnav-more-t').textContent = more ? VIEW_NAMES[v] : 'More'; $('bnav-more').setAttribute('aria-label', more ? `${VIEW_NAMES[v]}, more pages` : 'More pages'); }
-  { const n = document.querySelector('header nav'), a = n.querySelector('[aria-current]'); if (a) n.scrollLeft = a.offsetLeft - n.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
+  const group = GROUPS.find(g => g.includes(v)), here = (a, on) => on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  $('page-title').innerHTML = group.map(x => `<a href="#${x}">${VIEW_NAMES[x]}</a>`).join('');
+  document.querySelectorAll('#nav a, #page-title a').forEach(a => here(a, a.hash === '#' + v));
+  document.querySelectorAll('#nav > span').forEach(x => x.classList.toggle('on', !!x.querySelector('[aria-current]')));
+  document.querySelectorAll('#bnav a').forEach(a => here(a, group.includes(a.hash.slice(1))));
   scrollTo(0, 0); drawStrip();
   if (v === 'play') enterPlay(); else if (!app.matches || !drawn.has(v)) { VIEWS[v](); drawn.add(v); }
   prepNeighbours();

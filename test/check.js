@@ -1,6 +1,6 @@
 // node test/check.js : checks patterns, words, stories, grammar labs, placement, and tens of thousands of generated cards.
 const fs = require('fs'), path = require('path'), js = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
-new Function('fail', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'prints.js', 'engine.js', 'casual.js'].map(js).join('\n') + `
+new Function('fail', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'prints.js', 'engine.js', 'learn.js', 'casual.js'].map(js).join('\n') + `
 const bad = {}; const flag = (why, c) => { (bad[why] ??= new Set()).add(typeof c === 'string' ? c : c.key + ' | ' + c.q + ' | ' + JSON.stringify(c.opts || c.toks) + ' | ' + JSON.stringify(c.a)); };
 const ids = PATTERNS.map(p => p.id);
 ids.filter(i => !ROUTE.includes(i)).forEach(i => flag('not on the route', i));
@@ -22,7 +22,13 @@ const test = (c, p) => {
   if (c.kind === 'type' && !c.a.every(Boolean)) flag('no typed answer', c);
   if (c.kind === 'type' && judge(c.a[0], c.a, c) !== 'right') flag('typed answer rejected', c);
   if (c.kind === 'speak' && (!c.a.every(Boolean) || !judgeSpeech([c.a[0]], c.a, c).ok)) flag('speak answer rejected', c);
-  if (c.kind === 'build' && c.a.some(a => a.split(' ').sort().join() !== c.toks.join(' ').split(' ').sort().join())) flag('tiles do not match', c);
+  if (c.kind === 'build') {
+    const tiles = [...c.toks]; if (c.spare) tiles.splice(tiles.indexOf(c.spare), 1);
+    if (c.a.some(a => a.split(' ').sort().join() !== tiles.join(' ').split(' ').sort().join())) flag('tiles do not match', c);
+    if (c.spare && (c.need !== tiles.length || tiles.includes(c.spare))) flag('spare tile is not spare', c);
+  }
+  if (c.needArt && (!c.a.every(a => /^(der|die|das) /.test(a)) || judge(c.a[0].replace(/^\\S+/, c.a[0].startsWith('der') ? 'das' : 'der'), [c.a[0]], c) !== 'wrong-art')) flag('wrong article accepted', c);
+  if (c.needArt && !articleMissing(c.a[0].replace(/^\\S+ /, ''), c)) flag('bare noun not sent back', c);
   // The direction tag must match what is asked: a German answer never says "to English", and a translation always has a tag
   if (c.dir && !/^(de-en|en-de|de-no|no-de)$/.test(c.dir)) flag('bad direction', c);
   if (/^(Say it in German|Type it in German|Build the sentence|Official 24-hour time)$/.test(c.ask) && !/^(en|no)-de$/.test(c.dir || '')) flag('should go into German', c);
@@ -283,80 +289,91 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
   eq('spelling rules kept on route', frontierInfo(late).id, 'pron');
 }
 
-// 90-day simulated learner (30 cards/day, 85% right): must meet >= 400 words & respect CEFR word gates!
+// 90 simulated days of 30 cards on the real scheduler. Someone who gets more right must be given more new words, and the word gates must hold.
 {
-  const HOUR = 36e5, DAY = 24 * HOUR;
-  const GAPS = [6e4, 6e5, 20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 960 * HOUR, 1440 * HOUR];
-  const PGAPS = [20 * HOUR, 72 * HOUR, 168 * HOUR, 384 * HOUR, 720 * HOUR, 1440 * HOUR, 2160 * HOUR];
-  const sim = { from: 0, p: {}, w: {}, newDays: {}, set: { newWords: 6 } };
-  let t = 1766000000000, totalCards = 0, prodCards = 0;
-  // Deterministic PRNG for repeatable simulation
-  let seed = 42;
-  const nextRand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-  for (let day = 0; day < 90; day++) {
-    const dk = 'd' + day;
-    const dueP = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
-    const dueW = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
-    let revTarget = Math.min(14, dueP.length + dueW.length), revDone = 0;
-    for (let cardI = 0; cardI < 30; cardI++) {
-      const ok = nextRand() < 0.85;
-      totalCards++;
-      const needNew = Math.max(0, 6 - (sim.newDays[dk] || 0));
-      let pickWord = false, preferNew = false;
-      if (revDone < revTarget && (dueP.length || dueW.length)) {
-        revDone++;
-        const dwNow = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
-        const dpNow = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
-        pickWord = dwNow.length > 0 && (!dpNow.length || nextRand() < 0.68);
-      } else {
-        const fi = frontierInfo(sim);
-        if (needNew > 0 && (!fi.id || cardI % 2 === 0)) { pickWord = true; preferNew = true; }
-        else if (fi.id && nextRand() < 0.8) { pickWord = false; }
-        else { pickWord = true; preferNew = needNew > 0; }
+  const live = (rate, days = 90) => {
+    const sim = { from: 0, p: {}, w: {}, conf: {}, fit: 1, rw: '' };
+    let t = 1766000000000, cards = 0, made = 0, seed = 42;
+    const roll = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const unseen = [...WORDS]; let queue = [];
+    for (let day = 0; day < days; day++) {
+      let fresh = 0;
+      for (let i = 0; i < 30; i++, cards++, t += 30000) {
+        const ok = roll() < rate, dueW = Object.keys(sim.w).filter(id => sim.w[id][1] <= t), dueP = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t), fi = frontierInfo(sim);
+        const again = queue.findIndex(q => q[0] <= cards);
+        let kind = nextKind({ stage: i < Math.min(15, dueW.length + dueP.length) ? 'review' : 'new', dueWords: dueW.length, duePatterns: dueP.length, newLeft: newWordPace(sim, dueW.length) - fresh, frontier: !!fi.id, roll });
+        let id = again >= 0 ? queue.splice(again, 1)[0][1] : '';
+        if (!id && (kind === 'pattern' || kind === 'due-pattern')) {
+          const pid = kind === 'pattern' ? fi.id : dueP[0], s = sim.p[pid] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
+          const card = patternCard(PAT[pid], -1, s.c ? roll() < .8 : s.n >= 2 && roll() < .6, true, { allowSpeak: !!s.c, spare: !!s.c });
+          if (isRecall(card)) made++;
+          stepPattern(s, pid, { ok, recall: isRecall(card), now: t });
+          continue;
+        }
+        id ||= kind === 'due-word' ? dueW[0] : kind === 'ahead' ? fadingWord(sim, t)?.id : '';
+        if (!id) { while (sim.w[unseen[0].id]) unseen.shift(); id = unseen[0].id; }
+        const ws = sim.w[id], card = wordCard(WORD[id], ws?.[0] ?? 0, { type: true, audio: true, speak: true }), g = gradeOf(card, ok);
+        if (!ws) fresh++;
+        if (g.recall) { made++; sim.fit = fitAfter(sim.fit, ws, ok, t); }
+        sim.rw = (sim.rw + (ok ? 1 : 0)).slice(-40);
+        sim.w[id] = reviewWord(ws, g.grade, { recall: g.recall, now: t, fit: sim.fit, roll: roll() });
+        if (!(sim.w[id][4] > 0)) queue.push([cards + 4, id]);
       }
-      if (pickWord) {
-        const dwNow = WORDS.filter(w => sim.w[w.id] && sim.w[w.id][1] <= t);
-        const unseen = WORDS.filter(w => !sim.w[w.id]);
-        const w = preferNew && unseen.length ? unseen[0] : (dwNow.length ? dwNow[0] : unseen[0] || WORDS[0]);
-        const ws = sim.w[w.id], b = ws?.[0] ?? 0;
-        const card = wordCard(w, b, { type: true, audio: true, speak: true });
-        if (card.kind !== 'pick') prodCards++;
-        if (!ws) sim.newDays[dk] = (sim.newDays[dk] || 0) + 1;
-        const nb = ok ? Math.min(7, b + (ws ? 1 : 2)) : Math.max(0, b - 2);
-        sim.w[w.id] = [nb, t + (ok ? GAPS[nb] : 0), t];
-      } else {
-        const fi = frontierInfo(sim);
-        const dpNow = Object.keys(sim.p).filter(id => sim.p[id].c && sim.p[id].due <= t);
-        const pid = (revDone <= revTarget && dpNow.length) ? dpNow[0] : (fi.id || dpNow[0] || ROUTE[0]);
-        const ps = sim.p[pid] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
-        const canT = ps.c ? nextRand() < 0.8 : ps.n >= 2 && nextRand() < 0.6;
-        const card = patternCard(PAT[pid], -1, canT, true, { allowSpeak: !!ps.c });
-        if (card.kind !== 'pick') prodCards++;
-        ps.n++; ps.ok += ok ? 1 : 0; ps.h = (ps.h + (ok ? '1' : '0')).slice(-10); ps.t = t;
-        const ones8 = [...ps.h.slice(-8)].filter(x => x === '1').length;
-        const shift = isShift(PAT[pid]);
-        if (!ps.c && ((shift && ps.n === 3 && ps.ok === 3) || (ps.n === 5 && ps.ok === 5) || (ps.n >= 8 && ones8 >= 7))) { ps.c = t; ps.box = shift ? 4 : 1; ps.due = t + PGAPS[ps.box]; }
-        else if (ps.c) { ps.box = ok ? Math.min(6, (ps.box || 1) + 1) : Math.max(0, (ps.box || 1) - 2); ps.due = t + (ok ? PGAPS[ps.box] : 6e5); }
-      }
-      t += 30000;
+      queue = [];
+      for (let li = 1; li < LEVEL_ORDER.length; li++) if (PATTERNS.some(p => p.level === LEVEL_ORDER[li] && sim.p[p.id]?.c) && !levelWordStats(sim, LEVEL_ORDER[li - 1]).unlocked) flag('word gate violated', 'cracked ' + LEVEL_ORDER[li] + ' before ' + LEVEL_ORDER[li - 1] + ' words known');
+      t += DAY_MS - 30 * 30000;
     }
-    // Check CEFR gate invariant: never crack a level's pattern unless previous level's word gate is open
-    for (let li = 1; li < LEVEL_ORDER.length; li++) {
-      const lv = LEVEL_ORDER[li], prevLv = LEVEL_ORDER[li - 1];
-      const crackedAtLv = PATTERNS.some(p => p.level === lv && sim.p[p.id]?.c);
-      if (crackedAtLv && !levelWordStats(sim, prevLv).unlocked) {
-        flag('word gate violated', 'cracked ' + lv + ' before ' + prevLv + ' words known');
-      }
+    return { met: Object.keys(sim.w).length, known: WORDS.filter(w => (sim.w[w.id]?.[0] ?? 0) >= 3).length, cracked: crackedCount(sim), made: Math.round(made / cards * 100), fit: sim.fit };
+  };
+  const slow = live(.8), mid = live(.88), fast = live(.97);
+  for (const [name, r] of [['80%', slow], ['88%', mid], ['97%', fast]]) console.log('90 days at ' + name + ' right: ' + r.met + ' words met, ' + r.known + ' known, ' + r.cracked + ' patterns cracked, ' + r.made + '% recalled rather than picked');
+  if (mid.known < 250) flag('90 days: too few words known', String(mid.known));
+  if (fast.met < slow.met * 1.25) flag('pace does not follow accuracy', slow.met + ' / ' + fast.met);
+  if (mid.made < 45) flag('90 days: too little recall', mid.made + '%');
+}
+
+// Memory: a miss shortens the gap, recall beats recognising, a slow answer earns less than a quick one, and the same day proves little
+{
+  const D = DAY_MS, now = 1766000000000, ws = [3, now, now - 7 * D, 0, 5, 5], gap = (g, o = {}) => (reviewWord(ws, g, { now, ...o })[1] - now) / D;
+  if (!(gap(1) < gap(2) && gap(2) < gap(3) && gap(3) < gap(4))) flag('memory grades out of order', [1, 2, 3, 4].map(g => gap(g)).join());
+  if (!(gap(3, { recall: false }) < gap(3))) flag('recognising counts as much as recalling', 'gap');
+  if (!(gap(3, { fit: 2 }) > gap(3) * 1.8)) flag('personal fit ignored', String(gap(3, { fit: 2 })));
+  const first = reviewWord(undefined, 3, { recall: false, now }), second = reviewWord(first, 4, { now: now + 2e5 }), third = reviewWord(second, 4, { now: now + 4e5 });
+  if (first[4] !== 0 || first[1] - now > D / 24) flag('a recognised word is not asked again soon', String(first));
+  if (!(second[4] > 1 && second[1] - now > D && second[0] === 2)) flag('second meeting does not count', String(second));
+  if (third[4] > second[4]) flag('cramming on one day inflates a word', third[4] + ' > ' + second[4]);
+  for (const b of [2, 3, 4, 5, 6, 7]) if (boxOf(strengthOf([b, 0, 0])) !== b) flag('old save changes box', String(b));
+  let up = 1, down = 1; for (let i = 0; i < 20; i++) { up = fitAfter(up, [3, 0, now - 8 * D, 0, 5, 5], true, now); down = fitAfter(down, [3, 0, now - 5 * D, 0, 5, 5], i % 2, now); }
+  if (!(up > 1.3 && down < .8)) flag('personal fit does not learn', up + ' / ' + down);
+}
+
+// Wrong answers must look the part: spelling and shape alone, with no German, may not find the right option much more often than luck (25%)
+{
+  const shape = (q, o) => -Math.abs(plainOf(q.split(',')[0]).split(' ').length - plainOf(o.split(',')[0]).split(' ').length);
+  for (const mode of ['de', 'en']) {
+    let hit = 0, n = 0;
+    for (const w of WORDS.slice(0, 700)) if (!looksEnglish(w)) for (let k = 0; k < 3; k++) {
+      const c = wordCard(w, 0, { forceMode: mode }), s = c.opts.map(o => Math.max(...(mode === 'de' ? o : c.q).split(',').map(x => alike(mode === 'de' ? c.q : x, mode === 'de' ? x : o))) * 2 + shape(c.q, o) * .35), m = Math.max(...s), top = c.opts.filter((_, i) => s[i] === m);
+      if (c.opts.length < 4) flag('fewer than 4 options', c);
+      n++; if (top.includes(c.a)) hit += 1 / top.length;
     }
-    t += DAY - 30 * 30000;
+    const pct = Math.round(hit / n * 100); console.log('guessable with no German (' + mode + '): ' + pct + '%');
+    if (pct > 38) flag('options give the answer away', mode + ' ' + pct + '%');
   }
-  const met90 = Object.keys(sim.w).length;
-  const known90 = WORDS.filter(w => (sim.w[w.id]?.[0] ?? 0) >= 3).length;
-  const cracked90 = PATTERNS.filter(p => sim.p[p.id]?.c).length;
-  const prodPct = Math.round(prodCards / totalCards * 100);
-  if (met90 < 400) flag('90-day sim too few words met', String(met90));
-  if (prodPct < 35) flag('90-day sim too little production', prodPct + '%');
-  console.log('90-day sim (30/day, 85%): ' + met90 + ' words met, ' + known90 + ' known, ' + cracked90 + ' patterns cracked, ' + prodPct + '% production cards');
+}
+
+// Rivals, ink and unlocks
+for (const id of RIVALS.flat()) if (!PAT[id]) flag('rival does not exist', id);
+{
+  const st = { p: { g1: { n: 4 } }, w: {} };
+  for (const p of PATTERNS) { const c = patternCard(p), l = clues(p, c, st); if (l.length < 3) flag('too few clues', p.id + ' ' + l.length); if (l.some(x => bare(x) === bare(c.ev))) flag('clue gives the answer', p.id); }
+  if (!(inkFor({ kind: 'pick' }) < inkFor({ kind: 'type' }))) flag('ink does not reward recall', 'pick/type');
+  const s = { seed: 1, posters: [], p: {} }, seen = new Set(); for (let i = 0; i < TOTAL_EDITIONS; i++) { const at = (s.seed - 1) % TOTAL_EDITIONS; if (PRINTS[at % PRINTS.length].need) flag('locked landscape printed', String(at)); seen.add(at); s.posters.push(s.seed); s.seed = nextSeed(s); }
+  if (seen.size !== PRINTS.filter(p => !p.need).length * 3) flag('prints repeat too early', String(seen.size));
+  // finishing any print after cracking enough patterns brings up the landscape that just opened, and not one pattern sooner
+  PRINTS.forEach((print, i) => { if (!print.need) return; for (const [seed, posters] of [[3, [1, 2, 3]], [6, [1, 2, 3, 4, 5, 6]], [PRINTS.length + 2, [1, 2, 3, 4, 5, 6, PRINTS.length + 1, PRINTS.length + 2]]]) for (const less of [0, 1]) {
+    const o = { seed, posters: [...posters, ...PRINTS.map((x, k) => x.need && x.need < print.need ? k + 1 : 0).filter(Boolean)], p: Object.fromEntries(PATTERNS.slice(0, print.need - less).map(p => [p.id, { c: 1 }])) }, next = (nextSeed(o) - 1) % PRINTS.length;
+    if (less ? next === i : seed > 3 && next !== i) flag(less ? 'landscape opens too early' : 'unlocked landscape does not come next', print.id + ' after ' + seed + ': ' + nextSeed(o)); } });
 }
 
 // Casual page checks
@@ -371,19 +388,20 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
   for (const w of WORDS) if (/[~=;]/.test(w.de + w.en + w.note)) flag('stray separator', w.id);
 }
 
-// Prints checks (6 base prints x 3 seasonal editions = 18)
-if (PRINTS.length !== 6) flag('prints count', String(PRINTS.length));
-if (TOTAL_EDITIONS !== 18) flag('editions count', String(TOTAL_EDITIONS));
+// Prints checks (8 base prints x 3 seasonal editions = 24)
+if (PRINTS.length !== 8) flag('prints count', String(PRINTS.length));
+if (TOTAL_EDITIONS !== 24) flag('editions count', String(TOTAL_EDITIONS));
 for (let s = 1; s <= TOTAL_EDITIONS; s++) {
   const { print } = getPrintMeta(s);
   if (!print.id || !print.title || print.layers.length !== 20) flag('bad print', print.id);
+  if (print.layers.some(fn => /'#[0-9a-f]{6}'/i.test(fn))) flag('fixed colour shows before it is printed', print.id);
   for (const n of [0, 1, 10, 20]) {
     const svg = renderPrintSvg(s, n, n === 10, 't-' + s + '-' + n);
     if (!svg.includes('<svg') || /undefined|NaN/.test(svg)) flag('bad print svg', print.id + ':' + n);
   }
 }
 {
-  const e1 = getPrintMeta(1).print, e2 = getPrintMeta(7).print, e3 = getPrintMeta(13).print;
+  const e1 = getPrintMeta(1).print, e2 = getPrintMeta(PRINTS.length + 1).print, e3 = getPrintMeta(PRINTS.length * 2 + 1).print;
   if (e1.inks.night === e2.inks.night && e1.accent === e2.accent) flag('edition 2 same as 1', 'alpen');
   if (e1.inks.night === e3.inks.night && e1.accent === e3.accent) flag('edition 3 same as 1', 'alpen');
   if (e2.inks.night === e3.inks.night && e2.accent === e3.accent) flag('edition 3 same as 2', 'alpen');

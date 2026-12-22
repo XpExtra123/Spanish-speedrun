@@ -32,9 +32,13 @@
 <body>
 <header>
   <a class="logo" href="#play" aria-label="German Speedrun, play"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="5" fill="var(--sun)"/><circle cx="28" cy="13" r="6.500" fill="#fff"/><path d="M0 35 15 12l9 13 5-6 11 15v1q0 5-5 5H5q-5 0-5-5z" fill="var(--night)"/><path d="m15 12 6 8.700-3.500-1.700-2 3.500-2.500-3-4 2.500z" fill="#fff6ee"/></svg><b>German Speedrun</b></a>
-  <span class="page-title" id="page-title" aria-hidden="true"></span>
-  <nav aria-label="Main">
-    <a href="#play">Play</a><a href="#patterns">Patterns</a><a href="#read">Read</a><a href="#blitz">Blitz</a><a href="#words">Words</a><a href="#casual">Casual</a><a href="#texting">Texting</a><a href="#tables">Tables</a><a href="#progress">Progress</a>
+  <div class="page-title" id="page-title" role="navigation" aria-label="In this section"></div>
+  <nav id="nav" aria-label="Main">
+    <span><a href="#play">Play</a><a href="#blitz">Blitz</a></span>
+    <span><a href="#patterns">Patterns</a><a href="#tables">Tables</a></span>
+    <span><a href="#read">Read</a><a href="#texting">Texting</a></span>
+    <span><a href="#words">Words</a><a href="#casual">Casual</a></span>
+    <span><a href="#progress">Progress</a></span>
   </nav>
   <div class="hud">
     <span id="streak" title="Days in a row"></span>
@@ -56,9 +60,9 @@
         <div class="pills" id="mode-bar" role="group" aria-label="Practice mode"></div>
         <div class="acts">
           <button class="plain" id="unfocus" type="button" hidden>Back to the mix</button>
-          <button class="plain bm-btn" id="bm-btn" type="button" aria-pressed="false" title="Bookmark this card (B)">☆ Save</button>
-          <button class="plain" id="hint-btn" type="button">Hint <kbd>H</kbd></button>
-          <button class="plain" id="rule" type="button">Rule <kbd>E</kbd></button>
+          <button class="plain bm-btn" id="bm-btn" type="button" aria-pressed="false" title="Bookmark this card (B)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/></svg><span>Save</span></button>
+          <button class="plain" id="hint-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.200 1 2V18h6v-1.400c0-.8.3-1.400 1-2A6.500 6.500 0 0 0 12 3z"/></svg><span>Hint</span> <kbd>H</kbd></button>
+          <button class="plain" id="rule" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.700-5-2-9-2v14c4 0 7 .3 9 2 2-1.700 5-2 9-2V4c-4 0-7 .3-9 2zM12 6v14"/></svg><span>Rule</span> <kbd>E</kbd></button>
         </div>
       </div>
       <div class="legend" id="legend" hidden>
@@ -121,7 +125,7 @@
   </section>
 
   <section class="view" id="v-blitz" hidden>
-    <div class="band" id="blitz-menu"><h1>60 seconds</h1><p class="lead">Race your own best run. A wrong answer costs three seconds.</p><div id="decks" class="decks box"></div></div>
+    <div class="band" id="blitz-menu"><h1>60 seconds</h1><p class="lead">Race your best run. A miss costs three seconds. Better scores add colour to the picture.</p><div id="decks" class="decks box"></div></div>
     <div class="run" id="blitz-run" hidden>
       <div class="race" aria-hidden="true"><div><span>You</span><i id="r-you"></i><b id="r-score">0</b></div><div id="r-row"><span>Best</span><i id="r-best"></i><b id="r-pb"></b></div></div>
       <div class="clock"><i id="r-clock"></i></div>
@@ -195,16 +199,9 @@
   <a href="#play" data-bv="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span></a>
   <a href="#patterns" data-bv="patterns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Patterns</span></a>
   <a href="#read" data-bv="read"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Read</span></a>
-  <a href="#blitz" data-bv="blitz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Blitz</span></a>
-  <button type="button" id="bnav-more" aria-expanded="false" aria-controls="more-menu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span id="bnav-more-t">More</span></button>
+  <a href="#words" data-bv="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 8 6l5 12M4.800 14h6.400"/><circle cx="17.500" cy="14.500" r="3.500"/><path d="M21 11v7"/></svg><span>Words</span></a>
+  <a href="#progress" data-bv="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg><span>Progress</span></a>
 </nav>
-<div class="more-menu" id="more-menu" hidden>
-  <a href="#words">Words</a>
-  <a href="#casual">Casual</a>
-  <a href="#texting">Texting</a>
-  <a href="#tables">Tables</a>
-  <a href="#progress">Progress</a>
-</div>
 <dialog id="sheet" aria-labelledby="s-title"><div id="sheet-top" aria-hidden="true"><i class="grab"></i><div class="sheet-art" id="sheet-art"></div></div><div id="sheet-in"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -216,6 +213,7 @@
 <script src="js/examples.js"></script>
 <script src="js/prints.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/learn.js"></script>
 <script src="js/casual.js"></script>
 <script src="js/texting.js"></script>
 <script src="js/shell.js"></script>

@@ -1,6 +1,6 @@
 # German Speedrun
 
-Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appears once you crack it. Every right answer prints one colour of a German landscape.
+Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appears once you crack it. Right answers print a German landscape, colour by colour.
 
 - **Live URL**: https://german-speedrun.vercel.app
 
@@ -11,13 +11,23 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - **Casual German** (`#casual`): 1,896 of those are texting, sweet talk, slang and everyday lines, with notes on literal meaning and tone, plus 12 text threads and 11 spoken chats. Text abbreviations (`hdl`, `vllt`) are read aloud in full, taken from a note that starts "Short for".
 - **129 strong & irregular verbs** grouped by vowel family.
 - **16 graded interactive stories** (A1–C1) in **Read** with live **Grammar Lens** toggles (Genders, Verbs, Cases, Connectors, English, Listen First), clickable words, audio, linked patterns, and comprehension checks.
-- **6 landscapes** (*Die Alpen*, *Altstadt*, *Schwarzwald*, *Nordsee*, *Der Viadukt*, *Berliner Nacht*), 20 colours each. Finished ones hang under Progress and can be downloaded.
+- **8 landscapes** (*Die Alpen*, *Altstadt*, *Schwarzwald*, *Nordsee*, *Der Viadukt*, *Berliner Nacht*, *Weihnachtsmarkt*, *Neuschwanstein*) in three editions each, 20 colours each. The Christmas market opens at 8 cracked patterns, Neuschwanstein at 14. Finished ones hang under Progress and can be downloaded.
 - **Interactive Grammar Labs** in **Tables**: live **Declension Builder** and **Verb Lab + Sentence Slot Diagram**, plus click-to-highlight reference tables.
 - **Texting simulator** (`#texting`): a phone with six people who answer whatever you type, with feedback on your German beside it. Replies come from an AI model through `api/texting.mjs`; chats stay in the browser.
 - **13 Blitz decks** (60-second runs racing your ghost best score).
 - **Fixed colours**: blue = der, pink = die, yellow = das, green = right, red = wrong.
 - **Volume slider** (0–100%) in the header and Settings controlling both chimes and German speech.
 - **Automatic Cloud Save**: Automatically saves your personal progress privately to **Vercel Blob** via `/api/progress` (no accounts or sync keys needed — wherever you open the site, your progress is already there, and concurrent devices merge cleanly).
+
+## How it decides what you learn (`js/learn.js`)
+
+- **Memory**: every word has its own strength (days until it starts to fade) and difficulty, updated with FSRS-5. It comes back when the chance of remembering it drops to 87%. A saved word is `[box, due, last, misses, strength, difficulty]`; the box is only for show and for picking card types.
+- **Grades** come from correctness, speed and help: missed, slow or helped, good, quick. Picking from a list proves less than recalling, so it moves a word less.
+- **Your own memory** (`S.fit`, 1 = average) stretches or shrinks every gap as real reviews beat or miss the prediction.
+- **New words per day** is `Auto` by default (5 to 20 from your recent hit rate, fewer when reviews pile up). A fixed number can be set under Progress.
+- **Patterns** crack at 5 of 5, at 7 of the last 8, or sooner with quick answers. The first cards of a pattern show solved examples to work the rule out from, one of them from a `RIVALS` pattern when you have met one.
+- **Weak spots**: the tag you miss most (gender, cases...) gets up to a quarter of the cards in Mix.
+- **Ink**, counted in half colours: picking prints half a colour, recalling a whole one, recalling a word after three days half more, cracking a pattern two more. A spare half waits in `S.ink`.
 
 ## How Play picks cards
 
@@ -35,7 +45,8 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - Up to 820px wide (and phones on their side) the site is an app shell: `css/site.css` after "Phone app shell", and `js/shell.js`. The page never scrolls. Each view is a pane, and anything long scrolls inside its own `.box`.
 - Swipe left or right to change tab. Leaving Play keeps the card you were on. Swiping is off during a Blitz run.
 - Long views are split with `.segs` sub-tabs: a host has `data-at`, buttons `data-go`, parts `data-seg`. On a wide screen every part shows at once.
-- A new view needs: a `.box` around its long part, a place in `TABS` in `js/shell.js`, and `setSeg()` after a redraw if it has sub-tabs.
+- The menu has five places, some with two pages: `GROUPS` in `js/shell.js`. `TABS` (the swipe order) is made from it.
+- A new view needs: a `.box` around its long part, a place in `GROUPS`, and `setSeg()` after a redraw if it has sub-tabs.
 
 ## Look
 
@@ -43,12 +54,13 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - The page takes its ink from the landscape on the press: `drawPrint()` in `js/app.js` sets `--night` and `--sun`, and every neutral in `css/site.css` is mixed from them.
 - Two typefaces: Vollkorn for German and titles, Fira Sans for everything else. One corner shape, `--cut`. Solid blocks, no outlines.
 - A colour you have not earned is drawn in the print's own dark ink, so a picture always looks finished.
-- `test/prints.html` shows every print at 20, 9 and 0 colours, and as wide strips. `test/phone.html?v=play,read` shows phone sizes.
+- `test/prints.html` shows every print at 20, 9 and 0 colours, as wide strips, and in its other editions. `test/phone.html?v=play,read` shows phone sizes.
 
 ## Files
 
 - `api/progress.mjs`: Vercel serverless function for private Blob cloud sync (`GET` / `PUT` / `POST`)
-- `js/prints.js`: the six landscapes, their inks, and the SVG renderer
+- `js/learn.js`: memory, pace, rival patterns, ink and unlocks (DOM-free)
+- `js/prints.js`: the landscapes, their inks and editions, and the SVG renderer. Each has exactly 20 layers. Use only the print's own inks, or `blend()` of them: a fixed colour would show before it is printed. Print numbers count through all 8 landscapes, then their second and third editions, so new ones go at the end of `PRINTS`, and older saves need renumbering (`moveSeed` in `js/app.js`)
 - `js/patterns-1.js`, `js/patterns-2.js`, `js/patterns-3.js`: pattern content, `ROUTE`, and `STRONG` verbs
 - `js/words.js`: all vocabulary. `| casual` on a theme puts it on the Casual page; `~ note` adds a note to a word
 - `js/casual.js`: the Casual page and its chats
@@ -57,5 +69,5 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - `js/stories.js`: 16 graded stories with Grammar Lens annotations & quizzes. `cast` names each speaker, and `by` on a line says who speaks it; `castVoice()` in `js/engine.js` finds them a man's or woman's voice
 - `js/shell.js`: the phone app shell (panes, swiping, sub-tabs, keyboard, bottom sheets)
 - `js/engine.js`: card factory, generators, diagnostics, hints, labs, and placement (DOM-free)
-- `js/app.js`: UI, volume control, SRS scheduling, Read Studio, Labs, and cloud sync
+- `js/app.js`: UI, volume control, Read Studio, Labs, and cloud sync
 - `test/check.js`: run `node test/check.js` after any content or engine change
