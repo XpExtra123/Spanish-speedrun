@@ -227,7 +227,7 @@ P('n2', 'num', 'A1', 'einundzwanzig', 'The last digit comes first',
   gen: 'numB',
   formula: '[ones] + und + [tens]   (e.g. 42 = zweiundvierzig)',
   hook: 'Think of the rhyme "four and twenty blackbirds" — German simply never dropped that habit!',
-  trap: 'Drop the *-s* of *eins* inside compounds: **ein**undzwanzig (NOT *einsundzwanzig).',
+  trap: 'Drop the *-s* of *eins* inside compounds: **ein**undzwanzig (NOT ~~einsundzwanzig~~).',
   tag: 'vocab',
 });
 P('n3', 'num', 'A2', 'halb vier', 'halb points at the next hour',
@@ -407,7 +407,7 @@ Die Firma, [deren/dessen/der] Chef ich kenne, ist pleite.|The company whose boss
 Das Land, [dessen/deren/dem] Sprache ich lerne, ist schön.|The country whose language I'm learning is beautiful.`, {
   formula: 'der / das → dessen   |   die / plural → deren',
   hook: 'Ignore the owned thing completely — only look back at the **owner**!',
-  trap: 'The owned noun drops its article: *dessen Auto* (NEVER *dessen das Auto).',
+  trap: 'The owned noun drops its article: *dessen Auto* (NEVER ~~dessen das Auto~~).',
   tag: 'case',
 });
 P('x8', 'adv', 'A2', 'kennen, wissen, können', 'Three words for "know"',

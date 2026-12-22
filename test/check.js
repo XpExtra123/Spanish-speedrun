@@ -1,12 +1,28 @@
 // node test/check.js : checks patterns, words, stories, grammar labs, placement, and tens of thousands of generated cards.
 const fs = require('fs'), path = require('path'), js = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
-new Function('fail', 'bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'prints.js', 'engine.js', 'learn.js', 'drills.js', 'books.js', 'casual.js'].map(js).join('\n') + `
+new Function('fail', 'bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'literal.js', 'prints.js', 'engine.js', 'fixes.js', 'learn.js', 'drills.js', 'checkups.js', 'assess.js', 'fluency.js', 'books.js', 'casual.js'].map(js).join('\n') + `
 const bad = {}; const flag = (why, c) => { (bad[why] ??= new Set()).add(typeof c === 'string' ? c : c.key + ' | ' + c.q + ' | ' + JSON.stringify(c.opts || c.toks) + ' | ' + JSON.stringify(c.a)); };
 const ids = PATTERNS.map(p => p.id);
+for (const w of WORDS) {
+  if (/ /.test(w.de.replace(/^sich /, '')) && !LITERAL[w.id]) flag('phrase without its literal meaning', w.id);
+}
+const litHome = new Set(WORDS.flatMap(w => [w.id, w.de.replace(/^sich /, '')]));
+for (const [k, l] of Object.entries(LITERAL)) {
+  if (!litHome.has(k)) flag('literal meaning of an unknown word', k);
+  if (l.bits.length !== l.n || l.bits.some(b => !b[0] || !b[1])) flag('literal meaning does not match word for word', k);
+  if (/[*~|=]/.test(l.why + l.bits.flat().join(''))) flag('stray mark in a literal meaning', k);
+}
+const LINES = WORDS.map(getWordExample).map(e => e?.de).filter(Boolean).concat([...JSON.stringify([BENDS, REALS, REPLIES]).matchAll(/"(?:de|real|book|a)":"([^"]+)"/g)].map(m => m[1]), PATTERNS.flatMap(p => Array.from({ length: Math.max(20, p.items.length) }, (_, i) => bare((p.gen ? patternCard(p) : patternCard(p, i % p.items.length)).say || ''))).filter(s => /[.!?…]$/.test(s) && !/[=:]/.test(s) && lineWords(s).length > 2));
+for (const s of new Set(LINES)) lineWords(s).forEach((t, i) => { const m = meaningIn(t, s, i); if (!m) flag('a word you can tap has no meaning', t + ' | ' + s); });
+const said = new Set(PATTERNS.filter(p => ['x10', 'x16', 'b8'].includes(p.id)).flatMap(p => p.items.map((_, i) => bare(patternCard(p, i).say))));
+for (const k in LIT_ITEM) { if (!said.has(k)) flag('literal meaning of an unknown pattern phrase', k); if (LIT_ITEM[k].bits.length !== LIT_ITEM[k].n) flag('literal meaning does not match word for word', k); }
+PATTERNS.find(p => p.id === 'x10').items.forEach((_, i) => { const s = bare(patternCard(PATTERNS.find(p => p.id === 'x10'), i).say); if (!LIT_ITEM[s]) flag('idiom without its picture', s); });
+for (const p of PATTERNS) if (!p.why || /[*|]/.test(p.why)) flag('pattern without a reason', p.id);
 ids.filter(i => !ROUTE.includes(i)).forEach(i => flag('not on the route', i));
 ROUTE.filter((x, i) => !ids.includes(x) || ROUTE.indexOf(x) !== i).forEach(i => flag('bad route entry', i));
 for (const p of PATTERNS) {
   for (const k of ['formula', 'hook', 'rule', 'tag']) if (!p[k]) flag('pattern missing ' + k, p.id);
+  for (const k of ['title', 'teaser', 'rule', 'hook', 'trap']) if (p[k] && ['*', '~~'].some(x => hl(p[k]).includes(x))) flag('stray mark in ' + k, p.id);
 }
 const test = (c, p) => {
   for (const k of ['ask', 'full', 'ev', 'say', 'kind', 'key']) if (!c[k]) flag('missing ' + k, c);
@@ -161,6 +177,34 @@ const eq = (label, got, want) => { if (got !== want) flag('regression ' + label,
   const v = conjugateFull('kommen');
   eq('kommen konj2', v.konj2, 'käme');
 }
+
+// Corrections: what was wrong with this very answer, and why (js/fixes.js)
+const FIXES = [
+  ['Ich hab heute kein Zeit', 'Ich hab heute keine Zeit.', 'die**-word, so **kein** gets an **-e'], ['Ich hab heute Zeit keine', 'Ich hab heute keine Zeit.', 'right in front of it: **keine Zeit'],
+  ['Heute ich hab keine Zeit', 'Heute hab ich keine Zeit.', 'always in second place'], ['Ich bleibe zu Hause, weil ich bin müde', 'Ich bleibe zu Hause, weil ich müde bin.', '**weil** sends its verb to the very end'],
+  ['Wenn ich Zeit habe, ich komme', 'Wenn ich Zeit habe, komme ich.', 'right after the comma'], ['Du hast morgen Zeit', 'Hast du morgen Zeit?', 'question starts with the verb'], ['Wo du wohnst', 'Wo wohnst du?', 'question word comes first'],
+  ['Ich habe gesehen einen Film', 'Ich habe einen Film gesehen.', 'waits until the very end'], ['Ich kann helfen dir', 'Ich kann dir helfen.', 'goes to the very end'], ['Ich anrufe dich morgen', 'Ich rufe dich morgen an.', '**anrufen** splits up'],
+  ['Ich komme aus Spanien nicht', 'Ich komme nicht aus Spanien.', 'right before the part it cancels'], ['Ich gehe ins Kino heute', 'Ich gehe heute ins Kino.', 'Time comes before place'], ['Ich gebe das Buch dem Kind', 'Ich gebe dem Kind das Buch.', 'The one who receives comes first'], ['Ich gebe ihm es', 'Ich gebe es ihm.', 'accusative one comes first'],
+  ['Ich möchte ein Kaffee', 'Ich möchte einen Kaffee.', 'it is the object'], ['Ich fahre mit den Bus', 'Ich fahre mit dem Bus.', '**mit** always takes dative'], ['Ich helfe dich', 'Ich helfe dir.', '**helfen** takes dative'], ['Ich gehe in der Schule', 'Ich gehe in die Schule.', 'where to'],
+  ['Ich habe nach Hause gegangen', 'Ich bin nach Hause gegangen.', 'makes its past with **sein**'], ['Er fahrt nach Berlin', 'Er fährt nach Berlin.', 'its vowel changes too'], ['Ich hast Zeit', 'Ich habe Zeit.', '**hast** goes with du'], ['Ein großes Hund', 'Ein großer Hund.', 'the adjective has to'],
+  ['Ich habe zwei Kind', 'Ich habe zwei Kinder.', 'plural of **das Kind'], ['Ich habe nicht Zeit', 'Ich habe keine Zeit.', '**kein** cancels a noun'], ['Ich gehe Hause', 'Ich gehe nach Hause.', 'You left out **nach'], ['Es sieht aus, als regnen würde es', 'Es sieht aus, als würde es regnen.', 'as if'],
+];
+for (const [said, want, why] of FIXES) { const r = FX.compare(said, [want]), t = (r?.notes || []).map(n => n.t).join(' '); if (!t.includes(why)) flag('a mistake is not explained', said + ' | ' + t); }
+for (const [said, id] of [['kein Ahnung', 'keine Ahnung'], ['gutes Abend', 'guten Abend']]) { const c = wordCard(WORD[id], 3, { type: true, forceMode: 'type' }); if (judge(said, c.a, c) !== 'wrong') flag('a wrong ending counts as a spelling slip', said); if (!diagnose(c, said).sure) flag('a mistake is not explained', said); }
+{ const c = wordCard(WORD.schnell, 3, { type: true, forceMode: 'type' }); eq('a slip still passes', judge('schell', c.a, c), 'typo'); eq('a slip is named', diagnose(c, 'schell').notes[0], 'Spelling: **schnell**. You left out **n**.'); }
+eq('the time word may come first', FX.turned('Ich hab heute keine Zeit.'), 'Heute hab ich keine Zeit.'); eq('and go back', FX.turned('Morgen rufe ich dich an.'), 'Ich rufe dich morgen an.'); eq('compared with the order you chose', FX.compare('Heute ich hab keine Zeit', ['Ich hab heute keine Zeit.', 'Heute hab ich keine Zeit.']).marked, 'Heute *hab* ich keine Zeit.'); eq('not in a question', FX.turned('Hast du heute Zeit?'), '');
+{ // no wrong answer may crash it, leave marks behind or claim that something right is wrong
+  const ALL = [...Object.values(SENT).flatMap(x => (x.x.steps || [x.x.good]).filter(Boolean).map(s => s.de)), ...WORDS.map(getWordExample).filter(Boolean).map(e => e.de)];
+  let told = 0, all = 0;
+  ALL.forEach((de, n) => {
+    if (FX.compare(de, [de])?.notes.length) flag('a right sentence gets a correction', de);
+    const w = de.split(' '); if (w.length < 3) return; const i = n % (w.length - 1), x = [...w]; [x[i], x[i + 1]] = [x[i + 1], x[i]]; if (x.join(' ') === de) return;
+    const r = FX.compare(x.join(' ').replace(/[.,?!]/g, ''), [de]); all++; if (r?.notes.length) told++;
+    for (const t of r?.notes || []) if (/[*]/.test(hl(t.t).replace(/<[^>]+>/g, '')) || /undefined|null|NaN/.test(t.t)) flag('broken correction', x.join(' ') + ' | ' + t.t);
+  });
+  if (told < all * .97) flag('word order mistakes without a word about them', told + ' of ' + all);
+}
+for (const p of PATTERNS) for (let i = 0; i < (p.gen ? 8 : p.items.length); i++) { const c = patternCard(p, p.gen ? -1 : i, true); for (const o of c.opts || []) { if ([].concat(c.a).includes(o)) continue; const d = diagnose(c, o); if (d.notes.some(t => /undefined|null|NaN/.test(t) || /[*]/.test(hl(t).replace(/<[^>]+>/g, '')))) flag('broken correction', c.q + ' | ' + o + ' | ' + d.notes.join(' ')); if (c.kind === 'type' && ['typo', 'umlaut', 'right'].includes(judge(o, c.a, c))) flag('a trap on the card counts as right', c.q + ' | ' + o); } }
 
 // Typing nudge & article-preserving judge checks
 eq('nudge umlaut', typingNudge('tur', ['Tür'], { g: 'e', full: 'die Tür' }), 'Right! Mind the umlaut.');
@@ -505,6 +549,126 @@ for (let s = 1; s <= TOTAL_EDITIONS; s++) {
   if (e1.inks.night === e2.inks.night && e1.accent === e2.accent) flag('edition 2 same as 1', 'alpen');
   if (e1.inks.night === e3.inks.night && e1.accent === e3.accent) flag('edition 3 same as 1', 'alpen');
   if (e2.inks.night === e3.inks.night && e2.accent === e3.accent) flag('edition 3 same as 2', 'alpen');
+}
+
+// Engine v2: C-Test, EIT, judgeSpeech v2, BEND_STAGE, multi-context examples, Cold Transfer, calibrateFromProbe, v4 CRDT, fluency
+{
+  // 1. C-Test passages: all 15 produce 20 clean gaps
+  if (CTEST_PASSAGES.length !== 15) flag('ctest passage count', String(CTEST_PASSAGES.length));
+  for (const p of CTEST_PASSAGES) {
+    const ct = makeCTest(p, { gaps: 20 });
+    if (ct.gaps.length !== 20) flag('ctest gap count', p.id + ':' + ct.gaps.length);
+    const skip = new Set((p.skip || []).map(x => x.toLowerCase()));
+    for (const g of ct.gaps) {
+      if (g.word.length < 3) flag('ctest short gap', p.id + ':' + g.word);
+      if (skip.has(g.word.toLowerCase())) flag('ctest skipped name gapped', p.id + ':' + g.word);
+      if (!g.head || !g.tail) flag('ctest broken split', p.id + ':' + g.word);
+    }
+    const okRes = gradeCTest(ct, ct.gaps.map(g => g.tail));
+    if (okRes.ok !== 20 || okRes.pct !== 100) flag('ctest exact grading failed', p.id + ':' + okRes.ok);
+    const umlRes = gradeCTest(ct, ct.gaps.map(g => g.tail.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')));
+    if (umlRes.ok !== 20) flag('ctest ae/oe/ue/ss failed', p.id + ':' + umlRes.ok);
+    const wrongRes = gradeCTest(ct, ct.gaps.map(g => g.tail === 'en' ? 'em' : 'zzz'));
+    if (wrongRes.ok !== 0) flag('ctest wrong ending accepted', p.id + ':' + wrongRes.ok);
+  }
+  // 2. EIT bank & order-aware scoring
+  if (EIT_BANK.length !== 36) flag('eit bank count', String(EIT_BANK.length));
+  for (const item of EIT_BANK) {
+    if (item.stage < 1 || item.stage > 6 || !['A', 'B'].includes(item.form) || item.syl < 5) flag('eit bad item', item.id);
+    const exact = scoreEIT(item, item.de);
+    if (exact.score !== 4 || !exact.syntaxOk) flag('eit exact rejected', item.id + ':' + exact.score + ':' + exact.syntaxOk);
+  }
+  const v2Item = EIT_BANK.find(x => x.id === 'eit_2a1');
+  const v2Bad = scoreEIT(v2Item, 'Morgen ich fahre mit dem Zug nach Köln.');
+  if (v2Bad.syntaxOk || v2Bad.score > 2) flag('eit v2 trap passed', JSON.stringify(v2Bad));
+  const subItem = EIT_BANK.find(x => x.id === 'eit_5a1');
+  const subBad = scoreEIT(subItem, 'Wir bleiben heute zu Hause, weil es regnet seit dem Morgen.');
+  if (subBad.syntaxOk || subBad.score > 2) flag('eit sub trap passed', JSON.stringify(subBad));
+  if (measureStage([{ stage: 1, score: 4 }, { stage: 2, score: 3.5 }, { stage: 3, score: 2 }, { stage: 4, score: 1 }]) !== 2) flag('measureStage wrong', 'expected 2');
+  // 3. judgeSpeech v2 word-order swap rejection
+  if (judgeSpeech(['Morgen ich fahre nach Berlin'], ['Morgen fahre ich nach Berlin']).ok) flag('judgeSpeech allowed word-order swap', 'v2 swap');
+  if (judgeSpeech(['ich heute kaufe Brot'], ['Ich kaufe heute Brot']).ok) flag('judgeSpeech allowed svo swap', 'svo swap');
+  if (!judgeSpeech(['Morgen fahre ich nach Berlin'], ['Morgen fahre ich nach Berlin']).ok) flag('judgeSpeech rejected exact sentence', 'exact');
+  // 4. BEND_STAGE covers 100% of BENDS
+  for (const b of BENDS) {
+    const st = BEND_STAGE[b.id];
+    if (!st || st < 1 || st > 6) flag('bend missing stage', b.id);
+  }
+  // 5. Multi-context word examples
+  let multiEx = 0;
+  for (const w of WORDS) {
+    const exs = getWordExamples(w);
+    if (exs.length >= 2) multiEx++;
+    const single = getWordExample(w);
+    if ((exs[0]?.de || null) !== (single?.de || null)) flag('getWordExample mismatch', w.id);
+  }
+  console.log('multi-context words (>=2 sentences): ' + multiEx);
+  if (multiEx < 300) flag('too few multi-context words', String(multiEx));
+  // 6. Offline Cold Transfer Audit (blinded, zero hints, never reuses exs[0] when >=2)
+  {
+    const now = 1766000000000, st = { w: {}, p: {}, s: {}, fit: 1, transfer: { r: '', pred: 0, gap: 0, at: 0 } };
+    WORDS.slice(0, 30).forEach(w => { st.w[w.id] = [4, now + DAY_MS, now - 5 * DAY_MS, 0, 10, 5]; });
+    PATTERNS.filter(p => !isShift(p)).slice(0, 8).forEach(p => { st.p[p.id] = { n: 8, ok: 7, h: '11111110', c: now - 10 * DAY_MS, t: now - 5 * DAY_MS, box: 2, due: now + DAY_MS }; });
+    const elig = coldEligibility(st);
+    if (!elig.ready) flag('coldEligibility false when ready', JSON.stringify(elig));
+    const targets = sampleColdProbe(st, { count: 12, now });
+    if (targets.length !== 12) flag('cold sample count', String(targets.length));
+    for (const t of targets) {
+      const c = coldProbeCard(st, t);
+      if (!c || !c.cold || !c.blind) flag('cold card missing flags', t.src.id);
+      else {
+        test(c, t.src.t === 'p' ? PAT[t.src.id] : null);
+        if (t.src.t === 'w') {
+          const exs = getWordExamples(WORD[t.src.id]);
+          if (exs.length >= 2 && c.mode === 'cloze' && c.q === exs[0].q) flag('cold reused exs[0]', t.src.id);
+        }
+      }
+    }
+    // 7. calibrateFromProbe damped fit & staggered lapses
+    const outcomes = targets.map((t, i) => ({ ...t, ok: i < 4 })); // 4/12 = 33% << 85%
+    const cal = calibrateFromProbe(st, outcomes, now);
+    if (!(cal.fitAfter < cal.fitBefore && cal.fitAfter >= cal.fitBefore * 0.879)) flag('calibrate fit clamp failed', JSON.stringify(cal));
+    const immDue = outcomes.filter(o => !o.ok && ((o.src.t === 'w' && st.w[o.src.id][1] <= now) || (o.src.t === 'p' && st.p[o.src.id].due <= now))).length;
+    if (immDue > 3) flag('calibrate did not stagger lapses', String(immDue));
+    // Boss Exam build & score
+    const boss = buildBossExam(st, 'A1');
+    if (boss.ctest.gaps.length !== 20 || boss.eit.length !== 6 || boss.probes.length !== 6) flag('boss exam shape', JSON.stringify([boss.ctest.gaps.length, boss.eit.length, boss.probes.length]));
+    if (!scoreBossExam('A1', { ctestPct: 80, eitAvg: 3.4, probePct: 83 }).passed) flag('boss exam should pass', '80/3.4/83');
+    if (scoreBossExam('A1', { ctestPct: 95, eitAvg: 3.8, probePct: 40 }).passed) flag('boss exam floor ignored', 'probePct 40');
+  }
+  // 8. State v4 CRDT merge (strands sum, checkups union, stage LWW, idempotent)
+  {
+    const wk = isoWeekKey(new Date('2026-12-22T12:00:00Z'));
+    const mk = (did, mins, stg, stgAt, ckAt, wpm, seed) => ({
+      v: 3, at: ckAt, ans: 10, ok: 8, xp: 100, best: 4, combo: 2, from: 0, fill: 2, seed, posters: [],
+      days: { '2026-12-22': 10 }, newDays: {}, strands: { [wk]: mins },
+      dev: { [did]: { ans: 10, ok: 8, xp: 100, printOk: 2, days: { '2026-12-22': 10 }, newDays: {}, strands: { [wk]: mins }, p: {}, conf: {} } },
+      p: {}, w: {}, conf: {}, stories: {}, pb: {}, set: {},
+      stage: stg, stageAt: stgAt, transfer: { r: '1101', pred: .85, gap: -.1, at: stgAt },
+      checkups: [{ at: ckAt, kind: 'ctest', lv: 'A2', score: 80 }],
+      fluency: { bestWpm: wpm, runs: 1, lastAt: ckAt },
+    });
+    const dA = mk('d_1', { l: 10, i: 5, o: 2, f: 1 }, 2, 1000, 1100, 62, 7);
+    const dB = mk('d_2', { l: 6, i: 15, o: 4, f: 3 }, 4, 2000, 2200, 88, 7);
+    const m = mergeStates(dA, dB);
+    eq('v4 version bumped', m.v, 4);
+    eq('v4 stage LWW', m.stage, 4);
+    eq('v4 seed v3 not shifted', m.seed, 7);
+    eq('v4 checkups union', m.checkups.length, 2);
+    eq('v4 strands sum i', m.strands[wk].i, 20);
+    eq('v4 fluency max', m.fluency.bestWpm, 88);
+    const mIdem = mergeStates(m, dA);
+    eq('v4 strands idempotent', mIdem.strands[wk].i, 20);
+    eq('v4 checkups idempotent', mIdem.checkups.length, 2);
+  }
+  // 9. Fluency stats & strand summary
+  {
+    const fs = calcFluencyStats('Ich ähm gehe heute äh ins Kino und trinke Kaffee', 30, 2);
+    if (fs.words !== 8 || fs.fillers !== 2 || fs.wpm !== 16 || fs.pauses !== 2) flag('calcFluencyStats wrong', JSON.stringify(fs));
+    const sum = strandSummary({ strands: { [isoWeekKey()]: { l: 25, i: 25, o: 25, f: 25 } } });
+    if (sum.totalMins !== 100 || sum.pct.i !== 25) flag('strandSummary wrong', JSON.stringify(sum));
+  }
+  console.log('Engine v2 checks: ' + CTEST_PASSAGES.length + ' C-Tests, ' + EIT_BANK.length + ' EIT items, ' + Object.keys(BEND_STAGE).length + ' bend stages, ' + FLUENCY_PROMPTS.length + ' fluency prompts');
 }
 
 console.log(PATTERNS.length + ' patterns, ' + WORDS.length + ' words, ' + STRONG.length + ' strong verbs, ' + STORIES.length + ' stories, ' + PRINTS.length + ' prints, ' + n + ' cards checked');

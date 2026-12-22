@@ -11,9 +11,17 @@ const isOpenBend = (state, key) => key[0] === 'b' && !!SENT[key] && stepsSeen(st
 /* A bend you have started but not finished: it goes on where you stopped */
 const openBend = state => Object.keys(state.s || {}).find(k => isOpenBend(state, k)) || '';
 const dueSents = (state, now = Date.now()) => Object.keys(state.s || {}).filter(k => state.s[k][1] <= now && sentItem(state, k) && !isOpenBend(state, k)).sort((a, b) => state.s[a][1] - state.s[b][1]);
-/* The next new item of one kind: from your level up, then whatever is left below it */
+/* The next new item of one kind: bends steer toward your measured Pienemann stage (S.stage / S.stage+1), then fallback by level */
 function newSent(state, t) {
   const floor = LEVEL_IDX[state.wordFloor] || 0, l = Object.values(SENT).filter(i => i.t === t && !state.s?.[i.key]);
+  if (t === 'b' && typeof BEND_STAGE !== 'undefined' && (state.stage || 0) >= 1) {
+    const st = state.stage || 1;
+    const atStage = l.find(i => {
+      const bs = BEND_STAGE[i.x.id] || 0;
+      return (bs === st || bs === st + 1) && LEVEL_IDX[i.level] >= floor;
+    }) || l.find(i => (BEND_STAGE[i.x.id] || 0) === st || (BEND_STAGE[i.x.id] || 0) === st + 1);
+    if (atStage) return atStage.key;
+  }
   return (l.find(i => LEVEL_IDX[i.level] >= floor) || l[0])?.key || '';
 }
 /* For every family of bends, two answers and two everyday lines. room: how many cards are left, since a family is five or six in a row. */
@@ -63,6 +71,7 @@ function sentCard(state, key, { type = false, typeMore = false, audio = false, s
   const { t, x } = it, ws = state.s?.[key], first = !ws, s = strengthOf(ws), c = { src: { t: 's', id: key }, level: it.level, sent: true, talk: true, note: true, g: '', sub: '' };
   /* the ways to ask for a whole German sentence when you have the English */
   const produce = (de, also, en, from, easy) => {
+    if (!from || !nothingNew(from, de)) also = [...also, ...[de, ...also].flatMap(alsoTurned)]; // "Heute hab ich" is as right as "Ich hab heute", unless the order is the exercise
     const n = sentToks(de).length, ways = [...(n <= 11 ? easy ? ['build', 'build'] : ['build'] : []), ...(type ? easy ? ['type'] : ['type', 'type', ...(typeMore ? ['type'] : [])] : []), ...(speak && !easy && de.length < 60 && !(from && nothingNew(from, de)) ? ['speak'] : [])]; // the microphone hears words, not their order
     const m = mode && mode !== 'hear' && mode !== 'dict' ? mode : any(ways.length ? ways : ['build']);
     Object.assign(c, { mode: m, dir: 'en-de', q: en, a: uniq([de, ...also]), say: de, full: from ? markChange(from, de) : de, en, ev: `${de} = ${en}`, deq: false });

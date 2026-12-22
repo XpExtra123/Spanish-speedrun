@@ -16,7 +16,8 @@ Learn German from A1 to C1 by spotting patterns, then by using whole sentences. 
 - **8 landscapes** (*Die Alpen*, *Altstadt*, *Schwarzwald*, *Nordsee*, *Der Viadukt*, *Berliner Nacht*, *Weihnachtsmarkt*, *Neuschwanstein*) in three editions each, 20 colours each. The Christmas market opens at 8 cracked patterns, Neuschwanstein at 14. Finished ones hang under Progress and can be downloaded.
 - **Interactive Grammar Labs** in **Tables**: live **Declension Builder** and **Verb Lab + Sentence Slot Diagram**, plus click-to-highlight reference tables.
 - **Texting simulator** (`#texting`): a phone with six people who answer whatever you type, with feedback on your German beside it. Replies come from an AI model through `api/texting.mjs`; chats stay in the browser.
-- **13 Blitz decks** (60-second runs racing your ghost best score).
+- **14 Blitz decks** (60-second runs racing your ghost best score). On a wide screen Play and a Blitz run fit the window: the page does not scroll, and the verdict covers the foot of the column so nothing moves. The clock only runs while a question is open: every answer waits for you, and a miss costs three seconds.
+- **You set the pace**: every answer stays until you press Continue, `Space` or `Enter`. "Next card: by itself" in the settings moves on after a right answer, once there was time to read it and the voice has finished.
 - **Fixed colours**: blue = der, pink = die, yellow = das, green = right, red = wrong.
 - **Volume slider** (0–100%) in the header and Settings controlling both chimes and German speech.
 - **Automatic Cloud Save**: Automatically saves your personal progress privately to **Vercel Blob** via `/api/progress` (no accounts or sync keys needed — wherever you open the site, your progress is already there, and concurrent devices merge cleanly).
@@ -75,10 +76,20 @@ Learn German from A1 to C1 by spotting patterns, then by using whole sentences. 
 - A colour you have not earned is drawn in the print's own dark ink, so a picture always looks finished.
 - `test/prints.html` shows every print at 20, 9 and 0 colours, as wide strips, and in its other editions. `test/phone.html?v=play,read` shows phone sizes.
 
+## Teaching the meaning, not just the translation (`js/literal.js`)
+
+- Every phrase has a meaning **for each German word**, in the same order ("es tut mir leid": it, does, to me, sorrow), and an idea when that is not enough. Compounds and prefixed verbs are split the same way (Hand, schuh: hand, shoe).
+- A new phrase or word shows its parts **with the question**, so the meaning is worked out before it is told. After that they come with the answer, and in the word's details.
+- Every pattern has a `why`: shown when it is cracked and on its page.
+- Under an answer, the words of a German sentence can be tapped (`meaningIn`).
+- A new phrase in `js/words.js` needs a line in `LIT_PHRASES`: `node test/check.js` fails without it.
+
 ## Files
 
 - `api/progress.mjs`: Vercel serverless function for private Blob cloud sync (`GET` / `PUT` / `POST`)
-- `js/learn.js`: memory, pace, rival patterns, ink and unlocks (DOM-free)
+- `js/learn.js`: memory, pace, rival patterns, ink, unlocks, cold-probe calibration and checkup nudges (DOM-free)
+- `js/checkups.js`, `js/assess.js`: offline Checkup suite — 15 C-Tests (20 gaps each, A1–C1), 36 Pienemann-staged Audio EIT sentences (S1–S6, Forms A & B), `BEND_STAGE` mapping, offline Cold Transfer Audit, Adaptive Placement & CEFR Boss Exams (DOM-free)
+- `js/fluency.js`: 4/3/2 (`90s → 60s → 45s`) and Quick Retell (`60s → 40s`) sprints with speak/type modes + Nation's 4-Strand weekly balance tracker
 - `js/prints.js`: the landscapes, their inks and editions, and the SVG renderer. Each has exactly 20 layers. Use only the print's own inks, or `blend()` of them: a fixed colour would show before it is printed. Print numbers count through all 8 landscapes, then their second and third editions, so new ones go at the end of `PRINTS`, and older saves need renumbering (`moveSeed` in `js/app.js`)
 - `js/patterns-1.js`, `js/patterns-2.js`, `js/patterns-3.js`: pattern content, `ROUTE`, and `STRONG` verbs
 - `js/words.js`: all vocabulary. `| casual` on a theme puts it on the Casual page; `~ note` adds a note to a word
@@ -87,9 +98,11 @@ Learn German from A1 to C1 by spotting patterns, then by using whole sentences. 
 - `api/texting.mjs`: plays the contacts and marks the user's German. `node test/texting.mjs` checks it without calling anyone
 - `api/tutor.mjs`: corrects your sentences (`check`), judges an answer that differs from the model answer (`same`) and takes a sentence apart (`explain`)
 - `api/_ai.mjs`: what both share: the free Gemini API with `GEMINI_API_KEY` (set in Vercel, Production only). Google may read what is sent on the free tier, and the app says so where you type. `node test/ai.mjs` checks it with a pretend Google
+- `js/literal.js`: literal meanings and the reasons behind the patterns
 - `js/meet.js`: a sentence for each new word. `js/sentences.js`: the bends, everyday lines and replies. `js/drills.js`: the cards made from them
 - `js/stories.js`: 28 graded stories with Grammar Lens annotations & quizzes. `cast` names each speaker, and `by` on a line says who speaks it; `castVoice()` in `js/engine.js` finds them a man's or woman's voice
 - `js/shell.js`: the phone app shell (panes, swiping, sub-tabs, keyboard, bottom sheets)
 - `js/engine.js`: card factory, generators, diagnostics, hints, labs, and placement (DOM-free)
+- `js/fixes.js`: says what is wrong with **this very answer**. `diagnose(card, said)` lines the answer up with the closest right one and gives the reason: gender, case, person, verb position, a missing word. It may only state a reason it can derive. When it can't, it sets `sure: false`, the pattern's own rule is shown and the button offers the tutor ("Explain my mistake"). `isFormSlip` keeps *kein* for *keine* from passing as a typo, and `turned` accepts "Heute hab ich …" next to "Ich hab heute …".
 - `js/app.js`: UI, volume control, Read Studio, Labs, and cloud sync
 - `test/check.js`: run `node test/check.js` after any content or engine change

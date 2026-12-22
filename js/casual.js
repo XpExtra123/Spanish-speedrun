@@ -262,7 +262,7 @@ function drawCasual(ui) {
   const { $, speak, getVoice, voices, volume, known, wrow, drill, toast } = ui, v = casualView, chatVoice = me => castVoice(me ? 'm' : 'f', voices(), getVoice());
   stopChat();
   const chat = CHATS.find(c => c.id === v.chat) || CHATS[0], group = CASUAL_GROUPS.find(g => g[0] === v.group) || CASUAL_GROUPS[0];
-  $('casual-sum').textContent = `${CASUAL.length.toLocaleString('en')} words and phrases people really say, from sweet talk to swearing. You know ${CASUAL.filter(known).length}. Tap one to hear it.`;
+  $('casual-sum').textContent = `${CASUAL.length.toLocaleString('en')} words and phrases people really say. You know ${CASUAL.filter(known).length}. Tap one to hear it.`;
   $('chat-kinds').innerHTML = CHAT_KINDS.map(([id, name]) => `<button type="button" class="pill ${id === kindOf(chat) ? 'on' : ''}" aria-pressed="${id === kindOf(chat)}" data-kind="${id}">${name}</button>`).join('');
   $('chat-tabs').innerHTML = CHATS.filter(c => kindOf(c) === kindOf(chat)).map(c => `<button type="button" class="pill ${c === chat ? 'on' : ''}" aria-pressed="${c === chat}" data-chat="${c.id}">${esc(c.name)}</button>`).join('');
   $('chat').innerHTML = chat.lines.map(([me, de, en, long], i) => `<button type="button" class="bub ${me ? 'me' : ''}" data-line="${i}"><b lang="de">${esc(de)}</b>${long ? `<i lang="de">${esc(long)}</i>` : ''}<span ${v.en ? '' : 'hidden'}>${esc(en)}</span></button>`).join('');

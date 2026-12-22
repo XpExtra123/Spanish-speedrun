@@ -7,7 +7,8 @@ const any = a => a[rnd(a.length)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uniq = a => [...new Set(a)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const hl = s => esc(s).replace(/\*(.+?)\*/g, '<mark>$1</mark>');
+/* Marks in the lesson texts: *German or the part to notice*, **important**, ~~wrong, never say this~~ */
+const hl = s => esc(s).replace(/~~(.+?)~~/g, '<s>$1</s>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<mark>$1</mark>');
 const bare = s => s.replace(/\*/g, '');
 const spoken = s => bare(s).replace(/·/g, '').replace(/\(.*?\)/g, '').trim();
 const few = (right, decoys, n = 4) => shuffle([right, ...shuffle(uniq(decoys).filter(d => d && d !== right)).slice(0, n - 1)]);
@@ -79,6 +80,7 @@ function judge(typed, accepted, card = null) {
   const lt = lf(typed);
   if (!lt) return 'wrong';
   if (accepted.some(a => lf(a) === lt)) return 'right';
+  if (card?.src?.t === 'p' && card.opts?.some(o => lf(String(o)) === lt)) return 'wrong'; // one of the traps on this very card is no slip: Garten for Gärten
   const ft = fl(typed);
   if (accepted.some(a => fl(a) === ft)) return 'umlaut';
   if (card?.needArt) {
@@ -86,11 +88,26 @@ function judge(typed, accepted, card = null) {
     if (noun && accepted.some(a => close(a) && cleanText(a).split(' ')[0] !== art) && !accepted.some(a => close(a) && cleanText(a).split(' ')[0] === art)) return 'wrong-art';
   }
   const room = card?.sent ? Math.max(1, Math.floor(lt.length / 15)) : 1;
-  if (lt.length >= 5 && accepted.some(a => { const la = lf(a); return la.length >= 5 && levenshtein(lt, la) <= room; })) return 'typo';
+  const near = lt.length >= 5 && accepted.find(a => { const la = lf(a); return la.length >= 5 && levenshtein(lt, la) <= room; });
+  if (near) return isFormSlip(typed, near, card?.src?.t === 'p') ? 'wrong' : 'typo'; // kein for keine is grammar, not spelling (js/fixes.js)
   return 'wrong';
 }
 function speechNorm(s) {
   return cleanText(String(s || '')).replace(/\b\d+\b/g, m => { const n = +m; return n >= 0 && n <= 1000 ? numDE(n) : m; });
+}
+function lcsLen(a, b, fuzzy = false) {
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  let prev = new Array(n + 1).fill(0), cur = new Array(n + 1).fill(0);
+  const eqTok = (x, y) => x === y || (fuzzy && y.length >= 5 && levenshtein(x, y) <= 1);
+  for (let i = 1; i <= m; i++) {
+    cur[0] = 0;
+    for (let j = 1; j <= n; j++) {
+      cur[j] = eqTok(a[i - 1], b[j - 1]) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n];
 }
 function judgeSpeech(transcripts, accepted, card = null) {
   const list = (Array.isArray(transcripts) ? transcripts : [transcripts]).filter(Boolean);
@@ -103,15 +120,22 @@ function judgeSpeech(transcripts, accepted, card = null) {
     const j = judge(t, acc, card);
     if (j === 'right' || j === 'umlaut' || j === 'typo') return { ok: true, best: raw.trim() };
     const tToks = fold(t).split(' ').filter(Boolean);
+    const tSorted = [...tToks].sort().join(' ');
     for (const a of acc) {
       const aNorm = speechNorm(a);
       if (fold(t) === fold(aNorm) || foldRaw(t) === foldRaw(aNorm)) return { ok: true, best: raw.trim() };
       const aToks = fold(aNorm).split(' ').filter(Boolean);
-      if (must.some(w => !tToks.includes(w))) continue;
+      if (must.length >= 2 ? lcsLen(tToks, must) < must.length : must.some(w => !tToks.includes(w))) continue;
       if (aToks.length >= 2) {
-        let hits = 0;
-        for (const w of aToks) if (tToks.some(tw => tw === w || (w.length >= 5 && levenshtein(tw, w) <= 1))) hits++;
-        if (hits / aToks.length >= 0.8) return { ok: true, best: raw.trim() };
+        // Reject exact-multiset word-order swaps (e.g. "Morgen ich fahre" vs "Morgen fahre ich")
+        if (tToks.length === aToks.length && tSorted === [...aToks].sort().join(' ') && tToks.join(' ') !== aToks.join(' ')) continue;
+        if (tToks.length > Math.ceil(aToks.length * 1.35)) continue;
+        const lcs = lcsLen(tToks, aToks, true);
+        if (aToks.length <= 3) {
+          if (lcs === aToks.length) return { ok: true, best: raw.trim() };
+        } else if (lcs / aToks.length >= 0.85) {
+          return { ok: true, best: raw.trim() };
+        }
       } else if (aToks.length === 1 && tToks.includes(aToks[0])) {
         return { ok: true, best: raw.trim() };
       }
@@ -854,17 +878,26 @@ function addSpare(c) {
   return c;
 }
 
-let _WORD_EX = null;
+let _WORD_EXS = null;
 function buildWordExamples() {
-  const map = Object.create(null);
+  const best = Object.create(null);
+  const extra = Object.create(null);
+  const addExtra = (id, ex) => {
+    if (!id || !ex || !ex.de || ex.de.length > 110) return;
+    const arr = extra[id] ||= [];
+    const k = cleanText(ex.de);
+    if (arr.length < 4 && !arr.some(e => cleanText(e.de) === k)) arr.push(ex);
+  };
   const put = (id, de, en, match, source = '', fromStory = false) => {
     if (!id || !de || !en || !match) return;
     const bm = blankMatch(de, match);
     if (!bm) return;
-    const prev = map[id];
+    const item = { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source, fromStory };
+    addExtra(id, item);
+    const prev = best[id];
     if (prev && prev.fromStory && !fromStory) return;
     if (prev && prev.fromStory === fromStory && prev.de.length <= de.length && prev.de.length <= 85) return;
-    map[id] = { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source, fromStory };
+    best[id] = item;
   };
 
   // 0. Sentences written for exactly this word (js/meet.js) beat everything that turns up by accident
@@ -899,30 +932,74 @@ function buildWordExamples() {
         if (!de || !en || de.length < 12) continue;
         for (const [n, tok] of lineWords(de).entries()) {
           const hit = lookupIn(tok, de, n, null);
-          if (hit?.word && !hit.sep && !map[hit.word.id]) put(hit.word.id, de, en, tok, '', false);
+          if (hit?.word && !hit.sep) {
+            if (!best[hit.word.id]) put(hit.word.id, de, en, tok, '', false);
+            else {
+              const bm = blankMatch(de, tok);
+              if (bm) addExtra(hit.word.id, { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
+            }
+          }
         }
       }
     }
   }
 
-  // 3. Curated sentences for phrases, connectors, adverbs, idioms & special words
-  const cur = typeof CURATED_EXAMPLES !== 'undefined' ? CURATED_EXAMPLES : {};
-  for (const w of WORDS) {
-    if (map[w.id]) continue;
-    const hit = cur[w.id] || cur[w.de];
-    if (hit) put(w.id, hit[0], hit[1], hit[2] || w.de, '', false);
+  // 3. Sentence practice bank (BENDS, REALS, REPLIES) as extra distinct contexts (never overwrites index 0!)
+  const sentLines = [];
+  if (typeof BENDS !== 'undefined') for (const b of BENDS) for (const st of b.steps) sentLines.push([st.de, st.en]);
+  if (typeof REALS !== 'undefined') for (const r of REALS) sentLines.push([r.real, r.en]);
+  if (typeof REPLIES !== 'undefined') for (const r of REPLIES) { sentLines.push([r.hear.de, r.hear.en]); sentLines.push([r.good.de, r.good.en]); }
+  for (const [de, en] of sentLines) {
+    if (!de || !en || de.length < 10 || de.length > 95) continue;
+    for (const [n, tok] of lineWords(de).entries()) {
+      const hit = lookupIn(tok, de, n, null);
+      if (hit?.word && !hit.sep) {
+        const arr = extra[hit.word.id];
+        if (!arr || arr.length < 4) {
+          const bm = blankMatch(de, tok);
+          if (bm) addExtra(hit.word.id, { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
+        }
+      }
+    }
   }
 
-  for (const [id, [marked, en]] of Object.entries(mine)) {
-    const at = marked.indexOf('*'), to = marked.indexOf('*', at + 1), de = marked.replace(/\*/g, '');
-    if (WORD[id] && at >= 0 && to > at) map[id] = { de, en, match: marked.slice(at + 1, to), marked, q: marked.slice(0, at) + '___' + marked.slice(to + 1), source: '', fromStory: false, own: true };
+  // 4. Curated sentences for phrases, connectors, adverbs, idioms & special words
+  const cur = typeof CURATED_EXAMPLES !== 'undefined' ? CURATED_EXAMPLES : {};
+  for (const w of WORDS) {
+    const hit = cur[w.id] || cur[w.de];
+    if (hit) {
+      if (!best[w.id]) put(w.id, hit[0], hit[1], hit[2] || w.de, '', false);
+      else {
+        const bm = blankMatch(hit[0], hit[2] || w.de);
+        if (bm) addExtra(w.id, { de: hit[0], en: hit[1], match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
+      }
+    }
+  }
+
+  const map = Object.create(null);
+  for (const w of WORDS) {
+    const m = mine[w.id];
+    const list = [];
+    if (m) {
+      const [marked, en] = m, at = marked.indexOf('*'), to = marked.indexOf('*', at + 1), de = marked.replace(/\*/g, '');
+      if (at >= 0 && to > at) list.push({ de, en, match: marked.slice(at + 1, to), marked, q: marked.slice(0, at) + '___' + marked.slice(to + 1), source: '', fromStory: false, own: true });
+    }
+    if (best[w.id] && (!list.length || cleanText(best[w.id].de) !== cleanText(list[0].de))) list.push(best[w.id]);
+    for (const ex of (extra[w.id] || [])) {
+      if (list.length >= 4) break;
+      if (!list.some(x => cleanText(x.de) === cleanText(ex.de))) list.push(ex);
+    }
+    if (list.length) map[w.id] = list;
   }
   return map;
 }
+function getWordExamples(w) {
+  if (!w) return [];
+  if (!_WORD_EXS) _WORD_EXS = buildWordExamples();
+  return _WORD_EXS[w.id] || [];
+}
 function getWordExample(w) {
-  if (!w) return null;
-  if (!_WORD_EX) _WORD_EX = buildWordExamples();
-  return _WORD_EX[w.id] || null;
+  return getWordExamples(w)[0] || null;
 }
 
 /* ---------- Whole-sentence cards, made from each word's example sentence ---------- */
@@ -943,8 +1020,13 @@ function sentDecoys(w, ex) {
 }
 
 const chip = s => esc(s).replace(/^(der|die|das)(?= )/, m => `<i class="chip ${{ der: 'r', die: 'e', das: 's' }[m]}">${m}</i>`);
-function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, tap = false, forceMode = '' } = {}) {
-  const ex = getWordExample(w), phrase = w.pos === 'p';
+function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, tap = false, forceMode = '', exIdx = -1, cold = false } = {}) {
+  const exs = getWordExamples(w);
+  const ex = !exs.length ? null
+    : exIdx >= 0 ? exs[exIdx % exs.length]
+    : (cold || box >= 3) && exs.length >= 2 && !forceMode ? exs[1 + rnd(exs.length - 1)]
+    : exs[0];
+  const phrase = w.pos === 'p';
   const c = { key: 'w:' + w.id, src: { t: 'w', id: w.id }, kind: 'pick', say: sayOf(w), full: withArt(w) + (w.pl && w.pl !== '-' ? `, die ${w.pl}` : ''), en: w.en, g: w.g, sub: '', example: ex };
   c.ev = `${withArt(w)} = ${w.en}`;
   const nWords = w.de.replace(/^sich /, '').split(' ').length, open = w.de.includes('...');
@@ -992,10 +1074,15 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
   if (!modes.length) modes = ['de'];
   const mode = forceMode || any(modes);
   c.mode = mode;
-  if (w.note && !['art', 'pl'].includes(mode)) { c.why = w.note; c.note = box < 2; }
+  if (!['art', 'pl'].includes(mode)) {
+    c.lit = literalOf(w); // what the parts say, under the answer
+    if (w.note && noteBeside(w.note, c.lit)) { c.why = noteBeside(w.note, c.lit); c.note = box < 2; }
+    // The first time, the parts come with the question: work the meaning out before you are told it
+    if (box <= 0 && c.lit && ['de', 'meet'].includes(mode)) c.guess = true;
+  }
 
   if (mode === 'de') {
-    Object.assign(c, { ask: 'What does it mean?', dir: 'de-en', q: withArt(w), opts: few(w.en, lookalikes(w, 'en')), a: w.en, contextDe: phrase ? '' : ex?.marked || '' });
+    Object.assign(c, { ask: c.guess ? 'Word for word it says this. So what does it mean?' : 'What does it mean?', dir: 'de-en', q: withArt(w), opts: few(w.en, lookalikes(w, 'en')), a: w.en, contextDe: phrase ? '' : ex?.marked || '' });
   }
   if (mode === 'meet') {
     const form = isNoun ? withArt(w) + (canPl ? `, die ${w.pl}` : '') : cleanText(ex.match) !== cleanText(w.de) ? withArt(w) : '';
@@ -1044,7 +1131,7 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
   }
   if (mode === 'sbuild') {
     const toks = sentToks(sent.de);
-    Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: sent.en, toks: shuffle(toks), end: sentEnd(sent.de), a: [toks.join(' ')], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, sub: '', sent: true });
+    Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: sent.en, toks: shuffle(toks), end: sentEnd(sent.de), a: [toks.join(' '), ...alsoTurned(sent.de).map(d => { const left = [...toks]; return sentToks(d).map(t => left.splice(left.findIndex(x => cleanText(x) === cleanText(t)), 1)[0]).join(' '); })], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, sub: '', sent: true });
     if (box >= 2) addSpare(c);
   }
   if (mode === 'shear') {
@@ -1136,8 +1223,8 @@ function nextUnseenWords(state, limit = 8) {
 /* ---------- Per-device G-Counter helpers & Conflict-Free State Merge ---------- */
 function ensureDevSlot(state, devId) {
   state.dev ||= {};
-  const d = state.dev[devId] ||= { ans: 0, ok: 0, xp: 0, printOk: 0, days: {}, newDays: {}, p: {}, conf: {} };
-  d.days ||= {}; d.newDays ||= {}; d.p ||= {}; d.conf ||= {};
+  const d = state.dev[devId] ||= { ans: 0, ok: 0, xp: 0, printOk: 0, days: {}, newDays: {}, strands: {}, p: {}, conf: {} };
+  d.days ||= {}; d.newDays ||= {}; d.strands ||= {}; d.p ||= {}; d.conf ||= {};
   return d;
 }
 function hydrateBaseDev(state) {
@@ -1162,6 +1249,18 @@ function hydrateBaseDev(state) {
   for (const [day, cnt] of Object.entries(state.newDays || {})) {
     let s = 0; for (const d of Object.values(state.dev)) s += d.newDays?.[day] || 0;
     if (cnt > s) { const b = ensureDevSlot(state, '_base'); b.newDays[day] = (b.newDays[day] || 0) + (cnt - s); }
+  }
+  for (const [wk, obj] of Object.entries(state.strands || {})) {
+    if (!obj || typeof obj !== 'object') continue;
+    for (const ax of ['l', 'i', 'o', 'f']) {
+      let s = 0; for (const d of Object.values(state.dev)) s += d.strands?.[wk]?.[ax] || 0;
+      const cur = obj[ax] || 0;
+      if (cur > s) {
+        const b = ensureDevSlot(state, '_base');
+        b.strands[wk] ||= { l: 0, i: 0, o: 0, f: 0 };
+        b.strands[wk][ax] = Math.round(((b.strands[wk][ax] || 0) + (cur - s)) * 2) / 2;
+      }
+    }
   }
   for (const [pid, ps] of Object.entries(state.p || {})) {
     let sn = 0, sok = 0;
@@ -1199,6 +1298,34 @@ function mergeSentences(s, a, b) {
   for (const k of keys('made')) s.made[k] = Math.max(a.made?.[k] || 0, b.made?.[k] || 0);
   for (const k of keys('books')) { const x = a.books?.[k] || [0, 0, 0], y = b.books?.[k] || [0, 0, 0], late = (y[1] || 0) > (x[1] || 0) ? y : x; s.books[k] = [late[0] || 0, late[1] || 0, Math.max(x[2] || 0, y[2] || 0)]; }
 }
+/* State v4 fields: measured Pienemann stage, cold-transfer calibration, checkup history, 4-strand weekly minutes, fluency best.
+   Mirrored verbatim in api/progress.mjs. */
+function mergeV4(s, a, b, totStrands) {
+  const sa = a.stageAt || 0, sb = b.stageAt || 0;
+  if (sb > sa) { s.stage = b.stage || 1; s.stageAt = sb; }
+  else if (sa > sb) { s.stage = a.stage || 1; s.stageAt = sa; }
+  else { s.stage = Math.max(a.stage || 1, b.stage || 1); s.stageAt = sa; }
+  const ta = a.transfer || {}, tb = b.transfer || {};
+  s.transfer = (tb.at || 0) > (ta.at || 0)
+    ? { r: String(tb.r || '').replace(/[^01]/g, '').slice(-36), pred: +tb.pred || 0, gap: +tb.gap || 0, at: tb.at || 0 }
+    : { r: String(ta.r || '').replace(/[^01]/g, '').slice(-36), pred: +ta.pred || 0, gap: +ta.gap || 0, at: ta.at || 0 };
+  const byAt = new Map();
+  for (const c of [...(Array.isArray(a.checkups) ? a.checkups : []), ...(Array.isArray(b.checkups) ? b.checkups : [])]) {
+    if (!c || typeof c !== 'object' || !c.at) continue;
+    const prev = byAt.get(c.at);
+    if (!prev || Object.keys(c).length >= Object.keys(prev).length) byAt.set(c.at, { ...c });
+  }
+  s.checkups = [...byAt.values()].sort((x, y) => x.at - y.at).slice(-40);
+  const wkKeys = Object.keys(totStrands || {}).sort().slice(-16);
+  s.strands = {};
+  for (const k of wkKeys) s.strands[k] = totStrands[k];
+  const fa = a.fluency || {}, fb = b.fluency || {};
+  s.fluency = {
+    bestWpm: Math.max(fa.bestWpm || 0, fb.bestWpm || 0),
+    runs: Math.max(fa.runs || 0, fb.runs || 0),
+    lastAt: Math.max(fa.lastAt || 0, fb.lastAt || 0),
+  };
+}
 function mergeStates(aRaw, bRaw) {
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   const a = hydrateBaseDev(clone(aRaw)), b = hydrateBaseDev(clone(bRaw));
@@ -1217,13 +1344,17 @@ function mergeStates(aRaw, bRaw) {
       ok: Math.max(da.ok || 0, db.ok || 0),
       xp: Math.max(da.xp || 0, db.xp || 0),
       printOk: Math.max(da.printOk || 0, db.printOk || 0),
-      days: {}, newDays: {}, p: {}, conf: {},
+      days: {}, newDays: {}, strands: {}, p: {}, conf: {},
     };
     for (const dk of new Set([...Object.keys(da.days || {}), ...Object.keys(db.days || {})])) {
       out.days[dk] = Math.max(da.days?.[dk] || 0, db.days?.[dk] || 0);
     }
     for (const dk of new Set([...Object.keys(da.newDays || {}), ...Object.keys(db.newDays || {})])) {
       out.newDays[dk] = Math.max(da.newDays?.[dk] || 0, db.newDays?.[dk] || 0);
+    }
+    for (const wk of new Set([...Object.keys(da.strands || {}), ...Object.keys(db.strands || {})])) {
+      const sa = da.strands?.[wk] || {}, sb = db.strands?.[wk] || {};
+      out.strands[wk] = { l: Math.max(sa.l || 0, sb.l || 0), i: Math.max(sa.i || 0, sb.i || 0), o: Math.max(sa.o || 0, sb.o || 0), f: Math.max(sa.f || 0, sb.f || 0) };
     }
     for (const pid of new Set([...Object.keys(da.p || {}), ...Object.keys(db.p || {})])) {
       out.p[pid] = { n: Math.max(da.p?.[pid]?.n || 0, db.p?.[pid]?.n || 0), ok: Math.max(da.p?.[pid]?.ok || 0, db.p?.[pid]?.ok || 0) };
@@ -1235,11 +1366,15 @@ function mergeStates(aRaw, bRaw) {
   }
 
   let totAns = 0, totOk = 0, totXp = 0, totPrintOk = 0;
-  const totDays = {}, totNewDays = {}, totP = {}, totConf = {};
+  const totDays = {}, totNewDays = {}, totStrands = {}, totP = {}, totConf = {};
   for (const d of Object.values(s.dev)) {
     totAns += d.ans; totOk += d.ok; totXp += d.xp; totPrintOk += d.printOk;
     for (const [k, v] of Object.entries(d.days)) totDays[k] = (totDays[k] || 0) + v;
     for (const [k, v] of Object.entries(d.newDays)) totNewDays[k] = (totNewDays[k] || 0) + v;
+    for (const [wk, st] of Object.entries(d.strands || {})) {
+      totStrands[wk] ||= { l: 0, i: 0, o: 0, f: 0 };
+      for (const ax of ['l', 'i', 'o', 'f']) totStrands[wk][ax] = Math.round((totStrands[wk][ax] + (st?.[ax] || 0)) * 2) / 2;
+    }
     for (const [pid, pv] of Object.entries(d.p)) {
       totP[pid] ||= { n: 0, ok: 0 };
       totP[pid].n += pv.n; totP[pid].ok += pv.ok;
@@ -1289,11 +1424,12 @@ function mergeStates(aRaw, bRaw) {
     }
   }
   mergeSentences(s, a, b);
+  mergeV4(s, a, b, totStrands);
 
   const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
   for (const k of ['fit', 'rw', 'ink']) if ((late[k] ?? early[k]) !== undefined) s[k] = late[k] ?? early[k];
   for (const k in s.conf) { const r = late.conf?.[k]?.r || early.conf?.[k]?.r; if (r) s.conf[k].r = r; }
-  s.v = Math.max(a.v || 0, b.v || 0);
+  s.v = Math.max(4, a.v || 0, b.v || 0);
 
   // Merge confusion pairs, bookmarks, personal bests, stories, daily run
   if (a.pairs || b.pairs) {
@@ -1329,7 +1465,7 @@ function mergeStates(aRaw, bRaw) {
         reviewTarget: Math.max(da.reviewTarget || 0, db.reviewTarget || 0),
         newDone: Math.max(da.newDone || 0, db.newDone || 0),
         newTarget: Math.max(da.newTarget || 0, db.newTarget || 0),
-        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
+        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'coldDone', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
         storyId: da.storyId || db.storyId || '',
         storyDone: !!(da.storyDone || db.storyDone),
         storyScore: Math.max(da.storyScore || 0, db.storyScore || 0),

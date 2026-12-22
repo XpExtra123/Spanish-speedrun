@@ -116,7 +116,10 @@ function txBuild(root) {
   const $ = tx.ui.$, box = $('tx-in');
   $('tx-people').onclick = e => { const b = e.target.closest('[data-p]'); if (b) txOpen(b.dataset.p); };
   $('tx-levels').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { tx.s.level = b.dataset.l; txSave(); txDraw(); $('tx-levels').querySelector('[aria-pressed=true]').focus(); } };
-  $('tx-back').onclick = () => { tx.s.open = ''; tx.sel = null; txSheet(false); txSave(); txDraw(); };
+  const leave = () => { tx.s.open = ''; tx.sel = null; txSheet(false); txSave(); txDraw(); };
+  $('tx-back').onclick = () => history.state?.chat ? history.back() : leave();
+  // Back closes the chat before it leaves the page
+  addEventListener('popstate', () => { if (HOST.view === 'texting' && location.hash === '#texting' && !history.state?.chat && tx.s.open) leave(); });
   $('tx-new').onclick = () => {
     const p = txWho(); if (tx.busy === p.id) return tx.ui.toast(`${p.name} is still typing.`);
     txStart(p); tx.sel = null; tx.ideas = false; txSave(); txDraw(true);
@@ -147,6 +150,7 @@ function txGrow() { const b = tx.ui.$('tx-in'); b.style.height = 'auto'; b.style
 function txSheet(on) { tx.ui.$('tx-side').classList.toggle('open', on); }
 function txOpen(id) {
   tx.s.open = id; tx.sel = null; tx.ideas = false;
+  if (HOST.view === 'texting' && !history.state?.chat) history.pushState({ chat: 1 }, '', '#texting');
   if (!tx.s.chats[id]) txStart(txWho());
   txSave(); txDraw(true); if (matchMedia('(hover:hover)').matches) tx.ui.$('tx-in').focus();
 }

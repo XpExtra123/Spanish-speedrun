@@ -145,3 +145,101 @@ function fadingWord(state, now = Date.now(), skip = () => false) {
   for (const [id, ws] of Object.entries(state.w || {})) { const s = strengthOf(ws), r = s > 0 ? recallChance((now - ws[2]) / DAY_MS, s * (state.fit || 1)) : .5; if (r < low && WORD[id] && !skip(id)) { low = r; best = WORD[id]; } }
   return best;
 }
+
+/* ---------- Closed-loop calibration from cold transfer probes (damped & avalanche-safe) ---------- */
+function recordSingleProbe(state, { ok, pred = .85 } = {}, now = Date.now()) {
+  state.transfer ||= { r: '', pred: 0, gap: 0, at: 0 };
+  const tr = state.transfer;
+  const prevR = String(tr.r || ''), prevN = prevR.length;
+  const r = (prevR + (ok ? '1' : '0')).slice(-36);
+  const p = hold(Number.isFinite(+pred) ? +pred : .85, .1, .99);
+  const wPred = prevN > 0 ? (tr.pred * Math.min(prevN, 35) + p) / Math.min(prevN + 1, 36) : p;
+  const actual = hits(r) / Math.max(1, r.length);
+  tr.r = r;
+  tr.pred = Math.round(wPred * 1000) / 1000;
+  tr.gap = Math.round((actual - wPred) * 1000) / 1000;
+  tr.at = now;
+  // Every 12th silent probe gives a tiny damped nudge to personal memory fit
+  if (r.length >= 12 && r.length % 12 === 0) {
+    const mult = hold(1 + .08 * (actual - wPred), .94, 1.04);
+    state.fit = Math.round(hold((state.fit || 1) * mult, .4, 3) * 1000) / 1000;
+  }
+  return { actual, expected: wPred, gap: tr.gap };
+}
+
+function calibrateFromProbe(state, outcomes = [], now = Date.now()) {
+  const fitBefore = state.fit || 1;
+  state.transfer ||= { r: '', pred: 0, gap: 0, at: 0 };
+  let lapsed = 0, predSum = 0, okCnt = 0;
+  for (const o of outcomes) {
+    const ok = !!o.ok, p = hold(Number.isFinite(+o.pred) ? +o.pred : .85, .1, .99);
+    predSum += p; if (ok) okCnt++;
+    recordSingleProbe(state, { ok, pred: p }, now);
+    // Staggered lapse re-queue: max 3 due immediately, then day +1, then day +2
+    if (!ok && o.src) {
+      const staggerDays = lapsed < 3 ? 0 : lapsed < 6 ? 1 : 2;
+      const dueAt = now + staggerDays * DAY_MS;
+      lapsed++;
+      if (o.src.t === 'w' && state.w?.[o.src.id]) {
+        const nw = reviewWord(state.w[o.src.id], 1, { recall: true, now, fit: fitBefore });
+        nw[1] = dueAt;
+        state.w[o.src.id] = nw;
+      } else if (o.src.t === 's' && state.s?.[o.src.id]) {
+        const ns = reviewWord(state.s[o.src.id], 1, { recall: true, now, fit: fitBefore });
+        ns[1] = dueAt;
+        state.s[o.src.id] = ns;
+      } else if (o.src.t === 'p' && state.p?.[o.src.id]) {
+        const ps = state.p[o.src.id];
+        ps.box = Math.max(0, (ps.box || 1) - 2);
+        ps.due = dueAt;
+        ps.t = now;
+      }
+    }
+  }
+  const n = outcomes.length;
+  const actual = n ? okCnt / n : 0;
+  const expected = n ? predSum / n : 0;
+  const r = String(state.transfer.r || '');
+  const rollActual = r.length ? hits(r) / r.length : actual;
+  const rollPred = state.transfer.pred || expected;
+  if (n >= 6 && r.length >= 12) {
+    const mult = hold(1 + .15 * (rollActual - rollPred), .88, 1.08);
+    state.fit = Math.round(hold(fitBefore * mult, .4, 3) * 1000) / 1000;
+  }
+  return {
+    actual: Math.round(actual * 1000) / 1000,
+    expected: Math.round(expected * 1000) / 1000,
+    gap: Math.round((actual - expected) * 1000) / 1000,
+    fitBefore,
+    fitAfter: state.fit || 1,
+    lapsed,
+  };
+}
+
+/* Discreet checkup nudge for Play when a checkup or CEFR Boss Exam is due. */
+function checkupDue(state, now = Date.now()) {
+  if (!state || (state.ans || 0) < 25) return null;
+  const list = Array.isArray(state.checkups) ? state.checkups : [];
+  const last = list.length ? Math.max(...list.map(c => c.at || 0)) : 0;
+  if (!last && state.ans >= 40) {
+    return { reason: 'baseline', label: 'Take your first 5-min Checkup to measure real transfer.' };
+  }
+  // Check CEFR Boss Exam readiness (>=60% patterns cracked on current level, exam not yet passed)
+  const lvIdx = typeof maxUnlockedLevelIdx === 'function' ? maxUnlockedLevelIdx(state) : 0;
+  const curLv = LEVEL_ORDER[Math.min(LEVEL_ORDER.length - 1, lvIdx)];
+  const lvPats = PATTERNS.filter(p => p.level === curLv && !isShift(p));
+  const crackedLv = lvPats.filter(p => state.p?.[p.id]?.c).length;
+  const passedBoss = list.some(c => c.kind === 'boss' && c.lv === curLv && c.passed);
+  if (lvPats.length && crackedLv / lvPats.length >= 0.6 && !passedBoss) {
+    return { reason: 'exam', level: curLv, label: `Ready for the ${curLv} Boss Exam? Pass to verify & unlock ahead.` };
+  }
+  const daysSince = (now - last) / DAY_MS;
+  const playedRecent = Object.keys(state.days || {}).some(k => {
+    const dt = Date.parse(k + 'T12:00:00Z');
+    return Number.isFinite(dt) && now - dt <= 3 * DAY_MS;
+  });
+  if (last && daysSince >= 10 && playedRecent) {
+    return { reason: 'weekly', label: 'Time for a 5-min Checkup — test unseen transfer & word order.' };
+  }
+  return null;
+}

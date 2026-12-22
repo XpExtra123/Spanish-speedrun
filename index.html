@@ -38,7 +38,7 @@
     <span><a href="#patterns">Patterns</a><a href="#tables">Tables</a></span>
     <span><a href="#read">Read</a><a href="#texting">Texting</a></span>
     <span><a href="#words">Words</a><a href="#casual">Casual</a></span>
-    <span><a href="#progress">Progress</a></span>
+    <span><a href="#progress">Progress</a><a href="#checkup">Checkup</a></span>
   </nav>
   <div class="hud">
     <span id="streak" title="Days in a row"></span>
@@ -72,6 +72,7 @@
         <button class="plain" id="lg-close" type="button">Got it</button>
       </div>
       <div class="daily-bar" id="daily-bar" hidden></div>
+      <div class="ck-banner" id="ck-banner" hidden></div>
       <div class="meta">
         <div><strong id="pname"></strong><span id="pnote"></span></div>
         <span class="pips" id="pips" role="img"></span>
@@ -80,7 +81,6 @@
         <div id="hint-box" class="hint-box" hidden></div>
         <div id="card" class="card"></div>
       </div>
-      <div id="nb-note" class="nb-note" hidden></div>
       <div class="rack" id="rack" aria-label="Solved examples"></div>
     </div>
 
@@ -117,7 +117,7 @@
   <section class="view" id="v-read" hidden>
     <div class="band" id="read-shelf">
       <h1>Read</h1>
-      <p class="lead">Short stories from A1 to C1, then the Brothers Grimm and Kafka in the original German. Tap any word to see what it means.</p>
+      <p class="lead">Stories from A1 to C1, then Grimm and Kafka in the original. Tap any word for its meaning.</p>
       <div class="filters"><div class="pills" id="read-levels"></div></div>
       <div id="story-grid" class="story-grid box"></div>
     </div>
@@ -125,10 +125,10 @@
   </section>
 
   <section class="view" id="v-blitz" hidden>
-    <div class="band" id="blitz-menu"><h1>60 seconds</h1><p class="lead">Race your best run. A miss costs three seconds. Better scores add colour to the picture.</p><div id="decks" class="decks box"></div></div>
+    <div class="band" id="blitz-menu"><h1>60 seconds</h1><p class="lead">Race your best run. A miss costs three seconds, but the clock waits while you read the answer.</p><div class="blitz-top-bar"><button class="btn alt" id="blitz-fluency" type="button">4/3/2 Speaking Sprint (90s → 60s → 45s)</button></div><div id="decks" class="decks box"></div></div>
     <div class="run" id="blitz-run" hidden>
       <div class="race" aria-hidden="true"><div><span>You</span><i id="r-you"></i><b id="r-score">0</b></div><div id="r-row"><span>Best</span><i id="r-best"></i><b id="r-pb"></b></div></div>
-      <div class="clock"><i id="r-clock"></i></div>
+      <div class="clock-row" id="clock-row"><div class="clock"><i id="r-clock"></i></div><b id="r-left"></b></div>
       <div class="card-shell box" id="bcard-shell"><div id="bcard" class="card"></div></div>
       <button class="plain" id="b-quit" type="button">Stop this run</button>
     </div>
@@ -141,9 +141,9 @@
       <div class="filters">
         <input id="find" class="search-in" type="search" autocomplete="off" spellcheck="false" placeholder="German or English" aria-label="Find a word">
         <div class="frow">
-          <div class="pills" id="word-levels"></div>
-          <div class="pills" id="word-pos"></div>
-          <div class="pills" id="word-status"></div>
+          <div class="filter-grp"><span class="f-lbl">Level</span><div class="pills" id="word-levels"></div></div>
+          <div class="filter-grp"><span class="f-lbl">Type</span><div class="pills" id="word-pos"></div></div>
+          <div class="filter-grp"><span class="f-lbl">Status</span><div class="pills" id="word-status"></div></div>
         </div>
       </div>
       <div class="row drills">
@@ -193,6 +193,15 @@
       <div class="segs" role="group" aria-label="Parts of this page"><button type="button" data-go="now">Overview</button><button type="button" data-go="practice">Practice</button><button type="button" data-go="prints">Prints</button><button type="button" data-go="set">Settings</button></div>
       <div id="stats" class="box"></div></div>
   </section>
+
+  <section class="view" id="v-checkup" data-at="hub" hidden>
+    <div class="band">
+      <h1>Checkup</h1>
+      <p class="lead" id="ck-lead">Real-world transfer tests — 100% offline, no hints, no memorised cues.</p>
+      <div class="segs" role="group" aria-label="Checkup sections"><button type="button" data-go="hub">Tests</button><button type="button" data-go="history">History</button></div>
+      <div id="ck-area" class="box"></div>
+    </div>
+  </section>
 </main>
 
 <nav class="bnav" id="bnav" aria-label="Mobile navigation">
@@ -202,7 +211,7 @@
   <a href="#words" data-bv="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 8 6l5 12M4.800 14h6.400"/><circle cx="17.500" cy="14.500" r="3.500"/><path d="M21 11v7"/></svg><span>Words</span></a>
   <a href="#progress" data-bv="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg><span>Progress</span></a>
 </nav>
-<dialog id="sheet" aria-labelledby="s-title"><div id="sheet-top" aria-hidden="true"><i class="grab"></i><div class="sheet-art" id="sheet-art"></div></div><div id="sheet-in"></div></dialog>
+<dialog id="sheet" aria-labelledby="s-title"><div id="sheet-top" aria-hidden="true"><i class="grab"></i><div class="sheet-art" id="sheet-art"></div></div><div id="sheet-in" tabindex="-1"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/patterns-1.js"></script>
@@ -213,10 +222,15 @@
 <script src="js/examples.js"></script>
 <script src="js/meet.js"></script>
 <script src="js/sentences.js"></script>
+<script src="js/literal.js"></script>
 <script src="js/prints.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/fixes.js"></script>
 <script src="js/learn.js"></script>
 <script src="js/drills.js"></script>
+<script src="js/checkups.js"></script>
+<script src="js/assess.js"></script>
+<script src="js/fluency.js"></script>
 <script src="js/books.js"></script>
 <script src="js/casual.js"></script>
 <script src="js/texting.js"></script>

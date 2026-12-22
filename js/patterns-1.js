@@ -797,7 +797,7 @@ die Firma = Firm*en* / Firmas / Firma / Firmae|company`, {
   ask: 'Make it plural', opts: 'plural',
   formula: '-in → -innen  |  -nis → -nisse  |  -um/-a → -en',
   hook: 'Double the consonant before -e/-en to keep the short vowel sound: Ärztin*nen*, Ergebnis*se*.',
-  trap: 'Never say *das Museums as a plural — replace -um cleanly: die Museen.',
+  trap: 'Never say ~~das Museums~~ as a plural — replace -um cleanly: die Museen.',
   tag: 'plural',
 });
 P('p4', 'plural', 'B1', 'Themen, Konten, Praktika, Prinzipien', 'Irregular Latin & Greek plurals',
@@ -825,8 +825,8 @@ P('p5', 'plural', 'A2', 'mit den Kindern, zu den Hotels', 'Dative plural adds -n
   'In the dative plural, the article becomes *den* AND the noun adds *-n* — unless the plural already ends in *-n* (die Frauen → den Frauen) or *-s* (die Autos → den Autos).', '', {
   gen: 'dativePl',
   formula: 'dat. pl.  =  den + Noun-n  (skip -n if already -n / -s)',
-  hook: 'Picture: *mit den Kinder*n**, *bei den Freunde*n**, but *mit den Autos*.',
-  trap: 'Forgetting the trailing -n in dative plural (saying *mit den Kinder) is a classic slip!',
+  hook: 'Picture: *mit den Kinder**n***, *bei den Freunde**n***, but *mit den Autos*.',
+  trap: 'Forgetting the trailing -n in dative plural (saying ~~mit den Kinder~~) is a classic slip!',
   tag: 'plural',
 });
 
@@ -836,7 +836,7 @@ P('v1', 'verbs', 'A1', 'ich mache, du machst', 'Regular endings: -e, -st, -t, -e
   gen: 'regular',
   formula: 'ich -e · du -st · er -t · wir -en · ihr -t · sie -en',
   hook: 'E-ST-T-EN-T-EN: just memorize the four letters e, st, t, en.',
-  trap: 'Stems ending in -s/-ß/-z drop the s in du: du tanzt, du heißt (NOT *heißst).',
+  trap: 'Stems ending in -s/-ß/-z drop the s in du: du tanzt, du heißt (NOT ~~heißst~~).',
   tag: 'verb',
 });
 P('v2', 'verbs', 'A1', 'ich bin, du hast', 'sein, haben, werden',
@@ -972,7 +972,7 @@ Ihr [werdet/seid/habt] viel Spaß haben.|You (all) will have a lot of fun.
 > Wir werden das später machen.|We will do that later.`, {
   formula: 'werden (slot 2) + … + infinitive (END)',
   hook: 'werden + infinitive can also mean a present guess: "Er wird krank sein" = He is probably ill.',
-  trap: 'Never say *Ich will fahren to mean "I will go" — *wollen* means *want to*, not future!',
+  trap: 'Never say ~~Ich will fahren~~ to mean "I will go" — *wollen* means *want to*, not future!',
   tag: 'verb',
 });
 P('v9', 'verbs', 'B1', 'Ich lasse mein Auto reparieren', 'lassen: let, leave behind, or have something done',

@@ -26,10 +26,14 @@ fake(answer(null, 500), daily, answer(null, 500)); assert.equal(await kind(), 'c
 fake(answer({ error: { code: 'authentication' } }, 401)); assert.equal(await kind(), 'key'); assert.equal(calls.length, 1);
 await assert.rejects(ask(job, '', models), e => e.kind === 'key');
 
-// the tutor only takes its own three jobs, and long input is cut
-assert.equal(readBody({ job: 'constructor' }), null); assert.equal(readBody({ job: 'check', said: 'Hallo' }), null); assert.equal(readBody(null), null); assert.equal(readBody({ job: 'same', said: 'a', want: 'b' }), null);
+// the tutor only takes its own four jobs, and long input is cut
+assert.equal(readBody({ job: 'constructor' }), null); assert.equal(readBody({ job: 'check', said: 'Hallo' }), null); assert.equal(readBody(null), null); assert.equal(readBody({ job: 'same', said: 'a', want: 'b' }), null); assert.equal(readBody({ job: 'cefr', said: 'Hallo' }), null);
 const b = readBody({ job: 'check', said: 'Ich habe gestern nach Berlin gefahren. ' + 'x'.repeat(5000), task: 'Say what you did.', level: 'Z9' }); assert.equal(b.said.length, 600); assert.equal(b.level, 'A2');
-for (const x of [{ job: 'check', said: 'a', task: 'b', word: 'Bock' }, { job: 'same', said: 'a', want: 'b', en: 'c' }, { job: 'explain', text: 'Er ging.' }, { job: 'explain', text: 'Er ging.', word: 'ging' }]) { const p = prompts(readBody(x)); assert.ok(p.system.length > 100 && p.input && p.schema.required.length); assert.ok(!/undefined/.test(p.system + p.input)); }
+const bc = readBody({ job: 'cefr', said: 'a'.repeat(2000), task: 'Describe your week.', level: 'B1' }); assert.equal(bc.said.length, 1200); assert.equal(bc.level, 'B1');
+for (const x of [{ job: 'check', said: 'a', task: 'b', word: 'Bock' }, { job: 'same', said: 'a', want: 'b', en: 'c' }, { job: 'explain', text: 'Er ging.' }, { job: 'explain', text: 'Er ging.', word: 'ging' }, { job: 'cefr', said: 'Heute gehe ich ins Kino.', task: 'Say your plan.', level: 'A2' }]) { const p = prompts(readBody(x)); assert.ok(p.system.length > 100 && p.input && p.schema.required.length); assert.ok(!/undefined/.test(p.system + p.input)); }
+const ct = tidy({ passed: true, cefr: 'Z9', scores: { task: 9, syntax: -1, accuracy: 3.6, range: '4' }, strengths: ' Clear ', fixFirst: ' Verb slot 2 ', bestSentence: 'Heute gehe ich ins Kino.', bestEn: 'Today I am going to the cinema.' }, bc);
+assert.deepEqual([ct.passed, ct.cefr, ct.scores], [true, 'below', { task: 5, syntax: 0, accuracy: 4, range: 4 }]);
+assert.equal(tidy({ passed: false, cefr: 'A1', scores: {}, bestSentence: '', bestEn: 'ignored' }, bc).bestEn, '');
 
 // answers are cleaned before they reach the page
 const c = readBody({ job: 'check', said: 'Ich habe gestern nach Berlin gefahren.', task: 'Say what you did.' }), n = (s, t) => ({ said: s, better: t, why: 'Because.' });

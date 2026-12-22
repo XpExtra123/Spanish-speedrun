@@ -238,7 +238,7 @@ Er nimmt [an/in/auf] einem Kurs teil.|He is taking part in a course.
 Sie kümmert sich [um/für/über] die Kinder.|She looks after the children.`, {
   formula: 'Verb + fixed prep (+ fixed case)',
   hook: 'Compare: *sich freuen auf* (future excitement) vs *sich freuen über* (happy right now).',
-  trap: 'Don’t translate English prepositions literally (*warten für is wrong — always *warten auf*!).',
+  trap: 'Don’t translate English prepositions literally (~~warten für~~ is wrong — always *warten auf*!).',
   tag: 'prep',
 });
 P('c13', 'cases', 'B1', 'damit, darauf, womit', 'da- and wo- replace "it" and "what"',
@@ -282,7 +282,7 @@ Er zeigt [mir das Foto/das Foto mir/mich das Foto].|He shows me the photo.|one p
 Kannst du [sie mir/mir sie/ihr sie] leihen?|Can you lend it (fem) to me?|two pronouns: Accusative before Dative`, {
   formula: '2 nouns: Dat → Acc   |   2 pronouns: Acc → Dat   |   mixed: pronoun first',
   hook: 'Easy mantra: **"I give it to him"** matches German **"Ich gebe es ihm"** word-for-word!',
-  trap: 'Never say *Ich gebe ihm es — when both are pronouns, *es* must jump in front.',
+  trap: 'Never say ~~Ich gebe ihm es~~ — when both are pronouns, *es* must jump in front.',
   tag: 'order',
 });
 P('c16', 'cases', 'A2', 'dieser, jeder, welcher, mancher', 'der-words copy the exact endings of der/die/das',
@@ -595,7 +595,7 @@ P('w4', 'order', 'B1', 'Wenn es regnet, bleibe ich', 'A clause in front counts a
 > Nachdem wir gegessen hatten, gingen wir spazieren.|After we had eaten, we went for a walk.`, {
   formula: '[Clause 1 … VERB 1],  [VERB 2]  [Subject]  …',
   hook: 'The legendary German **Verb-Comma-Verb** kiss: *regnet, bleibe*!',
-  trap: 'Never say *Wenn es regnet, ich bleibe — the main verb MUST touch the comma.',
+  trap: 'Never say ~~Wenn es regnet, ich bleibe~~ — the main verb MUST touch the comma.',
   tag: 'order',
 });
 P('w5', 'order', 'A1', 'Wo wohnst du?', 'Question word, verb, subject',
@@ -655,7 +655,7 @@ Das ist [nicht/kein/keines] mein Auto.|That is not my car.
 > Wir können leider nicht kommen.|Unfortunately we can't come.`, {
   formula: 'ein / Ø + Noun → kein   |   der / mein / adj / verb → nicht',
   hook: 'Say "no [noun]"? Use **kein**! Say "not [something]"? Use **nicht**!',
-  trap: 'Never say *Ich habe nicht ein Auto — always collapse it into *Ich habe kein Auto*.',
+  trap: 'Never say ~~Ich habe nicht ein Auto~~ — always collapse it into *Ich habe kein Auto*.',
   tag: 'order',
 });
 P('w8', 'order', 'B1', 'um zu lernen', 'zu + infinitive at the end; um … zu = in order to',

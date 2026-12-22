@@ -6,8 +6,8 @@ const PERSONAL_PATH = 'progress/personal.json';
 
 function ensureDevSlot(state, devId) {
   state.dev ||= {};
-  const d = state.dev[devId] ||= { ans: 0, ok: 0, xp: 0, printOk: 0, days: {}, newDays: {}, p: {}, conf: {} };
-  d.days ||= {}; d.newDays ||= {}; d.p ||= {}; d.conf ||= {};
+  const d = state.dev[devId] ||= { ans: 0, ok: 0, xp: 0, printOk: 0, days: {}, newDays: {}, strands: {}, p: {}, conf: {} };
+  d.days ||= {}; d.newDays ||= {}; d.strands ||= {}; d.p ||= {}; d.conf ||= {};
   return d;
 }
 
@@ -35,6 +35,18 @@ function hydrateBaseDev(state) {
     let s = 0; for (const d of Object.values(state.dev)) s += d.newDays?.[day] || 0;
     if (cnt > s) { const b = ensureDevSlot(state, '_base'); b.newDays[day] = (b.newDays[day] || 0) + (cnt - s); }
   }
+  for (const [wk, obj] of Object.entries(state.strands || {})) {
+    if (!obj || typeof obj !== 'object') continue;
+    for (const ax of ['l', 'i', 'o', 'f']) {
+      let s = 0; for (const d of Object.values(state.dev)) s += d.strands?.[wk]?.[ax] || 0;
+      const cur = obj[ax] || 0;
+      if (cur > s) {
+        const b = ensureDevSlot(state, '_base');
+        b.strands[wk] ||= { l: 0, i: 0, o: 0, f: 0 };
+        b.strands[wk][ax] = Math.round(((b.strands[wk][ax] || 0) + (cur - s)) * 2) / 2;
+      }
+    }
+  }
   for (const [pid, ps] of Object.entries(state.p || {})) {
     let sn = 0, sok = 0;
     for (const d of Object.values(state.dev)) { sn += d.p?.[pid]?.n || 0; sok += d.p?.[pid]?.ok || 0; }
@@ -60,14 +72,53 @@ function hydrateBaseDev(state) {
 
 // Saves before version 3 counted six landscapes in three editions; now there are eight. Same rule as moveSeed() and clean() in js/app.js.
 function upgrade(state) {
-  if ((state.v || 0) >= 3) return state;
-  const move = seed => { if (!(seed > 6)) return seed; const at = (seed - 1) % 18; return Math.floor((seed - 1) / 18) * 24 + Math.floor(at / 6) * 8 + at % 6 + 1; };
-  if (state.seed) state.seed = move(state.seed);
-  if (Array.isArray(state.posters)) state.posters = state.posters.map(move);
-  if (state.set?.pinPrint) state.set.pinPrint = move(state.set.pinPrint);
-  if (state.set?.newWords === 6) state.set.newWords = 0;
-  state.v = 3;
+  if ((state.v || 0) < 3) {
+    const move = seed => { if (!(seed > 6)) return seed; const at = (seed - 1) % 18; return Math.floor((seed - 1) / 18) * 24 + Math.floor(at / 6) * 8 + at % 6 + 1; };
+    if (state.seed) state.seed = move(state.seed);
+    if (Array.isArray(state.posters)) state.posters = state.posters.map(move);
+    if (state.set?.pinPrint) state.set.pinPrint = move(state.set.pinPrint);
+    if (state.set?.newWords === 6) state.set.newWords = 0;
+    state.v = 3;
+  }
+  if ((state.v || 0) < 4) {
+    state.stage ??= 1;
+    state.stageAt ??= 0;
+    state.transfer ??= { r: '', pred: 0, gap: 0, at: 0 };
+    state.checkups ??= [];
+    state.strands ??= {};
+    state.fluency ??= { bestWpm: 0, runs: 0, lastAt: 0 };
+    state.v = 4;
+  }
   return state;
+}
+
+/* State v4 fields: measured Pienemann stage, cold-transfer calibration, checkup history, 4-strand weekly minutes, fluency best.
+   Mirrored verbatim from js/engine.js. */
+function mergeV4(s, a, b, totStrands) {
+  const sa = a.stageAt || 0, sb = b.stageAt || 0;
+  if (sb > sa) { s.stage = b.stage || 1; s.stageAt = sb; }
+  else if (sa > sb) { s.stage = a.stage || 1; s.stageAt = sa; }
+  else { s.stage = Math.max(a.stage || 1, b.stage || 1); s.stageAt = sa; }
+  const ta = a.transfer || {}, tb = b.transfer || {};
+  s.transfer = (tb.at || 0) > (ta.at || 0)
+    ? { r: String(tb.r || '').replace(/[^01]/g, '').slice(-36), pred: +tb.pred || 0, gap: +tb.gap || 0, at: tb.at || 0 }
+    : { r: String(ta.r || '').replace(/[^01]/g, '').slice(-36), pred: +ta.pred || 0, gap: +ta.gap || 0, at: ta.at || 0 };
+  const byAt = new Map();
+  for (const c of [...(Array.isArray(a.checkups) ? a.checkups : []), ...(Array.isArray(b.checkups) ? b.checkups : [])]) {
+    if (!c || typeof c !== 'object' || !c.at) continue;
+    const prev = byAt.get(c.at);
+    if (!prev || Object.keys(c).length >= Object.keys(prev).length) byAt.set(c.at, { ...c });
+  }
+  s.checkups = [...byAt.values()].sort((x, y) => x.at - y.at).slice(-40);
+  const wkKeys = Object.keys(totStrands || {}).sort().slice(-16);
+  s.strands = {};
+  for (const k of wkKeys) s.strands[k] = totStrands[k];
+  const fa = a.fluency || {}, fb = b.fluency || {};
+  s.fluency = {
+    bestWpm: Math.max(fa.bestWpm || 0, fb.bestWpm || 0),
+    runs: Math.max(fa.runs || 0, fb.runs || 0),
+    lastAt: Math.max(fa.lastAt || 0, fb.lastAt || 0),
+  };
 }
 
 /* Sentences: remembered like words (plus how many steps of a bend you have seen), the ones you wrote yourself, what you have written about,
@@ -101,13 +152,17 @@ export function mergeServerStates(aRaw, bRaw) {
       ok: Math.max(da.ok || 0, db.ok || 0),
       xp: Math.max(da.xp || 0, db.xp || 0),
       printOk: Math.max(da.printOk || 0, db.printOk || 0),
-      days: {}, newDays: {}, p: {}, conf: {},
+      days: {}, newDays: {}, strands: {}, p: {}, conf: {},
     };
     for (const dk of new Set([...Object.keys(da.days || {}), ...Object.keys(db.days || {})])) {
       out.days[dk] = Math.max(da.days?.[dk] || 0, db.days?.[dk] || 0);
     }
     for (const dk of new Set([...Object.keys(da.newDays || {}), ...Object.keys(db.newDays || {})])) {
       out.newDays[dk] = Math.max(da.newDays?.[dk] || 0, db.newDays?.[dk] || 0);
+    }
+    for (const wk of new Set([...Object.keys(da.strands || {}), ...Object.keys(db.strands || {})])) {
+      const sa = da.strands?.[wk] || {}, sb = db.strands?.[wk] || {};
+      out.strands[wk] = { l: Math.max(sa.l || 0, sb.l || 0), i: Math.max(sa.i || 0, sb.i || 0), o: Math.max(sa.o || 0, sb.o || 0), f: Math.max(sa.f || 0, sb.f || 0) };
     }
     for (const pid of new Set([...Object.keys(da.p || {}), ...Object.keys(db.p || {})])) {
       out.p[pid] = { n: Math.max(da.p?.[pid]?.n || 0, db.p?.[pid]?.n || 0), ok: Math.max(da.p?.[pid]?.ok || 0, db.p?.[pid]?.ok || 0) };
@@ -119,11 +174,15 @@ export function mergeServerStates(aRaw, bRaw) {
   }
 
   let totAns = 0, totOk = 0, totXp = 0, totPrintOk = 0;
-  const totDays = {}, totNewDays = {}, totP = {}, totConf = {};
+  const totDays = {}, totNewDays = {}, totStrands = {}, totP = {}, totConf = {};
   for (const d of Object.values(s.dev)) {
     totAns += d.ans; totOk += d.ok; totXp += d.xp; totPrintOk += d.printOk;
     for (const [k, v] of Object.entries(d.days)) totDays[k] = (totDays[k] || 0) + v;
     for (const [k, v] of Object.entries(d.newDays)) totNewDays[k] = (totNewDays[k] || 0) + v;
+    for (const [wk, st] of Object.entries(d.strands || {})) {
+      totStrands[wk] ||= { l: 0, i: 0, o: 0, f: 0 };
+      for (const ax of ['l', 'i', 'o', 'f']) totStrands[wk][ax] = Math.round((totStrands[wk][ax] + (st?.[ax] || 0)) * 2) / 2;
+    }
     for (const [pid, pv] of Object.entries(d.p)) {
       totP[pid] ||= { n: 0, ok: 0 };
       totP[pid].n += pv.n; totP[pid].ok += pv.ok;
@@ -173,12 +232,13 @@ export function mergeServerStates(aRaw, bRaw) {
     }
   }
   mergeSentences(s, a, b);
+  mergeV4(s, a, b, totStrands);
 
   // The memory model's personal settings, and the recent run of right and wrong per topic: the newest device wins
   const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
   for (const k of ['fit', 'rw', 'ink']) if ((late[k] ?? early[k]) !== undefined) s[k] = late[k] ?? early[k];
   for (const k in s.conf) { const r = late.conf?.[k]?.r || early.conf?.[k]?.r; if (r) s.conf[k].r = r; }
-  s.v = Math.max(a.v || 0, b.v || 0);
+  s.v = Math.max(4, a.v || 0, b.v || 0);
 
   if (a.pairs || b.pairs) {
     s.pairs = {};
@@ -229,7 +289,7 @@ export function mergeServerStates(aRaw, bRaw) {
         reviewTarget: Math.max(da.reviewTarget || 0, db.reviewTarget || 0),
         newDone: Math.max(da.newDone || 0, db.newDone || 0),
         newTarget: Math.max(da.newTarget || 0, db.newTarget || 0),
-        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
+        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'coldDone', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
         storyId: da.storyId || db.storyId || '',
         storyDone: !!(da.storyDone || db.storyDone),
         storyScore: Math.max(da.storyScore || 0, db.storyScore || 0),

@@ -21,7 +21,7 @@ try {
 } catch { devId = 'd_local000'; }
 
 const fresh = () => ({
-  v: 3, at: 0, xp: 0, ans: 0, ok: 0, combo: 0, best: 0, from: 0,
+  v: 4, at: 0, xp: 0, ans: 0, ok: 0, combo: 0, best: 0, from: 0,
   days: {}, newDays: {}, dev: {}, daily: null,
   p: {}, w: {}, conf: {}, stories: {},
   s: {}, own: {}, made: {}, books: {}, // sentences, your own ones, what you have written about, your place in each book
@@ -29,9 +29,14 @@ const fresh = () => ({
   misses: {}, pairs: {},
   grace: { used: [], shields: 0 },
   wordFloor: 'A1',
+  stage: 1, stageAt: 0,
+  transfer: { r: '', pred: 0, gap: 0, at: 0 },
+  checkups: [],
+  strands: {},
+  fluency: { bestWpm: 0, runs: 0, lastAt: 0 },
   seed: 1, fill: 0, ink: 0, posters: [], pb: {},
   fit: 1, rw: '',
-  set: { sound: true, voice: true, voiceName: '', slow: false, type: true, typeMode: 'normal', speak: true, newWords: 0, speed: 1, theme: 'auto', goal: 30, vol: 70, onboarded: false, pinPrint: 0, dailyBook: false },
+  set: { sound: true, voice: true, voiceName: '', slow: false, type: true, typeMode: 'normal', speak: true, newWords: 0, auto: false, theme: 'auto', goal: 30, vol: 70, onboarded: false, pinPrint: 0, dailyBook: false },
   focus: '', mode: 'daily',
 });
 const NEW_WORDS = [0, 4, 6, 8, 12, 16, 20];
@@ -56,9 +61,10 @@ function clean(o) {
   for (const [k, v] of Object.entries(o.newDays || {})) if (/^\d{4}-\d\d-\d\d$/.test(k)) s.newDays[k] = num(v);
   for (const [did, dv] of Object.entries(o.dev || {})) {
     if (!dv || typeof dv !== 'object') continue;
-    const out = { ans: Math.floor(num(dv.ans)), ok: Math.floor(num(dv.ok)), xp: Math.floor(num(dv.xp)), printOk: Math.floor(num(dv.printOk)), days: {}, newDays: {}, p: {}, conf: {} };
+    const out = { ans: Math.floor(num(dv.ans)), ok: Math.floor(num(dv.ok)), xp: Math.floor(num(dv.xp)), printOk: Math.floor(num(dv.printOk)), days: {}, newDays: {}, strands: {}, p: {}, conf: {} };
     for (const [dk, n] of Object.entries(dv.days || {})) if (/^\d{4}-\d\d-\d\d$/.test(dk)) out.days[dk] = Math.floor(num(n));
     for (const [dk, n] of Object.entries(dv.newDays || {})) if (/^\d{4}-\d\d-\d\d$/.test(dk)) out.newDays[dk] = Math.floor(num(n));
+    for (const [wk, st] of Object.entries(dv.strands || {})) if (/^\d{4}-W\d\d$/.test(wk) && st && typeof st === 'object') out.strands[wk] = { l: num(st.l), i: num(st.i), o: num(st.o), f: num(st.f) };
     for (const [pid, pv] of Object.entries(dv.p || {})) if (PAT[pid] && pv) out.p[pid] = { n: Math.floor(num(pv.n)), ok: Math.floor(num(pv.ok)) };
     for (const [tk, cv] of Object.entries(dv.conf || {})) if (cv) out.conf[tk] = { n: Math.floor(num(cv.n)), miss: Math.floor(num(cv.miss)) };
     s.dev[String(did).slice(0, 24)] = out;
@@ -71,7 +77,7 @@ function clean(o) {
       reviewTarget: Math.floor(num(o.daily.reviewTarget)),
       newDone: Math.floor(num(o.daily.newDone)),
       newTarget: Math.floor(num(o.daily.newTarget)),
-      ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget'].map(k => [k, Math.floor(num(o.daily[k]))])),
+      ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'coldDone'].map(k => [k, Math.floor(num(o.daily[k]))])),
       storyId: typeof o.daily.storyId === 'string' && STORIES.some(x => x.id === o.daily.storyId) ? o.daily.storyId : '',
       storyDone: !!o.daily.storyDone,
       book: BOOK[o.daily.book] ? o.daily.book : '',
@@ -119,13 +125,19 @@ function clean(o) {
     s.grace.shields = Math.min(2, s.posters.length);
   }
   s.wordFloor = LEVEL_ORDER.includes(o.wordFloor) ? o.wordFloor : 'A1';
+  s.stage = hold(Math.floor(num(o.stage, 1)) || 1, 1, 6);
+  s.stageAt = num(o.stageAt);
+  if (o.transfer && typeof o.transfer === 'object') s.transfer = { r: String(o.transfer.r || '').replace(/[^01]/g, '').slice(-36), pred: Number.isFinite(+o.transfer.pred) ? hold(+o.transfer.pred, 0, 1) : 0, gap: Number.isFinite(+o.transfer.gap) ? hold(+o.transfer.gap, -1, 1) : 0, at: num(o.transfer.at) };
+  if (Array.isArray(o.checkups)) s.checkups = o.checkups.filter(c => c && typeof c === 'object' && num(c.at) > 0).map(c => ({ ...c, at: num(c.at) })).slice(-40);
+  for (const [wk, st] of Object.entries(o.strands || {})) if (/^\d{4}-W\d\d$/.test(wk) && st && typeof st === 'object') s.strands[wk] = { l: num(st.l), i: num(st.i), o: num(st.o), f: num(st.f) };
+  if (o.fluency && typeof o.fluency === 'object') s.fluency = { bestWpm: num(o.fluency.bestWpm), runs: Math.floor(num(o.fluency.runs)), lastAt: num(o.fluency.lastAt) };
   for (const d of DECKS) { const b = o.pb?.[d.id]; if (b) s.pb[d.id] = { s: num(b.s), t: Array.isArray(b.t) ? b.t.map(x => num(x)).slice(0, 200) : [] }; }
   for (const k of ['sound', 'voice', 'slow', 'type', 'speak', 'onboarded']) if (typeof o.set?.[k] === 'boolean') s.set[k] = o.set[k];
   s.set.typeMode = ['off', 'normal', 'more'].includes(o.set?.typeMode) ? o.set.typeMode : (o.set?.type === false ? 'off' : 'normal');
   s.set.type = s.set.typeMode !== 'off';
   s.set.newWords = NEW_WORDS.includes(o.set?.newWords) && !(old && o.set.newWords === 6) ? o.set.newWords : 0; // 6 was the old default, 0 follows how well it is going
   s.set.voiceName = typeof o.set?.voiceName === 'string' ? o.set.voiceName.slice(0, 120) : '';
-  s.set.speed = [0, 1, 2].includes(o.set?.speed) ? o.set.speed : 1;
+  s.set.auto = o.set?.auto === true; delete s.set.speed; // older saves had a speed that moved on too soon
   s.set.theme = ['auto', 'light', 'dark'].includes(o.set?.theme) ? o.set.theme : 'auto';
   s.set.goal = [15, 30, 50, 100].includes(o.set?.goal) ? o.set.goal : 30;
   s.set.vol = Number.isFinite(+o.set?.vol) ? Math.max(0, Math.min(100, Math.round(+o.set.vol))) : 70;
@@ -183,24 +195,13 @@ function recordDevXp(xpGain) {
 const isArt = c => c.opts?.length === 3 && c.opts[0] === 'der' && c.a.length === 3 && c.ask.startsWith('der');
 /* Article and gender-world cards keep their meaning and explanation visible after a right answer. */
 const holds = c => isArt(c) || (c.src.t === 'p' && PAT[c.src.id].world === 'gender');
-/* Consistent reading-based auto-advance delay for right answers in Play mode. */
-function nextDelay(back, card, willSpeak, speed) {
-  if (speed >= 2) return 0;
-  const text = ['.sol', '.note', '.back-ex', '.why']
-    .map(sel => back?.querySelector(sel)?.textContent || '')
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const words = text ? text.split(' ').length : 0;
-  const fast = speed === 0;
-  const readMs = fast ? 600 + words * 100 : 1000 + words * 210;
-  const audioMs = willSpeak && canHear()
-    ? (card.say || '').length * (fast ? 40 : 60) + (fast ? 200 : 400)
-    : 0;
-  const minMs = fast ? 850 : 1500;
-  const maxMs = fast ? 2800 : card.src.t === 's' && card.why ? 9000 : 5500; // a sentence with a note takes longer to read
-  return Math.max(minMs, Math.min(maxMs, Math.max(readMs, audioMs)));
+/* An answer stays until you go on. Only with "Next card: by itself" in the settings does the next one come alone, after time to read
+   everything on the panel, and never while the voice is still talking. */
+function readTime(back) {
+  const text = ['.sol', '.note', '.back-ex', '.why', '.lit-row'].flatMap(sel => [...(back?.querySelectorAll(sel) || [])]).map(el => el.textContent).join(' ').trim();
+  return Math.min(25000, 2500 + (text ? text.split(/\s+/).length : 0) * 330);
 }
+const talking = () => !!window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending);
 const fromPats = f => { const l = PATTERNS.filter(f); return () => patternCard(any(l.length ? l : PATTERNS)); };
 const hasNonBuild = p => p.gen || p.items.some(x => x.k !== 'build');
 function pickBlitzCard(list) {
@@ -215,6 +216,14 @@ function pickBlitzCard(list) {
   return patternCard(p, idx >= 0 ? idx : 0);
 }
 const DECKS = [
+  { id: 'known', name: 'Known reflex', note: 'Only words & patterns you already know. Pure speed.', make() {
+    const kw = WORDS.filter(w => (S.w[w.id]?.[0] ?? 0) >= 2);
+    const kp = PATTERNS.filter(p => S.p[p.id]?.c && !isShift(p));
+    if (kw.length + kp.length < 10) return wordCard(any(WORDS.slice(0, 60)), 1, { tap: true });
+    if (kp.length && (!kw.length || Math.random() < .4)) return pickBlitzCard(kp);
+    const w = any(kw);
+    return wordCard(w, Math.max(2, S.w[w.id]?.[0] || 2), { tap: true });
+  } },
   { id: 'art', name: 'der die das', note: 'Three buttons. Pure reflex.', make() { const l = WORDS.filter(w => ART[w.g] && w.level < 'B2'); if (Math.random() < .5) return wordCard(any(l), 1, { forceMode: 'art' }); return patternCard(any(PATTERNS.filter(p => p.world === 'gender' && p.id !== 'g11'))); } },
   { id: 'dec', name: 'Decoder', note: 'Read German words you were never taught.', make: fromPats(p => p.world === 'decode') },
   { id: 'wrd', name: 'Words', note: 'The words you have met, plus the first 250.', make() { const l = WORDS.filter((w, i) => i < 250 || S.w[w.id]); return wordCard(any(l), any([0, 1]), { tap: true }); } },
@@ -405,6 +414,26 @@ function speak(text, asked = false, rate = null, as = null) {
     speechSynthesis.speak(u);
   } else if (asked) toast('No German voice is installed on this device.');
 }
+/* High-Variability Phonetic Training (HVPT): scales speech rate by CEFR level and rotates across installed German voices. */
+function speakHVPT(text, lv = 'A2', idx = 0, onEnd = null) {
+  const clean = String(text || '').replace(/\s*\.\.\./g, '').replace(/·/g, '');
+  const rate = { A1: .88, A2: .95, B1: 1.02, B2: 1.08, C1: 1.1 }[lv] || .95;
+  const list = deVoices();
+  const chosen = list.length ? list[idx % list.length] : voice;
+  let fired = false;
+  const done = () => { if (!fired) { fired = true; onEnd?.(); } };
+  if (!chosen || !clean) { setTimeout(done, 120); return false; }
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean);
+    u.voice = chosen; u.lang = chosen.lang; u.rate = rate;
+    u.volume = S.set.vol > 0 ? S.set.vol / 100 : 0.7;
+    u.onend = done; u.onerror = done;
+    speechSynthesis.speak(u);
+    setTimeout(done, Math.min(9000, 1800 + clean.length * 90));
+    return true;
+  } catch { setTimeout(done, 120); return false; }
+}
 
 /* ================= Prints: the landscape on the press, and the page inked to match ================= */
 const phone = app; // the phone layout, see shell.js
@@ -443,7 +472,8 @@ function drawStrip() {
 }
 function openSheet(html, seed = activePrintSeed(), n = S.set.pinPrint ? 20 : Math.max(S.fill, 12)) {
   $('sheet-in').innerHTML = html; $('sheet-art').hidden = !seed; if (seed) $('sheet-art').style.backgroundImage = shot(seed, n, stripBox(seed, 760, 130));
-  const d = $('sheet'); if (!d.open) d.showModal(); d.scrollTop = $('sheet-in').scrollTop = 0; if ($('s-close')) $('s-close').onclick = () => d.close();
+  cur?.pauseTimer?.(); stopClock();
+  const d = $('sheet'); if (!d.open) d.showModal(); $('sheet-in').focus({ preventScroll: true }); d.scrollTop = $('sheet-in').scrollTop = 0; if ($('s-close')) $('s-close').onclick = () => d.close();
 }
 function openPrint(seed) {
   const { print } = getPrintMeta(seed);
@@ -542,6 +572,7 @@ function ensureDailyRun(forceFresh = false) {
     talkTarget: plan.talk,
     makeDone: 0,
     makeTarget: plan.make,
+    coldDone: 0,
     storyId: pickDailyStoryId(),
     storyDone: false,
     book: '',
@@ -733,6 +764,12 @@ function pick() {
   if (S.mode === 'daily') {
     const dr = ensureDailyRun();
     if (dr.stage === 'review' && (dr.reviewDone >= dr.reviewTarget || !dueCount())) { dr.stage = 'new'; save(); }
+    // Quietly inject 1–2 blind Cold Transfer probes during Daily Review
+    const coldGoal = dr.reviewTarget >= 8 ? 2 : 1;
+    if (dr.stage === 'review' && (dr.coldDone || 0) < coldGoal && dr.reviewDone >= ((dr.coldDone || 0) === 0 ? 2 : 6) && coldEligibility(S).ready) {
+      const cp = pickSilentDailyProbe(S, recent, NOW());
+      if (cp) return cp;
+    }
     stage = dr.stage === 'review' || dr.stage === 'talk' ? dr.stage : 'new';
   }
   if (S.mode === 'review') {
@@ -799,6 +836,28 @@ function dirTag(dir) {
   return `<span class="dir${turned ? ' turned' : ''}">${side(a)}<i role="img" aria-label="to">→</i>${side(b)}</span>`;
 }
 
+/* The German sentences under an answer explain themselves: tap a word and it says what it means there, and what it is made of */
+const litParts = w => { const l = literalOf(w); return l?.parts ? l : null; };
+function tapWords(back, card) {
+  const same = el => { const c = el.cloneNode(true); c.querySelectorAll('s').forEach(x => x.remove()); return cleanText(c.textContent) === cleanText(card.say || ''); };
+  const lines = [...(card.lit && !card.lit.parts ? [] : [...back.querySelectorAll('.sol,.note')].filter(same).slice(0, 1)), ...back.querySelectorAll('.back-ex [lang=de]')].filter(el => lineWords(el.textContent).length > 2 && !/[=:]/.test(el.textContent) && (card.src.t !== 'p' || /[.!?…]$/.test(el.textContent.trim())));
+  for (const el of lines) {
+    el.classList.add('taps');
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = []; while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('s')) texts.push(walk.currentNode);
+    for (const t of texts) { const span = document.createElement('span'); span.innerHTML = esc(t.data).replace(/&#\d+;|[A-Za-zÀ-ÖØ-öø-ÿ]+/g, m => m[0] === '&' ? m : `<span class="sw">${m}</span>`); t.replaceWith(...span.childNodes); }
+  }
+  if (lines.length) lines.at(-1).closest('p').insertAdjacentHTML('afterend', '<p class="told">Tap a word to see what it means.</p>');
+  return lines.length > 0;
+}
+function tellWord(back, sw) {
+  const el = sw.closest('.taps'), sws = [...el.querySelectorAll('.sw')], c = el.cloneNode(true); c.querySelectorAll('s').forEach(x => x.remove());
+  const raw = sw.textContent, hit = meaningIn(raw, c.textContent, sws.indexOf(sw)), l = hit && litParts(hit.word);
+  back.querySelectorAll('.sw.on').forEach(x => x.classList.remove('on')); sw.classList.add('on');
+  back.querySelector('.told').innerHTML = hit ? `<b lang="de">${esc(hit.base)}</b> ${esc(hit.en)}${l ? ` ${litHtml(l)}` : ''}` : `<b lang="de">${esc(raw)}</b>`;
+  speak(raw, true);
+}
+
+const justDone = c => performance.now() - (c.doneAt || 0) < 350; // the second tap of a double press answers nothing
 const TOUCH = matchMedia('(pointer:coarse)');
 addEventListener('visibilitychange', () => { if (cur) cur.away = true; }); // a card you left open tells nothing about your speed
 function show(root, card, done, quick) {
@@ -815,11 +874,13 @@ function show(root, card, done, quick) {
   const speakHtml = `<div class="speak-box"><button type="button" class="mic-btn" id="mic-btn">${MIC_ICON}<span>Tap to speak</span></button><p class="speak-live" id="speak-live" aria-live="polite"></p><div class="row speak-acts">${card.ask === 'Read it aloud' ? '<button class="plain" type="button" id="sp-hear">Hear example</button>' : ''}<button class="plain" type="button" id="sp-type">Type instead</button><button class="plain" type="button" id="sp-mute">Can’t speak now</button><button class="plain" type="button" id="sp-show">Show me</button></div></div>`;
   const cluesHtml = card.clues?.length ? `<div class="clues"><b>Find the rule in these</b>${card.clues.map(x => `<span>${hl(x)}</span>`).join('')}</div>` : '';
   const fromHtml = card.from ? `<p class="from"><b lang="de">${esc(card.from.de)}</b><span>${esc(card.from.en)}</span></p>` : '';
+  if (card.src.t === 'p' && !card.lit) { card.lit = LIT_ITEM[bare(card.say || '')] || null; card.guess = !!card.lit && dir === 'de-en' && !quick && !card.blind; }
+  const guessHtml = card.guess ? `<div class="guess">${litHtml(card.lit)}</div>` : '';
   const wide = card.opts?.some(o => o.length > 30) || card.src.t === 's' && card.opts?.length === 3;
   root.innerHTML = cluesHtml + `<p class="ask"><span>${esc(card.ask || 'Pick one')}</span>${dirTag(dir)}</p>` +
     fromHtml + (card.hear ? hearHtml + (card.showQ ? qTag : '') : isDePrompt ? `<div class="q-row">${qTag}<button type="button" class="q-say" title="Hear pronunciation (R)" aria-label="Hear pronunciation">${VOL_ICON_ON}</button></div>` : qTag) +
-    ctxHtml +
-    ((build || card.hear) && !(card.src.t === 's' && card.sub) ? '' : `<p class="sub">${card.sub || (card.en && card.src.t === 'p' && !fix ? esc(card.en) : '')}${card.sub && card.en && card.sub.includes('chip') ? ' &nbsp; ' + esc(card.en) : ''}</p>`) +
+    ctxHtml + guessHtml +
+    ((build || card.hear) && !(card.src.t === 's' && card.sub) ? '' : `<p class="sub">${card.sub || (card.en && card.src.t === 'p' && !fix ? esc(card.en) : '')}${card.sub && card.en && dir !== 'de-en' && card.sub.includes('chip') ? ' &nbsp; ' + esc(card.en) : ''}</p>`) +
     (build ? `<p class="slots-hint${patObj ? '' : card.spare ? ' plainly' : ' plainly bare'}"><span>${esc(buildHint(patObj))} </span>${card.spare ? 'One tile is left over.' : ''}</p><div class="line"></div><div class="tiles"></div><div class="row"><button class="plain" type="button" id="b-undo">Undo</button><button class="plain" type="button" id="b-show">Show me</button></div>` :
       speaking ? speakHtml :
       typing ? `<form class="typed${card.a[0].length > 24 ? ' long' : ''}"><input id="answer" aria-label="Your answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" lang="de"${/^(en|no)-de$/.test(dir) ? ' placeholder="in German"' : ''}><button class="btn" type="submit">Check</button></form><div class="umls">${[...'äöüß'].map(x => `<button type="button" tabindex="-1">${x}</button>`).join('')}<span class="uml-note">ae, oe, ue and ss work too</span>${card.hear ? '<button class="plain" type="button" id="t-nolisten">Can’t listen now</button>' : ''}<button class="plain" type="button" id="t-show">Show me</button></div>${card.needArt ? '<div class="need-art" hidden><span>Right word. Which article?</span><button type="button" class="r">der</button><button type="button" class="e">die</button><button type="button" class="s">das</button></div>' : ''}` :
@@ -852,12 +913,13 @@ function show(root, card, done, quick) {
         fill.style.transform = 'scaleX(0)';
       }
     }
-    me.timer = setTimeout(() => { if (cur === me && !me.paused) onDone(); }, ms);
+    const go = since => { if (cur !== me || me.paused) return; if (talking() && since < 40) me.timer = setTimeout(go, 500, since + 1); else onDone(); }; // the voice may finish first
+    me.timer = setTimeout(go, ms, 0);
   };
   const qSay = root.querySelector('.q-say');
   if (qSay) qSay.onclick = () => speak(me.promptSay, true, 0.92);
   const finish = (ok, note = '', choseText = '') => {
-    if (me.done) return; me.done = true; me.ok = ok; me.choseText = choseText; me.ms = me.away ? 0 : performance.now() - me.t0; me.helped ||= me.hinted;
+    if (me.done) return; me.done = true; me.doneAt = performance.now(); me.ok = ok; me.choseText = choseText; me.ms = me.away ? 0 : performance.now() - me.t0; me.helped ||= me.hinted;
     stopSpeechRec();
     const hold = me.hold = holds(card);
     root.querySelectorAll('.opt').forEach(b => {
@@ -874,29 +936,39 @@ function show(root, card, done, quick) {
     if (line) line.classList.add(ok ? 'is-ok' : 'is-no');
 
     const back = root.querySelector('.back');
-    back.classList.add('on', ok ? 'yes' : 'no'); if (card.src.t === 's' || card.sent) back.classList.add('wide'); if (quick && ok && !hold) back.classList.add('brief');
+    back.classList.add('on', ok ? 'yes' : 'no'); if (card.src.t === 's' || card.sent || card.lit) back.classList.add('wide');
     const rule = done(ok, me);
-    const why = !ok ? card.whyBy?.[choseText] || explainMiss(card, choseText, patObj) : (card.why || '');
+    const fix = choseText && (!ok && !card.whyBy?.[choseText] || me.slip) ? diagnose(card, choseText) : { notes: [] }, fixed = fix.notes.length > 0; // what is wrong with this very answer
+    if (fixed) note = '';
+    const why = ok ? card.why || '' : card.whyBy?.[choseText] || (fixed && fix.sure ? fix.notes.length < 2 && card.why || '' : explainMiss(card, choseText, patObj));
     const subNote = note || (card.src.t === 'w' || /=/.test(card.full) ? (card.src.t === 'w' ? card.en : '') : card.en || '');
     const big = s => card.lower ? s[0].toUpperCase() + s.slice(1) : s;
     const answer = card.kind === 'build' ? big( card.a[0]) + card.end : (card.kind === 'type' || card.kind === 'speak') ? card.a[0] : card.a, missed = !ok && choseText;
-    const sol = missed ? `<s>${esc(big(choseText))}</s> ${esc(answer)}` : solved(card);
+    const marked = fix.marked && !/['’]/.test(answer) ? fix.marked.replace(/^(\*?)(.)/, (_, s, ch) => s + (card.lower ? ch.toUpperCase() : ch)) + (card.kind === 'build' ? card.end : '') : '';
+    const sol = missed ? `<s>${esc(big(choseText))}</s> ${marked ? hl(marked) : esc(answer)}` : solved(card);
     const ex = card.example && card.mode !== 'cloze' && (!card.sent || card.mode === 'meet') ? card.example : null;
     const exHtml = card.line ? `<p class="back-ex"><span lang="de">${esc(card.line.de)}</span> <span class="back-ex-en">${esc(card.line.en)}</span></p>` : ex ? `<p class="back-ex"><span lang="de">${hl(ex.marked)}</span> <span class="back-ex-en">${esc(ex.en)}${ex.fromStory ? ` · <em>${esc(ex.source)}</em>` : ''}</span></p>` : '';
-    const showWhy = (!ok && (why || rule)) || (ok && !!why && (hold || (card.note && !quick)));
-    back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${ok ? (me.quick ? 'Right, and quick' : 'Right') : 'Not quite'}${ok ? `<span>+${me.gained} XP</span><span>${colourText(me.ink)}</span>` : ''}</p><p class="sol">${sol}</p>` +
-      (missed && bare(card.full) !== answer ? `<p class="note">${solved(card)}</p>` : '') + (subNote && subNote !== answer ? `<p class="note${hold ? ' mean' : ''}">${esc(subNote)}</p>` : '') +
+    const twin = ok && choseText && ['type', 'build'].includes(card.kind) && sentToks(choseText).length > 2 && cleanText(choseText) !== cleanText(card.a[0]) && card.a.slice(1).some(x => cleanText(x) === cleanText(choseText));
+    const showWhy = (!ok && (why || !fixed && rule)) || (ok && !!why && (hold || (card.note && !quick)));
+    back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${ok ? (me.quick ? 'Right, and quick' : 'Right') : me.shown ? 'Here it is' : 'Not quite'}${quick ? `${ok ? '' : '<span>−3 seconds</span>'}<span>The clock waits for you</span>` : ''}${ok ? `<span>+${me.gained} XP</span><span>${colourText(me.ink)}</span>` : ''}</p><p class="sol">${sol}</p>` +
+      (fixed ? `<div class="fix">${fix.notes.map(n => `<p>${hl(n)}</p>`).join('')}</div>` : '') +
+      (twin ? '<p class="note">Your order is just as right as this one.</p>' : '') +
+      (missed && bare(card.full) !== answer && (!card.lit || card.lit.parts) ? `<p class="note">${solved(card)}</p>` : '') + (subNote && subNote !== answer ? `<p class="note${hold ? ' mean' : ''}">${esc(subNote)}</p>` : '') +
+      (card.lit && !(quick && ok) ? `<div class="lit-row">${litHtml(card.lit)}${card.lit.why ? `<p class="why">${esc(card.lit.why)}</p>` : ''}</div>` : '') +
       exHtml +
-      (showWhy ? `<p class="why">${hl(why || rule)}</p>` : '') +
-      `</div><div class="back-btns"><button class="plain say" type="button">Hear <kbd>R</kbd></button><button class="plain slow" type="button">Slow <kbd>S</kbd></button>${ex && card.mode !== 'meet' ? '<button class="plain say-ex" type="button">Sentence</button>' : ''}${!ok && choseText && card.src.t === 's' && ['type', 'speak'].includes(card.kind) && !card.hear && canCloud ? '<button class="plain mine-too" type="button">Is mine right too?</button>' : ''}<button class="btn go" type="button">Continue</button></div>`;
+      (showWhy ? `<p class="why">${hl(why || rule)}</p>` : '') + (ok && !quick && patObj && pst(patObj.id).c ? `<p class="rule-line">${esc(patObj.formula || patObj.title)}</p>` : '') +
+      `</div><div class="back-btns"><button class="plain say" type="button">Hear <kbd>R</kbd></button><button class="plain slow" type="button">Slow <kbd>S</kbd></button>${ex && card.mode !== 'meet' ? '<button class="plain say-ex" type="button">Sentence</button>' : ''}${!ok && choseText && (card.src.t === 's' || card.sent || card.kind === 'build') && ['type', 'speak', 'build'].includes(card.kind) && !card.hear && canCloud ? `<button class="plain mine-too" type="button">${fix.sure ? 'Is mine right too?' : 'Explain my mistake'}</button>` : ''}<button class="btn go" type="button">Continue</button></div>`;
 
-    if ((!ok || hold) && !app.matches) back.scrollIntoView({ block: 'nearest' });
-    back.onclick = e => { if (!e.target.closest('button,a') && me.timer) me.pauseTimer(); };
+    const canTap = !quick && tapWords(back, card);
+    back.onclick = e => {
+      if (!e.target.closest('button,a') && me.timer) me.pauseTimer();
+      const sw = canTap && e.target.closest('.sw'); if (sw) tellWord(back, sw);
+    };
     const after = card.sayAfter || card.say;
-    back.querySelector('.say').onclick = e => { e.stopPropagation(); if (!quick) me.pauseTimer(); speak(after, true, 0.95); };
-    back.querySelector('.slow').onclick = e => { e.stopPropagation(); if (!quick) me.pauseTimer(); speak(after, true, 0.65); };
+    back.querySelector('.say').onclick = e => { e.stopPropagation(); me.pauseTimer(); speak(after, true, 0.95); };
+    back.querySelector('.slow').onclick = e => { e.stopPropagation(); me.pauseTimer(); speak(after, true, 0.65); };
     const sayEx = back.querySelector('.say-ex');
-    if (sayEx && ex) sayEx.onclick = e => { e.stopPropagation(); if (!quick) me.pauseTimer(); speak(ex.de, true, 0.92); };
+    if (sayEx && ex) sayEx.onclick = e => { e.stopPropagation(); me.pauseTimer(); speak(ex.de, true, 0.92); };
     const mt = back.querySelector('.mine-too');
     if (mt) mt.onclick = async e => {
       e.stopPropagation(); mt.disabled = true; mt.textContent = 'Checking…';
@@ -907,14 +979,11 @@ function show(root, card, done, quick) {
       if (out?.right) { back.classList.replace('no', 'yes'); back.querySelector('.tag').textContent = 'Right'; back.querySelector('.sol').textContent = choseText; root.querySelector('input')?.classList.replace('is-no', 'is-ok'); me.regrade?.(); }
     };
     const go = back.querySelector('.go'); if (go) go.onclick = me.next;
-    if (ok && !quick && S.set.speed < 2) {
-      const waitMs = nextDelay(back, card, !!me.willSpeak, S.set.speed);
-      if (waitMs > 0) me.startTimer(waitMs, () => me.next?.());
-    }
+    if (ok && S.set.auto) me.startTimer(readTime(back), () => me.next?.());
   };
   me.choose = i => { if (me.done || !(i in card.opts)) return; me.chose = i; finish(card.opts[i] === card.a, '', card.opts[i]); };
   me.finish = finish;
-  me.reveal = () => finish(false, 'You will see this one again soon.');
+  me.reveal = () => { me.shown = true; finish(false, 'You will see this one again soon.'); };
   if (card.hear) {
     root.querySelector('.hear').onclick = () => speak(card.say, true);
     const hs = root.querySelector('.hear-slow'); if (hs) hs.onclick = () => speak(card.say, true, 0.65);
@@ -924,11 +993,11 @@ function show(root, card, done, quick) {
   if (typing) {
     const inp = root.querySelector('input'), form = root.querySelector('form');
     form.onsubmit = e => {
-      e.preventDefault(); if (me.done) return me.next(); if (!inp.value.trim()) return;
+      e.preventDefault(); if (me.done) { if (!justDone(me)) me.next(); return; } if (!inp.value.trim()) return;
       const needArt = root.querySelector('.need-art');
       if (articleMissing(inp.value, card) && card.a.some(a => judge(inp.value, [a.replace(/^(der|die|das) /, '')]) !== 'wrong')) { needArt.hidden = false; needArt.classList.remove('nudge'); void needArt.offsetWidth; needArt.classList.add('nudge'); inp.setSelectionRange(0, 0); return; }
       const j = judge(inp.value, card.a, card);
-      if (j === 'typo') me.helped = true;
+      if (j === 'typo') me.helped = me.slip = true;
       const nudge = typingNudge(inp.value, card.a, card);
       me.nudge = nudge;
       finish(j !== 'wrong' && j !== 'wrong-art', nudge, inp.value.trim());
@@ -1088,12 +1157,6 @@ function hud() {
   applyTheme();
 }
 
-/* The rule, as a reminder under the card: only after the answer, so a review still tests you */
-function drawNote(c, answered) {
-  const p = c.src.t === 'p' && answered && pst(c.src.id).c ? PAT[c.src.id] : null;
-  $('nb-note').hidden = !p; if (p) $('nb-note').innerHTML = `<b>${esc(p.formula || p.title)}</b>`;
-}
-
 function applyGraceIfNeeded(silent = false) {
   const today = new Date(), todayK = dayKey(today);
   if (S.days[todayK]) return;
@@ -1168,6 +1231,17 @@ const lastTime = t => { const n = (NOW() - t) / DAY_MS; return n < .8 ? '' : `La
 const nextTime = t => { const n = (t - NOW()) / DAY_MS; return n < .1 ? 'Coming back in a few cards.' : n < .8 ? 'Coming back later today.' : `Coming back in ${daysText(Math.max(1, n))}.`; };
 function meta(c, answered) {
   $('hint-box').hidden = true;
+  if (c.blind) {
+    $('pname').textContent = 'Cold check';
+    $('pnote').textContent = 'No hints — testing real transfer.';
+    $('pips').innerHTML = '';
+    $('rule').hidden = true;
+    $('hint-btn').hidden = true;
+    $('unfocus').hidden = !S.focus;
+    updateBookmarkBtn(null);
+    drawModeBar();
+    return;
+  }
   if (c.src.t === 'p') {
     const p = PAT[c.src.id], s = pst(p.id), h = [...s.h.slice(-8)];
     $('pname').textContent = s.c ? p.title : p.teaser;
@@ -1193,7 +1267,6 @@ function meta(c, answered) {
   $('unfocus').hidden = !S.focus;
   updateBookmarkBtn(c);
   drawModeBar();
-  drawNote(c, answered);
 }
 function triggerHint() {
   if (!cur || !cur.card || cur.done) return;
@@ -1210,7 +1283,7 @@ function triggerHint() {
 }
 $('hint-btn').onclick = triggerHint;
 const rackKey = c => c.src.t === 'w' ? 'words' : c.src.id;
-const drawRack = c => { const own = c.src.t === 's' && cur?.card !== c ? hl(c.ev) : ''; $('rack').innerHTML = (racks[rackKey(c)] || []).filter(x => x !== own).map(x => `<div>${x}</div>`).join(''); };
+const drawRack = c => { if (c.blind) { $('rack').innerHTML = ''; return; } const own = c.src.t === 's' && cur?.card !== c ? hl(c.ev) : ''; $('rack').innerHTML = (racks[rackKey(c)] || []).filter(x => x !== own).map(x => `<div>${x}</div>`).join(''); };
 function drawDailyBar() {
   const bar = $('daily-bar');
   if (!bar) return;
@@ -1227,6 +1300,16 @@ function drawDailyBar() {
   }).join('')}</div>${gateHtml}`;
 }
 
+let ckBannerDismissed = false;
+function drawCheckupBanner() {
+  const b = $('ck-banner'); if (!b) return;
+  const due = !ckBannerDismissed && S.set.onboarded && !S.focus ? checkupDue(S, NOW()) : null;
+  b.hidden = !due;
+  if (!due) return;
+  b.innerHTML = `<span>${esc(due.label)}</span><button class="btn" type="button" id="ckb-go">${due.reason === 'exam' ? 'Take exam' : 'Run checkup'}</button><button class="plain" type="button" id="ckb-x">Later</button>`;
+  $('ckb-go').onclick = () => { ckPendingBoss = due.reason === 'exam' ? due.level : ''; location.hash = 'checkup'; };
+  $('ckb-x').onclick = () => { ckBannerDismissed = true; b.hidden = true; };
+}
 function setPlayChrome(showChrome) {
   const top = document.querySelector('#v-play .top');
   const mt = document.querySelector('#v-play .meta');
@@ -1234,10 +1317,10 @@ function setPlayChrome(showChrome) {
   if (mt) mt.hidden = !showChrome;
   if (!showChrome) {
     $('legend').hidden = true;
-    $('nb-note').hidden = true;
     $('hint-box').hidden = true;
     $('rack').innerHTML = '';
     if ($('daily-bar')) $('daily-bar').hidden = true;
+    if ($('ck-banner')) $('ck-banner').hidden = true;
   }
 }
 
@@ -1294,11 +1377,11 @@ function showMake(task, draft = '') {
   const daily = S.mode === 'daily' && !S.focus, count = Object.values(S.own).filter(x => x.de).length;
   $('pname').textContent = 'Your own words'; $('pnote').textContent = `${task.level}. ${count ? `${count} sentence${count > 1 ? 's' : ''} of yours in review.` : 'What you write comes back as a card tomorrow.'}`;
   $('pips').innerHTML = ''; $('rack').innerHTML = '';
-  $('rule').hidden = $('hint-btn').hidden = $('hint-box').hidden = $('nb-note').hidden = true; updateBookmarkBtn(null);
+  $('rule').hidden = $('hint-btn').hidden = $('hint-box').hidden = true; updateBookmarkBtn(null);
   $('card').innerHTML = `<p class="ask"><span>Write it, or say it</span></p><h2 class="q en l">${esc(task.task)}</h2>
     <form class="make"><textarea id="mk-in" rows="2" maxlength="600" lang="de" aria-label="Your sentence in German" placeholder="auf Deutsch" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" enterkeyhint="done">${esc(draft)}</textarea>
     <div class="row"><button class="btn" type="submit" id="mk-go">Check it</button>${canSpeakNow() ? `<button type="button" class="mic-btn small" id="mk-mic">${MIC_ICON}<span>Speak</span></button>` : ''}<span class="umls">${[...'äöüß'].map(x => `<button type="button" tabindex="-1" data-ch="${x}">${x}</button>`).join('')}</span></div></form>
-    <div class="row make-acts">${task.de ? '<button class="plain" type="button" id="mk-ex">Show me one</button>' : ''}<button class="plain" type="button" id="mk-other">Something else</button>${daily ? '<button class="plain" type="button" id="mk-skip">Skip</button>' : ''}</div>
+    <div class="row make-acts">${task.de ? '<button class="plain" type="button" id="mk-ex">Show me one</button>' : ''}<button class="plain" type="button" id="mk-other">Something else</button>${daily && canCloud && typeof TEXTERS !== 'undefined' ? '<button class="plain" type="button" id="mk-text">Text 3 turns instead</button>' : ''}${daily ? '<button class="plain" type="button" id="mk-skip">Skip</button>' : ''}</div>
     <p class="model" id="mk-model" hidden></p><p class="fine">Checked by Google’s free Gemini. Google may read what is sent, so leave out private details.</p>
     <div class="back" aria-live="polite"></div>`;
   $('card').classList.remove('enter'); void $('card').offsetWidth; $('card').classList.add('enter'); $('card-shell').scrollTop = 0;
@@ -1308,6 +1391,7 @@ function showMake(task, draft = '') {
   const step1 = () => { if (daily) { const dr = ensureDailyRun(); dr.makeDone++; if (dr.makeDone >= dr.makeTarget) dr.stage = 'story'; } S.made[task.id] = NOW(); };
   if ($('mk-ex')) $('mk-ex').onclick = () => { model(); $('mk-ex').hidden = true; };
   $('mk-other').onclick = () => { S.made[task.id] = NOW(); save(); stopSpeechRec(); showMake(nextMake(S, [], 1)); };
+  if ($('mk-text')) $('mk-text').onclick = () => { stopSpeechRec(); showMiniTexting(); };
   if ($('mk-skip')) $('mk-skip').onclick = () => { step1(); save(); leave(); };
   root.querySelector('.umls').onmousedown = e => e.preventDefault();
   root.querySelector('.umls').onclick = e => { const b = e.target.closest('[data-ch]'); if (b) { box.focus(); box.setRangeText(b.dataset.ch, box.selectionStart, box.selectionEnd, 'end'); } };
@@ -1327,11 +1411,12 @@ function showMake(task, draft = '') {
     me.done = true; me.ok = verdict === 'perfect' || verdict === 'good';
     box.readOnly = true; go.hidden = true; if (mic) mic.hidden = true; root.querySelectorAll('.make-acts,.umls,.fine').forEach(x => x.hidden = true);
     const kept = keep ? keepOwn(S, keep[0], keep[1], NOW()) : '', xp = verdict === 'perfect' ? 40 : 30; // trying is what counts, so a mistake costs next to nothing
+    addStrandMinutes(S, devId, 'o', 2);
     step1(); reward(me.ok, xp, 4); if (me.ok) sfx.ok(2);
     back.className = `back on wide ${me.ok ? 'yes' : 'try'}`; back.innerHTML = `<div class="back-timer" hidden><i></i></div><div><p class="tag">${MADE[verdict]?.[0] || 'Done'}<span>+${xp} XP</span><span>2 colours</span></p>${html}${kept ? '<p class="note">This sentence comes back tomorrow.</p>' : ''}</div><div class="back-btns">${keep ? '<button class="plain say" type="button">Hear <kbd>R</kbd></button>' : ''}<button class="btn go" type="button">Continue</button></div>`;
     if (keep) { const say = () => speak(keep[0], true, .92); back.querySelector('.say').onclick = say; cur.card = { src: { t: 's', id: 'o:' }, say: keep[0], hear: true }; speak(keep[0]); }
     me.next = leave; back.querySelector('.go').onclick = me.next; save(); hud(); drawDailyBar();
-    back.scrollIntoView({ block: 'nearest' }); if (!TOUCH.matches) back.querySelector('.go').focus({ preventScroll: true });
+    if (!TOUCH.matches) back.querySelector('.go').focus({ preventScroll: true });
   };
   root.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const said = box.value.replace(/\s+/g, ' ').trim(); if (!said || me.busy || me.done) return;
@@ -1352,22 +1437,74 @@ function showMake(task, draft = '') {
   if (!TOUCH.matches) box.focus({ preventScroll: true });
 }
 
+/* Inline 3-turn no-ideas mini-texting swap inside Daily Run Write stage. */
+function showMiniTexting() {
+  const dr = ensureDailyRun();
+  const lv = LEVEL_ORDER[Math.min(4, Math.max(LEVEL_IDX[S.wordFloor] || 0, maxUnlockedLevelIdx(S)))];
+  const txLv = lv === 'A1' || lv === 'A2' ? 'easy' : lv === 'B1' ? 'normal' : 'native';
+  const person = any(TEXTERS), op = any(person.openers);
+  const hist = [{ me: false, text: op.de, en: op.en }];
+  let turns = 0, busy = false;
+  $('pname').textContent = `Text ${person.name}`; $('pnote').textContent = '3 turns · No reply ideas — real production.';
+  const draw = () => {
+    $('card').innerHTML = `<div class="mini-tx">
+      <p class="ask"><span>${esc(person.name)} (${esc(person.who)})</span><span>Turn ${Math.min(3, turns + 1)} of 3</span></p>
+      <div class="mini-tx-log">${hist.map(m => `<div class="bub${m.me ? ' me' : ''}"><b>${esc(m.text)}</b>${m.en ? `<span>${esc(m.en)}</span>` : ''}${m.fb ? `<i>${esc(m.fb)}</i>` : ''}</div>`).join('')}</div>
+      ${turns < 3
+        ? `<form class="mini-tx-form" id="mtx-form"><input id="mtx-in" lang="de" placeholder="Schreib auf Deutsch…" autocomplete="off" spellcheck="false" maxlength="300"><button class="btn" type="submit"${busy ? ' disabled' : ''}>${busy ? '…' : 'Send'}</button></form>
+           <div class="row"><button class="plain" type="button" id="mtx-back">Write prompt instead</button><button class="plain" type="button" id="mtx-skip">Skip</button></div>
+           <p class="fine">Sent to Google’s free Gemini. Leave out private details.</p>`
+        : `<div class="row"><button class="btn" type="button" id="mtx-done">Continue to Read</button></div>`}
+    </div>`;
+    const log = $('card').querySelector('.mini-tx-log'); if (log) log.scrollTop = log.scrollHeight;
+    if ($('mtx-back')) $('mtx-back').onclick = () => showMake(nextMake(S, dr.newWordIds, dr.makeDone));
+    if ($('mtx-skip')) $('mtx-skip').onclick = () => { dr.makeDone = dr.makeTarget; dr.stage = 'story'; save(); next(); };
+    if ($('mtx-done')) $('mtx-done').onclick = () => {
+      dr.makeDone = dr.makeTarget; dr.stage = 'story'; addStrandMinutes(S, devId, 'o', 3); reward(true, 45, 4); save(); hud(); next();
+    };
+    const form = $('mtx-form');
+    if (form) {
+      const inp = $('mtx-in'); inp?.focus({ preventScroll: true });
+      form.onsubmit = async e => {
+        e.preventDefault(); const said = inp.value.trim(); if (!said || busy) return;
+        busy = true; hist.push({ me: true, text: said }); draw();
+        try {
+          const res = await fetch('/api/texting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: person.id, level: txLv, history: hist.map(m => ({ me: m.me, text: m.text })) }), signal: AbortSignal.timeout(45000) });
+          const out = await res.json().catch(() => null);
+          if (!res.ok || !out?.texts?.length) throw new Error(out?.error || 'failed');
+          const last = hist[hist.length - 1];
+          last.fb = out.feedback?.verdict === 'perfect' ? '✓ Perfect!' : (out.feedback?.better ? `Better: ${out.feedback.better}` : '');
+          for (const t of out.texts.slice(0, 2)) hist.push({ me: false, text: t.de, en: t.en });
+          turns++;
+        } catch {
+          hist.pop();
+          toast('Could not reach the AI — try Send again or switch to Write prompt.');
+        }
+        busy = false; draw();
+      };
+    }
+  };
+  cur = { root: $('card'), done: false, ok: false, timer: 0, making: true };
+  draw();
+}
+
 /* What a book needs from the app. The save is asked for each time: a sync can replace it while you read. */
 const bookUi = more => ({
   S: () => S, save, speak: text => speak(text, true), play: playLines, stop: stopStoryAudio, ask: askTutor,
   gain: xp => { S.xp += xp; recordDevXp(xp); hud(); }, reward: ok => { reward(ok, ok ? 10 : 2, 1); save(); hud(); (ok ? sfx.ok : sfx.no)(); }, win: () => sfx.win(), ...more,
 });
 /* The reading part of the daily run with a real book: one page, or as many as you like */
+const todays = dr => S.daily?.day === dr.day ? S.daily : dr; // a sync replaces the save, and the run in it, while you read
 function showDailyBook(dr) {
   setPlayChrome(true); drawModeBar(); drawDailyBar();
   $('pname').textContent = 'Read a page'; $('pnote').textContent = 'One page is enough for today.';
-  $('pips').innerHTML = ''; $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('nb-note').hidden = true; $('rack').innerHTML = '';
+  $('pips').innerHTML = ''; $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('rack').innerHTML = '';
   updateBookmarkBtn(null);
   $('card').innerHTML = '<div class="daily-story"></div>';
-  cur = { root: $('card'), done: false, ok: false, timer: 0 };
+  cur = { root: $('card'), done: false, ok: false, timer: 0, reading: true };
   const open = id => showBook($('card').firstElementChild, id, bookUi({
     open, back: () => {}, other: () => { S.set.dailyBook = false; save(); showDailyStory(dr); },
-    done: () => { dr.storyDone = true; dr.stage = 'done'; dr.book = id; dr.xp += 10; save(); hud(); drawDailyBar(); showDailyResults(dr); },
+    done: () => { dr = todays(dr); dr.storyDone = true; dr.stage = 'done'; dr.book = id; dr.xp += 10; addStrandMinutes(S, devId, 'i', 4); save(); hud(); drawDailyBar(); showDailyResults(dr); },
   }));
   open(nextBook(S).id);
 }
@@ -1380,13 +1517,15 @@ function showDailyStory(dr) {
   $('pname').textContent = `Daily story · ${story.title}`;
   $('pnote').textContent = `${story.level}. Read or listen, tap any word for meaning, then answer the quick check.`;
   $('pips').innerHTML = '';
-  $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('nb-note').hidden = true; $('rack').innerHTML = '';
+  $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('rack').innerHTML = '';
   updateBookmarkBtn(null);
 
   const dQuiz = {}, dOrder = story.quiz.map(q => shuffle(q.opts));
-  let showEn = false;
+  const dsTapped = new Set();
+  const microCT = makeCTest(story.sentences.map(s => s.de).join(' '), { gaps: 5, skipNames: Object.keys(story.cast || {}) });
+  let showEn = false, microDone = microCT.gaps.length === 0, quizFolded = false;
   const finishStory = (skipped = false) => {
-    stopStoryAudio();
+    stopStoryAudio(); dr = todays(dr);
     const sc = Object.values(dQuiz).filter(x => x.ok).length;
     if (!skipped) {
       const prev = S.stories[story.id];
@@ -1395,12 +1534,34 @@ function showDailyStory(dr) {
       S.stories[story.id] = { done: true, score: Math.max(sc, prevScore) };
       if (gain > 0) { S.xp += gain; dr.xp += gain; recordDevXp(gain); }
       dr.storyScore = sc;
+      addStrandMinutes(S, devId, 'i', Math.max(2, story.minutes || 2));
     }
     dr.storyDone = true;
     dr.stage = 'done';
     save(); hud(); drawDailyBar();
     showDailyResults(dr);
   };
+  const maybeEnableFinish = () => {
+    if (Object.keys(dQuiz).length === story.quiz.length && microDone && !$('ds-finish')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'row'; wrap.style.marginTop = '12px';
+      wrap.innerHTML = `${dsTapped.size ? `<button type="button" class="btn alt" id="ds-boost">Prioritise ${dsTapped.size} tapped word${dsTapped.size > 1 ? 's' : ''}</button>` : ''}<button type="button" class="btn" id="ds-finish">Finish daily run</button>`;
+      $('card').querySelector('.story-quiz').appendChild(wrap);
+      if ($('ds-boost')) $('ds-boost').onclick = () => {
+        const t = NOW();
+        for (const wid of dsTapped) { const old = S.w[wid]; S.w[wid] = old ? Object.assign([...old], { 1: t }) : [0, t, t, 0, 0, 0]; }
+        save(); $('ds-boost').textContent = 'Added to review!'; $('ds-boost').disabled = true;
+      };
+      $('ds-finish').onclick = () => finishStory(false);
+      wrap.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  const microHtml = microCT.gaps.length ? `<div class="micro-ctest" id="ds-mct">
+    <h3>Quick grammar check (${microCT.gaps.length} gaps)</h3>
+    <p class="lead">Fill the missing second half of each marked word without peeking.</p>
+    <div class="ctest-box" lang="de">${renderCTestTokens(microCT, 'dsm')}</div>
+    <div class="row"><button type="button" class="btn alt" id="dsm-check">Check gaps</button><span id="dsm-out" class="lead"></span></div>
+  </div>` : '';
 
   $('card').innerHTML = `<div class="daily-story" data-at="story">
     <div class="segs" role="group" aria-label="Parts of the story"><button type="button" data-go="story">Story</button><button type="button" data-go="quiz">Questions</button></div>
@@ -1412,12 +1573,12 @@ function showDailyStory(dr) {
       <button type="button" class="plain" id="ds-book" style="margin-left:auto">Read ${esc(nextBook(S).who)} instead</button>
       <button type="button" class="plain" id="ds-skip">Skip story</button>
     </div>
-    <div class="story-body box" id="ds-body" data-seg="story">${story.sentences.map((st, i) => `<div class="sent" data-s="${i}"><div class="sent-top">${whoHtml(story, i)}<div class="sent-de" lang="de">${st.de.replace(WORD_RE, m => `<span class="sw" data-sw="${esc(m)}">${m}</span>`)}</div><div class="sent-acts"><button type="button" class="ico-btn" data-say="${i}">Hear</button></div></div><div class="sent-en" data-en="${i}" hidden>${enLine(story, i)}</div></div>`).join('')}<button type="button" class="btn to-quiz" data-go="quiz">Answer the questions</button></div>
+    <div class="story-body box" id="ds-body" data-seg="story">${story.sentences.map((st, i) => `<div class="sent" data-s="${i}"><div class="sent-top">${whoHtml(story, i)}<div class="sent-de" lang="de">${st.de.replace(WORD_RE, m => `<span class="sw" data-sw="${esc(m)}">${m}</span>`)}</div><div class="sent-acts"><button type="button" class="ico-btn" data-say="${i}">Hear</button></div></div><div class="sent-en" data-en="${i}" hidden>${enLine(story, i)}</div></div>`).join('')}<button type="button" class="btn to-quiz" id="ds-to-quiz" data-go="quiz">Answer closed-book questions</button></div>
     <div id="ds-pop" class="word-pop" hidden></div>
-    <div class="story-quiz box" data-seg="quiz"><h3>Quick check</h3>${story.quiz.map((q, qi) => `<div class="sq" data-qi="${qi}"><b>${qi + 1}. ${esc(q.q)}</b><div class="sq-opts">${dOrder[qi].map(o => `<button type="button" data-qo="${esc(o)}">${esc(o)}</button>`).join('')}</div><div class="sq-why" hidden></div></div>`).join('')}</div>
+    <div class="story-quiz box" data-seg="quiz"><div class="ds-fold"><h3>Quick check</h3><button type="button" class="plain" id="ds-peek">${quizFolded ? 'Peek at the story' : 'Hide story while answering'}</button></div>${story.quiz.map((q, qi) => `<div class="sq" data-qi="${qi}"><b>${qi + 1}. ${esc(q.q)}</b><div class="sq-opts">${dOrder[qi].map(o => `<button type="button" data-qo="${esc(o)}">${esc(o)}</button>`).join('')}</div><div class="sq-why" hidden></div></div>`).join('')}${microHtml}</div>
   </div>`;
   setSeg($('card').querySelector('.daily-story'));
-  cur = { root: $('card'), done: false, ok: false, timer: 0 };
+  cur = { root: $('card'), done: false, ok: false, timer: 0, reading: true };
 
   const playDailyAudio = rate => {
     if (!voice) return toast('No German voice is installed on this device.');
@@ -1458,6 +1619,7 @@ function showDailyStory(dr) {
     const raw = sw.dataset.sw, found = tapped(sw, story), pop = $('ds-pop');
     pop.hidden = false;
     if (found) {
+      if (found.word) dsTapped.add(found.word.id);
       const { base, g, en } = found, shownBase = base.replace(/^(der|die|das) /i, '');
       pop.innerHTML = `${g && ART[g] ? `<i class="chip ${g}">${ART[g]}</i>` : ''}<b>${esc(g && ART[g] ? shownBase : base)}</b><span class="en">${esc(en)}</span><button type="button" class="plain" id="dsp-say">Hear</button><button type="button" class="plain" id="dsp-x">Close</button>`;
       $('dsp-say').onclick = () => speak(base, true);
@@ -1468,23 +1630,36 @@ function showDailyStory(dr) {
     $('dsp-x').onclick = () => { pop.hidden = true; };
     speak(raw, true);
   };
+  const syncFold = () => {
+    $('ds-body').hidden = quizFolded;
+    if ($('ds-peek')) $('ds-peek').textContent = quizFolded ? 'Peek at the story' : 'Hide story while answering';
+  };
+  if ($('ds-peek')) $('ds-peek').onclick = () => { quizFolded = !quizFolded; syncFold(); };
+  if ($('ds-to-quiz')) $('ds-to-quiz').onclick = () => { quizFolded = true; syncFold(); };
+  const mctBtn = $('dsm-check');
+  if (mctBtn) {
+    wireCTestEnter($('ds-mct'), mctBtn);
+    mctBtn.onclick = () => {
+      const inputs = microCT.gaps.map(g => $(`dsm-${g.idx}`)?.value || '');
+      const res = gradeCTest(microCT, inputs);
+      markCTestUI(microCT, res, 'dsm');
+      logCTestTags(res.missedTags);
+      mctBtn.disabled = true;
+      $('dsm-out').textContent = `${res.ok}/${res.total} (${res.pct}%)`;
+      microDone = true;
+      maybeEnableFinish();
+    };
+  }
   $('card').querySelectorAll('.sq').forEach(box => {
     const qi = +box.dataset.qi, q = story.quiz[qi];
     box.querySelectorAll('[data-qo]').forEach(btn => btn.onclick = () => {
       if (dQuiz[qi] !== undefined) return;
+      if (!quizFolded && !app.matches && Object.keys(dQuiz).length === 0) { quizFolded = true; syncFold(); }
       const chosen = btn.dataset.qo, ok = chosen === q.a;
       dQuiz[qi] = { chosen, ok };
       box.querySelectorAll('[data-qo]').forEach(x => { x.disabled = true; const cls = x.dataset.qo === q.a ? 'yes' : x === btn ? 'no' : ''; if (cls) x.classList.add(cls); });
       const why = box.querySelector('.sq-why'); why.hidden = false; why.textContent = (ok ? 'Right. ' : 'Not quite. ') + q.why;
-      if (Object.keys(dQuiz).length === story.quiz.length) {
-        const doneWrap = document.createElement('div');
-        doneWrap.className = 'row';
-        doneWrap.style.marginTop = '12px';
-        doneWrap.innerHTML = '<button type="button" class="btn" id="ds-finish">Finish daily run</button>';
-        $('card').querySelector('.story-quiz').appendChild(doneWrap);
-        $('ds-finish').onclick = () => finishStory(false);
-        doneWrap.scrollIntoView({ block: 'nearest' });
-      }
+      maybeEnableFinish();
     });
   });
 }
@@ -1503,7 +1678,7 @@ function showDailyResults(dr) {
   $('pname').textContent = 'Daily run complete';
   $('pnote').textContent = `${streakDays()} day streak · ${S.days[dayKey()] || 0} answers today`;
   $('pips').innerHTML = '';
-  $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('nb-note').hidden = true; $('rack').innerHTML = '';
+  $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('rack').innerHTML = '';
   updateBookmarkBtn(null);
   $('card').innerHTML = `<div class="win">
     <h2>Daily run complete!</h2>
@@ -1519,15 +1694,41 @@ function showDailyResults(dr) {
     ${wrote.length ? `<p>Sentences you wrote today:</p><div class="exs">${wrote.map(x => `<button type="button" data-drsay="${esc(x.de)}">${esc(x.de)}</button>`).join('')}</div>` : ''}
     ${crackedP.length ? `<p>Patterns cracked: ${crackedP.map(p => `<b>${esc(p.title)}</b>`).join(', ')}</p>` : ''}
     ${dr.book ? `<p>You read a page of <b lang="de">${esc(BOOK[dr.book].title)}</b> (${esc(BOOK[dr.book].by)}).</p>` : story && S.stories[story.id]?.done ? `<p>Story read: <b>${esc(story.title)}</b> (${story.level})</p>` : ''}
+    <div class="finisher-box">
+      <div><b>1-minute Fluency Finisher</b><small>Zero new words — turn what you know into speed.</small></div>
+      <div class="row"><button class="btn" id="dr-known-blitz" type="button">Known-Reflex Blitz (60s)</button><button class="btn alt" id="dr-retell" type="button">Quick Retell (60s → 40s)</button></div>
+    </div>
     <div class="row">
       <button class="btn" id="dr-mix" type="button">Keep playing (Mix)</button>
-      <button class="btn alt" id="dr-blitz" type="button">60s Blitz</button>
+      <button class="btn alt" id="dr-blitz" type="button">All Blitz decks</button>
       <button class="btn alt" id="dr-again" type="button">Bonus daily run</button>
     </div>
   </div>`;
   $('card').querySelectorAll('[data-drsay]').forEach(b => b.onclick = () => speak(b.dataset.drsay, true));
   $('dr-mix').onclick = () => { S.mode = 'mix'; S.focus = ''; save(); next(); };
   $('dr-blitz').onclick = () => { location.hash = 'blitz'; };
+  $('dr-known-blitz').onclick = () => {
+    location.hash = 'blitz';
+    setTimeout(() => { const dk = DECKS.find(d => d.id === 'known'); if (dk && viewNow === 'blitz') startRun(dk); }, 40);
+  };
+  $('dr-retell').onclick = () => {
+    const srcTitle = dr.book ? BOOK[dr.book].title : story ? story.title : 'Today’s story';
+    const srcLv = dr.book ? BOOK[dr.book].lv : story ? story.level : S.wordFloor;
+    activeFluency = mountFluencySprint($('card'), {
+      preset: 'retell', title: `Retell: ${srcTitle}`, level: srcLv,
+      prompt: 'Retell what you just read in your own words — first in 60s, then faster in 40s.',
+      askTutor: canCloud ? askTutor : null,
+      onSaveOwn: (de, en) => { keepOwn(S, de, en, NOW()); save(); toast('Saved to review!'); },
+      onFinish: ({ bestWpm, totalMins }) => {
+        S.fluency.runs = (S.fluency.runs || 0) + 1;
+        S.fluency.bestWpm = Math.max(S.fluency.bestWpm || 0, bestWpm);
+        S.fluency.lastAt = NOW();
+        addStrandMinutes(S, devId, 'f', totalMins);
+        reward(true, 30, 2); save(); hud();
+      },
+      onClose: () => { activeFluency = null; showDailyResults(dr); },
+    });
+  };
   $('dr-again').onclick = () => { ensureDailyRun(true); save(); next(); };
   cur = { root: $('card'), done: true, ok: true, next: () => { S.mode = 'mix'; save(); next(); }, timer: 0 };
 }
@@ -1551,13 +1752,15 @@ function next() {
   if (scrollY) scrollTo(0, 0);
   $('card-shell').scrollTop = 0;
   step++; const c = pick(); recent = [c.key, ...recent].slice(0, 10);
-  meta(c); drawDailyBar(); drawRack(c);
+  meta(c); drawDailyBar(); drawCheckupBanner(); drawRack(c);
   const me = show($('card'), c, (ok, me) => answered(c, ok, me)); me.next = next;
 }
 function answered(c, ok, me) {
   const pat = c.src.t === 'p', s = pat ? pst(c.src.id) : null, free = pat ? s.n < 2 && !s.c : c.src.t === 's' ? !S.s[c.src.id] : !S.w[c.src.id], before = level(S.xp), k = dayKey(), first = !S.days[k];
   if (ok) { S.combo++; S.best = Math.max(S.best, S.combo); sfx.ok(S.combo - 1); } else { if (!free) S.combo = 0; sfx.no(); }
   const { isNewWord, cracked, xp: xpGain, finished } = learnFrom(c, ok, me, mult());
+  if (c.cold) recordSingleProbe(S, { ok, pred: c.pred ?? .85 }, NOW());
+  if (S.ans % 2 === 0) addStrandMinutes(S, devId, 'l', .5);
   round.n++; if (ok) round.ok++; round.xp += xpGain;
   if (S.ans >= 8 && !$('legend').hidden) { S.set.onboarded = true; $('legend').hidden = true; }
   if (pat && !s.c && s.n === 24) panels.push(() => rulePanel(PAT[c.src.id], false));
@@ -1566,6 +1769,7 @@ function answered(c, ok, me) {
   if (S.mode === 'daily' && !S.focus) {
     const dr = ensureDailyRun();
     dr.n++; if (ok) dr.ok++; dr.xp += xpGain;
+    if (c.cold) dr.coldDone = (dr.coldDone || 0) + 1;
     if (isNewWord && !dr.newWordIds.includes(c.src.id)) dr.newWordIds.push(c.src.id);
     if (cracked && !dr.crackedIds.includes(c.src.id)) dr.crackedIds.push(c.src.id);
     if (dr.stage === 'review') {
@@ -1607,15 +1811,11 @@ function answered(c, ok, me) {
   if (ok) { $('combo').classList.remove('pop'); void $('combo').offsetWidth; $('combo').classList.add('pop'); }
   const willSpeak = !!c.sayAfter || !c.hear || !ok;
   if (willSpeak) speak(c.sayAfter || c.say);
-  if (ok && S.set.speed < 2) {
-    // Wait until after back.innerHTML renders so nextDelay measures the actual visible feedback text.
-    me.willSpeak = willSpeak;
-  }
   return pat && (s.c || s.n > 9) ? PAT[c.src.id].rule : '';
 }
 function panel(html, cls = '') {
   $('card').innerHTML = `<div class="win ${cls}">${html}<button class="btn go" type="button">Keep going</button></div>`;
-  $('pips').innerHTML = ''; $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('nb-note').hidden = true; $('rack').innerHTML = '';
+  $('pips').innerHTML = ''; $('rule').hidden = true; $('hint-btn').hidden = true; $('hint-box').hidden = true; $('rack').innerHTML = '';
   updateBookmarkBtn(null);
   cur = { root: $('card'), done: true, ok: true, next, timer: 0 }; $('card').querySelector('.go').onclick = next;
 }
@@ -1623,7 +1823,7 @@ const examples = (p, n = 6) => { const seen = new Set(); for (let i = 0; i < n *
 function rulePanel(p, won) {
   $('pname').textContent = p.title; $('pnote').textContent = won ? '+100 XP' : ''; if (won) sfx.win();
   const readyStory = won ? STORIES.find(st => !S.stories[st.id]?.done && st.patterns.includes(p.id) && st.patterns.filter(pid => S.p[pid]?.c).length >= Math.ceil(st.patterns.length * 0.75)) : null;
-  panel(`<h2>${won ? 'Cracked it' : 'Here is the rule'}</h2>${p.formula ? `<div class="formula">${esc(p.formula)}</div>` : ''}<p>${ttl(p.rule)}</p>${p.hook ? `<p>${hl(p.hook)}</p>` : ''}${examples(p, 6)}${won ? justOpened().map(x => `<p><b>You have unlocked a new landscape: ${esc(x.title)}.</b> It comes up after this print.</p>`).join('') : ''}${readyStory ? `<button class="btn alt" id="rp-story" type="button">Read “${esc(readyStory.title)}” (${readyStory.level})</button>` : ''}`);
+  panel(`<h2>${won ? 'Cracked it' : 'Here is the rule'}</h2>${p.formula ? `<div class="formula">${esc(p.formula)}</div>` : ''}<p>${ttl(p.rule)}</p>${p.why ? `<p><span class="label">Why.</span> ${esc(p.why)}</p>` : ''}${p.hook ? `<p>${hl(p.hook)}</p>` : ''}${examples(p, 6)}${won ? justOpened().map(x => `<p><b>You have unlocked a new landscape: ${esc(x.title)}.</b> It comes up after this print.</p>`).join('') : ''}${readyStory ? `<button class="btn alt" id="rp-story" type="button">Read “${esc(readyStory.title)}” (${readyStory.level})</button>` : ''}`);
   if (readyStory && $('rp-story')) $('rp-story').onclick = () => { openBookId = ''; openStoryId = readyStory.id; drawn.delete('read'); location.hash = 'read'; };
 }
 function printPanel(seed, r, gotShield = false) {
@@ -1663,11 +1863,21 @@ function openSync() {
 }
 
 function openShortcuts() {
-  openSheet(`<h2 id="s-title">Keyboard shortcuts</h2><div class="keys">${[['1 to 4', 'Pick an answer, or place a tile'], ['Space', 'Next card (or tap mic)'], ['H', 'Hint, press twice for the rule'], ['E', 'Show the rule'], ['B', 'Save / bookmark this card'], ['M', 'Start / stop microphone'], ['R', 'Hear it'], ['S', 'Hear it slowly'], ['Backspace', 'Take back a tile'], ['← →', 'Turn the page in a book'], ['?', 'This list']].map(([k, t]) => `<kbd>${k}</kbd><span>${t}</span>`).join('')}</div>
+  openSheet(`<h2 id="s-title">Keyboard shortcuts</h2><div class="keys">${[['1 to 9', 'Pick an answer, or place a tile'], ['Space', 'Next card, or start the microphone'], ['H', 'Hint, press twice for the rule'], ['E', 'Show the rule'], ['B', 'Save this card'], ['M', 'Microphone on or off'], ['R', 'Hear it'], ['S', 'Hear it slowly'], ['Backspace', 'Take back a tile'], ['← →', 'Turn the page in a book'], ['?', 'This list']].map(([k, t]) => `<kbd>${k}</kbd><span>${t}</span>`).join('')}</div>
     <div class="row"><button class="btn alt" id="s-close" type="button">Close</button></div>`);
 }
 
-function openPlacement() {
+function openPlacement(quickOnly = false) {
+  if (!quickOnly) {
+    // Primary path: 3-min offline Adaptive Check (C-Test + Audio/Typed EIT)
+    openSheet(`<h2 id="s-title">Adaptive Level Check</h2>
+      <p>Takes about 3 minutes, 100% offline: a short C-Test plus 4 sentence repeats to measure both reading grammar and active word order.</p>
+      <div class="row"><button class="btn" id="pl-adapt" type="button">Start Adaptive Check</button><button class="btn alt" id="pl-quick" type="button">Quick 10-question check instead</button></div>
+      <div class="row"><button class="plain" id="s-close" type="button">Cancel</button></div>`);
+    $('pl-adapt').onclick = () => runAdaptivePlacement();
+    $('pl-quick').onclick = () => openPlacement(true);
+    return;
+  }
   let idx = 0; const hits = {};
   const render = () => {
     if (idx >= PLACEMENT.length) {
@@ -1690,13 +1900,89 @@ function openPlacement() {
       <p class="lead">${esc(q.en)}</p>
       <div class="opts">${opts.map(o => `<button type="button" class="opt bare" data-po="${esc(o)}">${esc(o)}</button>`).join('')}</div>
       <div class="row"><button class="btn alt" id="pl-skip" type="button">I don’t know</button><button class="plain" id="s-close" type="button">Stop</button></div>`);
+    const go = () => { if (PLACEMENT[idx] !== q || !$('sheet').open) return; idx++; render(); };
+    const mark = (picked, ok) => { // show what was right, until you go on
+      $('sheet-in').querySelectorAll('[data-po]').forEach(b => { b.disabled = true; b.classList.add(b.dataset.po === q.a ? 'yes' : b === picked ? 'no' : 'dim'); });
+      const next = $('pl-skip'); next.textContent = 'Next'; next.onclick = go;
+      next.focus({ preventScroll: true });
+    };
     $('sheet-in').querySelectorAll('[data-po]').forEach(b => b.onclick = () => {
-      if (b.dataset.po === q.a) hits[q.level] = (hits[q.level] || 0) + 1;
-      idx++; render();
+      const ok = b.dataset.po === q.a; if (ok) hits[q.level] = (hits[q.level] || 0) + 1;
+      mark(b, ok);
     });
-    $('pl-skip').onclick = () => { idx++; render(); };
+    $('pl-skip').onclick = () => mark(null, false);
   };
   render();
+}
+function runAdaptivePlacement() {
+  const ctResults = [], eitResults = [];
+  let ctStep = 0, eitItems = [], eitIdx = 0;
+  const runCT = lv => {
+    const pool = CTEST_PASSAGES.filter(p => p.level === lv);
+    const ct = makeCTest(any(pool.length ? pool : CTEST_PASSAGES), { gaps: 5 });
+    openSheet(`<p class="lead">Part 1 · Micro C-Test (${lv}, ${ctStep + 1} of 2)</p>
+      <h2 id="s-title">${esc(ct.title)}</h2>
+      <p class="lead">Fill the second half of each marked word.</p>
+      <div class="ctest-box" lang="de">${renderCTestTokens(ct, 'apl')}</div>
+      <div class="row"><button class="btn" id="apl-go" type="button">Check</button><button class="plain" id="s-close" type="button">Stop</button></div>`);
+    wireCTestEnter($('sheet-in'), $('apl-go'));
+    $('apl-go').onclick = () => {
+      const res = gradeCTest(ct, ct.gaps.map(g => $(`apl-${g.idx}`)?.value || ''));
+      ctResults.push({ level: lv, ok: res.ok, total: res.total });
+      logCTestTags(res.missedTags);
+      if (ctStep === 0) {
+        ctStep = 1;
+        runCT(res.ok >= 4 ? 'B2' : res.ok <= 2 ? 'A1' : 'B1');
+      } else {
+        const rough = res.ok >= 4 ? 4 : res.ok >= 3 ? 3 : 1;
+        const stages = rough >= 4 ? [3, 4, 5, 6] : rough >= 3 ? [2, 3, 4, 5] : [1, 2, 3, 4];
+        eitItems = pickEIT(S, { stages, countPerStage: 1 }).slice(0, 4);
+        eitIdx = 0; runEITStep();
+      }
+    };
+  };
+  const runEITStep = () => {
+    if (eitIdx >= eitItems.length) {
+      const res = scoreAdaptivePlacement(ctResults, eitResults);
+      openSheet(`<h2 id="s-title">Start at ${res.level}</h2>
+        <p>${esc(res.summary)}</p>
+        <p class="lead">Syntax stage measured: <b>S${res.stage}</b>. ${res.preCrackIds.length ? `${res.preCrackIds.length} earlier patterns and ${res.preWordIds.length} words will be marked known with spread-out check-ins.` : 'Starting from the very beginning.'}</p>
+        <div class="row"><button class="btn" id="pl-apply" type="button">Start at ${res.level}</button><button class="btn alt" id="s-close" type="button">Cancel</button></div>`);
+      $('pl-apply').onclick = () => {
+        applyPlacement(S, res, NOW());
+        S.wordFloor = res.level; S.stage = res.stage; S.stageAt = NOW(); S.daily = null;
+        S.checkups.push({ at: NOW(), kind: 'place', lv: res.level, stage: res.stage, score: Math.round(eitResults.reduce((a, b) => a + b.score, 0) / Math.max(1, eitResults.length * 4) * 100) });
+        S.checkups = S.checkups.slice(-40);
+        save(); $('sheet').close(); playNow(); toast(`Placed at ${res.level} (S${res.stage})!`);
+      };
+      return;
+    }
+    const item = eitItems[eitIdx];
+    openSheet(`<p class="lead">Part 2 · Listen &amp; repeat (${eitIdx + 1} of ${eitItems.length})</p>
+      <h2 id="s-title">Stage ${item.stage}</h2>
+      <p class="lead">Listen once, wait 2 seconds, then type what you heard.</p>
+      <div class="eit-bar clear"><i id="aple-bar" style="width:100%"></i></div>
+      <div class="row"><button class="btn" id="aple-hear" type="button">Play sentence</button></div>
+      <form id="aple-form" class="typed long" hidden><input id="aple-in" lang="de" placeholder="Type what you heard…" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Next</button></form>
+      <div class="row"><button class="plain" id="aple-skip" type="button">Skip sentence</button><button class="plain" id="s-close" type="button">Stop</button></div>`);
+    let played = false;
+    const unlock = () => { const f = $('aple-form'); if (f) { f.hidden = false; $('aple-in')?.focus({ preventScroll: true }); } };
+    $('aple-hear').onclick = () => {
+      if (played) return; played = true; $('aple-hear').disabled = true;
+      speakHVPT(item.de, item.level, eitIdx, () => {
+        const bar = $('aple-bar');
+        if (bar) { bar.style.transition = 'width 2s linear'; bar.style.width = '0%'; }
+        setTimeout(unlock, 2000);
+      });
+    };
+    $('aple-form').onsubmit = e => {
+      e.preventDefault();
+      const sc = scoreEIT(item, $('aple-in').value, { spoken: false });
+      eitResults.push({ stage: item.stage, ...sc }); eitIdx++; runEITStep();
+    };
+    $('aple-skip').onclick = () => { eitResults.push({ stage: item.stage, score: 0, syntaxOk: false }); eitIdx++; runEITStep(); };
+  };
+  runCT('A2');
 }
 
 function sheet(p, reveal) {
@@ -1706,6 +1992,7 @@ function sheet(p, reveal) {
     <p class="lead">${p.level}. ${s?.n ? `${s.ok} of ${s.n} right${s.c ? ', cracked' : ''}.` : 'Not played yet.'}</p>
     ${known && p.formula ? `<div class="formula">${esc(p.formula)}</div>` : ''}
     <p id="s-rule">${known ? ttl(p.rule) : 'You have not cracked this one yet. Drill it and spot what the examples share.'}</p>
+    ${known && p.why ? `<p><span class="label">Why it works this way.</span> ${esc(p.why)}</p>` : ''}
     ${known && p.hook ? `<p>${hl(p.hook)}</p>` : ''}
     ${known && p.trap ? `<p><span class="label">Watch out.</span> ${hl(p.trap)}</p>` : ''}
     ${known ? examples(p) : ''}
@@ -1738,8 +2025,8 @@ addEventListener('keydown', e => {
   const inField = e.target.matches?.('input,textarea'), onCtl = e.target.closest?.('header,.meta,#b-quit,.say,.slow,#mode-bar');
   if (inField && !(cur.done && (e.key === ' ' || e.key === 'Enter'))) return;
   if (onCtl && (e.key === ' ' || e.key === 'Enter')) return;
-  if (e.key === ' ' || e.key === 'Enter') { if (e.repeat) return e.preventDefault(); if (cur.done) { e.preventDefault(); cur.next?.(); } else if (cur.toggleMic && !onCtl) { e.preventDefault(); cur.toggleMic(); } else if (!onCtl && e.target === document.body) e.preventDefault(); return; }
-  if (/^[1-9]$/.test(e.key)) { e.preventDefault(); if (e.repeat) return; if (cur.done) { if (cur.ok) cur.next?.(); } else if (cur.put) cur.put(+e.key - 1); else cur.choose?.(+e.key - 1); }
+  if (e.key === ' ' || e.key === 'Enter') { if (e.repeat) return e.preventDefault(); if (cur.done) { e.preventDefault(); if (!justDone(cur)) cur.next?.(); } else if (cur.toggleMic && !onCtl) { e.preventDefault(); cur.toggleMic(); } else if (!onCtl && e.target === document.body) e.preventDefault(); return; }
+  if (/^[1-9]$/.test(e.key)) { e.preventDefault(); if (e.repeat) return; if (cur.done) return; if (cur.put) cur.put(+e.key - 1); else cur.choose?.(+e.key - 1); }
   else if (e.key === 'Backspace' && cur.undo) { e.preventDefault(); cur.undo(); }
   else if (e.key.toLowerCase() === 'm' && cur.toggleMic && !cur.done) { e.preventDefault(); cur.toggleMic(); }
   else if (e.key.toLowerCase() === 'r' && cur.card && (cur.done || cur.card.hear || cur.promptSay)) { if (cur.done && viewNow === 'play') cur.pauseTimer?.(); speak(cur.done || cur.card.hear ? cur.card.say : cur.promptSay, true, 0.95); }
@@ -1764,40 +2051,50 @@ function drawDecks() {
 $('decks').onclick = e => { const b = e.target.closest('[data-d]'); if (b) startRun(DECKS.find(d => d.id === b.dataset.d)); };
 function startRun(deck) {
   const pb = S.pb[deck.id]; run = { deck, t0: performance.now(), lost: 0, score: 0, n: 0, times: [], misses: [], combo: 0, pb, printsFinished: [], ink: 0 };
-  $('blitz-menu').hidden = true; $('blitz-run').hidden = false; drawStrip(); $('r-row').hidden = !pb; $('r-pb').textContent = pb?.s ?? ''; $('b-quit').textContent = 'Stop this run'; document.querySelector('.clock').hidden = document.querySelector('.race').hidden = false; scrollTo(0, 0);
+  $('blitz-menu').hidden = true; $('blitz-run').hidden = false; drawStrip(); $('r-row').hidden = !pb; $('r-pb').textContent = pb?.s ?? ''; $('b-quit').textContent = 'Stop this run'; $('clock-row').hidden = document.querySelector('.race').hidden = false; scrollTo(0, 0);
   const mine = run, tick = () => {
-    if (run !== mine || run.over) return; const el = (run.pause || performance.now()) - run.t0 + run.lost, left = 60000 - el;
-    $('r-clock').style.transform = `scaleX(${Math.max(0, left / 60000)})`;
+    if (run !== mine || run.over) return; const left = blitzLeft(), el = 60000 - left;
+    $('r-clock').style.transform = `scaleX(${Math.max(0, left / 60000)})`; $('r-left').textContent = Math.max(0, Math.ceil(left / 1000)) + ' s'; $('clock-row').classList.toggle('paused', !!run.pause);
     const top = Math.max(20, pb?.s || 0, run.score), ghost = pb ? pb.t.filter(t => t <= el).length : 0; $('r-you').style.width = run.score / top * 100 + '%'; $('r-best').style.width = ghost / top * 100 + '%'; $('r-score').textContent = run.score;
-    if (left <= 0) return endRun(); requestAnimationFrame(tick);
+    if (left <= 0 && !run.pause) return endRun(); requestAnimationFrame(tick);
   }; runNext(); tick();
 }
+/* The clock only runs while a question is open. It stops while you read an answer, behind a sheet and in a hidden tab. */
+const blitzLeft = () => 60000 - ((run.pause || performance.now()) - run.t0 + run.lost);
+const stopClock = () => { if (run && !run.over && !run.pause) run.pause = performance.now(); };
+const startClock = () => { if (run?.pause) { run.t0 += performance.now() - run.pause; run.pause = 0; } };
+const clockAgain = () => { if (run && !run.over && !cur?.done && !document.hidden && !$('sheet').open) startClock(); };
+addEventListener('visibilitychange', () => document.hidden ? stopClock() : clockAgain());
+$('sheet').addEventListener('close', clockAgain);
 function runNext() {
-  if (!run || run.over) return; if (run.pause) { run.t0 += performance.now() - run.pause; run.pause = 0; } let c, i = 0; do c = run.deck.make(); while (recent.includes(c.key) && i++ < 10); recent = [c.key, ...recent].slice(0, 10);
+  if (!run || run.over) return; startClock(); if (blitzLeft() <= 0) return endRun(); let c, i = 0; do c = run.deck.make(); while (recent.includes(c.key) && i++ < 10); recent = [c.key, ...recent].slice(0, 10);
   const me = show($('bcard'), c, (ok, me2) => {
     run.n++; const { cracked, finished } = learnFrom(c, ok, me2, .6);
     if (ok) { run.score++; run.combo++; run.times.push(Math.round(performance.now() - run.t0 + run.lost)); sfx.ok(run.combo - 1); }
-    else { run.combo = 0; run.lost += 3000; run.misses.push(c); sfx.no(); }
+    else { run.combo = 0; run.lost += 3000; run.misses.push({ c, said: me2.choseText }); sfx.no(); }
     run.ink += me2.ink;
     if (cracked) toast('Pattern cracked: ' + PAT[c.src.id].title);
     if (finished) { if (S.grace.shields < 3) S.grace.shields++; run.printsFinished.push(finished); drawPrint(false); toast(`Finished print: ${getPrintMeta(finished).print.title}!`); }
-    save(); hud(); if (holds(c)) run.pause = performance.now(); me2.timer = setTimeout(runNext, holds(c) ? 1600 : ok ? 180 : 1200); return '';
+    save(); hud(); stopClock(); return '';
   }, true); me.next = runNext;
 }
 function endRun() {
-  const r = run; r.over = true; clearTimeout(cur?.timer); const best = r.pb?.s || 0, rec = r.score > best; if (rec) S.pb[r.deck.id] = { s: r.score, t: r.times }; save(); hud(); if (rec) sfx.win();
-  document.querySelector('.clock').hidden = document.querySelector('.race').hidden = true; $('b-quit').textContent = 'All decks';
-  const miss = [...new Map(r.misses.map(c => [c.key, c])).values()].slice(0, 8);
+  const r = run; r.over = true; clearTimeout(cur?.timer); const best = r.pb?.s || 0, rec = r.score > best; if (rec) S.pb[r.deck.id] = { s: r.score, t: r.times }; addStrandMinutes(S, devId, 'f', 1); save(); hud(); if (rec) sfx.win();
+  $('clock-row').hidden = document.querySelector('.race').hidden = true; $('b-quit').textContent = 'All decks';
+  const miss = [...new Map(r.misses.map(m => [m.c.key, m])).values()].slice(0, 8);
   const printNote = r.printsFinished.length
     ? `<p>Finished ${r.printsFinished.length} print${r.printsFinished.length > 1 ? 's' : ''}: <b>${r.printsFinished.map(sd => esc(getPrintMeta(sd).print.title)).join(', ')}</b> (+${colourText(r.ink)})</p>`
     : r.score > 0 ? `<p>+${colourText(r.ink)} printed on ${esc(getPrintMeta(S.seed).print.title)} (${S.fill}/20).</p>` : '';
-  $('bcard').innerHTML = `<div class="win"><h2>${rec ? (best ? 'New best run' : 'First run on the board') : 'Time is up'}</h2><div class="nums"><div><b>${r.score}</b>right</div><div><b>${r.n ? Math.round(r.score / r.n * 100) : 0}%</b>accuracy</div><div><b>${Math.max(best, r.score)}</b>best</div></div>${printNote}${miss.length ? `<p>You missed these (tap to hear):</p><div class="exs">${miss.map(c => `<button type="button" data-bsay="${esc(c.say)}">${hl(c.full)}${c.src.t === 'w' ? ' = ' + esc(c.en) : ''}</button>`).join('')}</div>` : ''}<div class="row"><button class="btn go" type="button">Run it again</button>${miss.length ? '<button class="btn alt" id="b-drill-miss" type="button">Drill these misses</button>' : ''}</div></div>`;
+  $('bcard').innerHTML = `<div class="win blitz-end"><h2>${rec ? (best ? 'New best run' : 'First run on the board') : 'Time is up'}</h2><div class="nums"><div><b>${r.score}</b>right</div><div><b>${r.n ? Math.round(r.score / r.n * 100) : 0}%</b>accuracy</div><div><b>${Math.max(best, r.score)}</b>best</div></div>${printNote}${miss.length ? `<p>You missed these (tap to hear):</p><div class="exs">${miss.map(({ c, said }) => `<button type="button" data-bsay="${esc(c.say)}">${said ? `<s>${esc(said)}</s> ` : ''}${hl(c.full)}${c.src.t === 'w' ? ' = ' + esc(c.en) : ''}</button>`).join('')}</div>` : ''}<div class="row"><button class="btn go" type="button">Run it again</button>${miss.length ? '<button class="btn alt" id="b-drill-miss" type="button">Drill these misses</button>' : ''}</div></div>`;
   $('bcard').querySelectorAll('[data-bsay]').forEach(b => b.onclick = () => speak(b.dataset.bsay, true));
-  if ($('b-drill-miss')) $('b-drill-miss').onclick = () => { blitzMissQueue = miss.slice(); S.focus = 'blitz-miss'; save(); playNow(); };
+  if ($('b-drill-miss')) $('b-drill-miss').onclick = () => { blitzMissQueue = miss.map(m => m.c); S.focus = 'blitz-miss'; save(); playNow(); };
   const again = () => { if (performance.now() - ended > 500) startRun(r.deck); }, ended = performance.now();
   cur = { root: $('bcard'), done: true, ok: false, next: again, timer: 0 }; $('bcard').querySelector('.go').onclick = again;
 }
-function stopRun() { if (!run) return; clearTimeout(cur?.timer); run.over = true; run = null; cur = null; $('blitz-run').hidden = true; $('blitz-menu').hidden = false; drawDecks(); drawStrip(); }
+function stopRun() {
+  if (activeFluency && viewNow === 'blitz') { activeFluency.destroy(); activeFluency = null; $('blitz-run').hidden = true; $('blitz-menu').hidden = false; drawDecks(); drawStrip(); return; }
+  if (!run) return; clearTimeout(cur?.timer); run.over = true; run = null; cur = null; $('blitz-run').hidden = true; $('blitz-menu').hidden = false; drawDecks(); drawStrip();
+}
 $('b-quit').onclick = stopRun;
 
 /* ================= Patterns: every world has a landscape that gains colour as you crack it ================= */
@@ -1806,10 +2103,10 @@ const worldFill = id => { const l = PATTERNS.filter(p => p.world === id); return
 let patLv = 'All', patSt = 'All';
 function drawPatterns() {
   const n = PATTERNS.filter(p => S.p[p.id]?.c).length, fi = frontierInfo(S), f = S.focus[0] === 'p' ? S.focus.slice(2) : fi.id;
-  const gateMsg = fi.blockedBy ? ` Next tier (${fi.blockedBy.nextLevel}) unlocks after ${fi.blockedBy.known}/${fi.blockedBy.required} ${fi.blockedBy.prevLevel} words are known.` : '';
-  $('pat-sum').textContent = `${n} of ${PATTERNS.length} cracked. Every one you crack puts more colour in its landscape.${gateMsg}`;
+  const gateMsg = fi.blockedBy ? ` ${fi.blockedBy.nextLevel} opens when you know ${fi.blockedBy.required} ${fi.blockedBy.prevLevel} words. You know ${fi.blockedBy.known}.` : '';
+  $('pat-sum').textContent = `${n} of ${PATTERNS.length} cracked.${gateMsg || ' Every one you crack puts more colour in its landscape.'}`;
   $('pat-levels').innerHTML = ['All', 'A1', 'A2', 'B1', 'B2', 'C1'].map(l => `<button type="button" class="pill ${patLv === l ? 'on' : ''}" data-plv="${l}">${l}</button>`).join('');
-  $('pat-status').innerHTML = ['All', 'Due', 'Cracked', 'In Progress', 'New'].map(l => `<button type="button" class="pill ${patSt === l ? 'on' : ''}" data-pst="${l}">${l}</button>`).join('');
+  $('pat-status').innerHTML = ['All', 'Due', 'Cracked', 'In Progress', 'New'].map(l => `<button type="button" class="pill ${patSt === l ? 'on' : ''}" data-pst="${l}">${l === 'In Progress' ? 'In progress' : l}</button>`).join('');
   const q = fold($('pat-find').value || ''), now = NOW();
   const match = p => {
     if (patLv !== 'All' && p.level !== patLv) return false;
@@ -1932,6 +2229,22 @@ function playStory(story, rate, startIdx = 0) {
   };
   nextSent();
 }
+/* Opening a story or book adds a step to the browser's history, so Back returns to the shelf, where you left it. */
+let shelfTop = 0;
+const shelf = () => app.matches ? $('story-grid') : document.scrollingElement;
+function openToRead(story, book = '') {
+  if ($('read-view').hidden) shelfTop = shelf().scrollTop;
+  openStoryId = story || null; openBookId = book;
+  for (const o of [storyQuizState, storyQuizOrder, storyPeeked, storyUnblurred]) delete o[story];
+  if (!history.state?.reading) history.pushState({ reading: 1 }, '', '#read');
+  drawRead(); scrollTo(0, 0);
+}
+function closeReading() {
+  stopStoryAudio(); openStoryId = null; openBookId = ''; $('read-view').classList.remove('book');
+  drawRead(); shelf().scrollTop = shelfTop;
+}
+const leaveReading = () => history.state?.reading ? history.back() : closeReading();
+addEventListener('popstate', () => { if (viewNow === 'read' && location.hash === '#read' && !history.state?.reading && (openStoryId || openBookId)) closeReading(); });
 function drawRead() {
   drawStrip();
   if (openBookId) return drawBook(openBookId);
@@ -1961,22 +2274,14 @@ function drawBook(id) {
   if (view.dataset.book === id && !view.hidden) return; // it is open: a sync in the background must not turn your page
   $('read-shelf').hidden = true; view.hidden = false; view.dataset.story = '';
   const open = to => { openBookId = to; view.dataset.book = ''; drawBook(to); scrollTo(0, 0); };
-  showBook(view, id, bookUi({ open, back: () => { openBookId = ''; view.classList.remove('book'); drawRead(); } }));
+  showBook(view, id, bookUi({ open, back: leaveReading }));
 }
 $('read-levels').onclick = e => { const b = e.target.closest('[data-rlv]'); if (b) { readLv = b.dataset.rlv; drawRead(); } };
 $('story-grid').onclick = e => {
   const book = e.target.closest('[data-book]');
-  if (book) { openBookId = book.dataset.book; openStoryId = null; drawRead(); scrollTo(0, 0); return; }
+  if (book) return openToRead('', book.dataset.book);
   const b = e.target.closest('[data-story]');
-  if (b) {
-    openStoryId = b.dataset.story;
-    delete storyQuizState[openStoryId];
-    delete storyQuizOrder[openStoryId];
-    delete storyPeeked[openStoryId];
-    delete storyUnblurred[openStoryId];
-    drawRead();
-    scrollTo(0, 0);
-  }
+  if (b) openToRead(b.dataset.story);
 };
 
 /* The speaker's name beside a story line, on every line of a conversation, once when one person tells it all. */
@@ -2041,6 +2346,12 @@ function drawStoryReader(story) {
   const allAnswered = Object.keys(savedQ).length === story.quiz.length;
   const lensBtn = (k, label) => `<button type="button" class="pill ${lens[k] ? 'on' : ''}" data-lens="${k}">${label}</button>`;
   const keyHtml = renderLensKeyHtml();
+  const at = STORIES.indexOf(story), onward = [...STORIES.slice(at + 1), ...STORIES.slice(0, at)].find(s => !S.stories[s.id]?.done);
+  const quizEnd = () => `<div class="quiz-end"><p><b>${Object.values(savedQ).filter(x => x.ok).length} of ${story.quiz.length} right.</b></p><div class="row">${onward ? `<button type="button" class="btn" id="rd-next">Next: ${esc(onward.title)}</button>` : ''}<button type="button" class="btn alt" id="rd-retry">Answer again</button></div></div>`;
+  const wireEnd = () => {
+    if ($('rd-next')) $('rd-next').onclick = () => openToRead(onward.id);
+    if ($('rd-retry')) $('rd-retry').onclick = () => { storyQuizState[story.id] = {}; delete storyQuizOrder[story.id]; drawStoryReader(story); };
+  };
   if ($('read-view').dataset.story !== story.id) { $('read-view').dataset.story = story.id; $('read-view').dataset.at = 'story'; }
   $('read-view').innerHTML = `<button type="button" class="plain" id="rd-back">All stories</button>
     <h1>${esc(story.title)}</h1>
@@ -2059,9 +2370,9 @@ function drawStoryReader(story) {
         const cls = prev ? (o === q.a ? 'yes' : o === prev.chosen ? 'no' : '') : '';
         return `<button type="button" data-qo="${esc(o)}"${prev ? ' disabled' : ''}${cls ? ` class="${cls}"` : ''}>${esc(o)}</button>`;
       }).join('')}</div><div class="sq-why"${prev ? '' : ' hidden'}>${prev ? esc((prev.ok ? 'Right. ' : 'Not quite. ') + q.why) : ''}</div></div>`;
-    }).join('')}${allAnswered ? '<div><button type="button" class="plain" id="rd-retry">Retry quiz</button></div>' : ''}</div></div>`;
+    }).join('')}${allAnswered ? quizEnd() : ''}</div></div>`;
   setSeg($('read-view'));
-  $('rd-back').onclick = () => { stopStoryAudio(); openStoryId = null; drawRead(); };
+  $('rd-back').onclick = leaveReading;
   $('rd-play').onclick = () => playStory(story, 0.92, 0);
   $('rd-slow').onclick = () => playStory(story, 0.65, 0);
   $('rd-shadow').onclick = () => {
@@ -2071,7 +2382,7 @@ function drawStoryReader(story) {
     toast(readShadow ? 'Shadowing on: pause after each line to repeat aloud' : 'Shadowing off');
   };
   $('rd-stop').onclick = stopStoryAudio;
-  if ($('rd-retry')) $('rd-retry').onclick = () => { storyQuizState[story.id] = {}; delete storyQuizOrder[story.id]; drawStoryReader(story); };
+  wireEnd();
   $('read-view').querySelectorAll('[data-lens]').forEach(b => b.onclick = () => {
     const k = b.dataset.lens;
     lens[k] = !lens[k];
@@ -2112,7 +2423,7 @@ function drawStoryReader(story) {
     const pop = $('word-pop'); pop.hidden = false; pop.className = 'word-pop';
     const addBtn = dictWord ? `<button type="button" class="plain" id="wp-add">${S.w[dictWord.id] ? 'Review soon' : 'Add to review'}</button>` : '';
     const bmBtn = dictWord ? `<button type="button" class="plain" id="wp-bm">${isSavedSrc({ t: 'w', id: dictWord.id }) ? '★ Saved' : '☆ Save'}</button>` : '';
-    const tipHtml = tip ? `<span class="tip">${esc(tip)}</span>` : '';
+    const made = litParts(dictWord), tipHtml = (made ? `<span class="tip">${litHtml(made)}${made.why ? ` ${esc(made.why)}` : ''}</span>` : '') + (tip ? `<span class="tip">${esc(tip)}</span>` : '');
     if (found) {
       const { base, g, en } = found;
       const shownBase = base.replace(/^(der|die|das) /i, '');
@@ -2160,13 +2471,9 @@ function drawStoryReader(story) {
         S.stories[story.id] = { done: true, score: Math.max(sc, prevScore) };
         if (gain > 0) recordDevXp(gain);
         S.xp += gain; save(); hud(); drawStrip();
-        toast(`${sc} of ${story.quiz.length} right${gain ? `, +${gain} XP` : ''}`);
-        if (!$('rd-retry')) {
-          const r = document.createElement('div');
-          r.innerHTML = '<button type="button" class="plain" id="rd-retry">Retry quiz</button>';
-          $('read-view').querySelector('.story-quiz').appendChild(r);
-          $('rd-retry').onclick = () => { storyQuizState[story.id] = {}; delete storyQuizOrder[story.id]; drawStoryReader(story); };
-        }
+        if (gain) toast(`+${gain} XP`);
+        $('read-view').querySelector('.story-quiz').insertAdjacentHTML('beforeend', quizEnd()); wireEnd();
+        $('read-view').querySelector('.quiz-end').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     });
   });
@@ -2177,9 +2484,10 @@ let wLv = 'All', wPos = 'All', wSt = 'All', wLimit = 180;
 const wrow = w => `<div class="w-row"><button type="button" class="w" data-w="${esc(w.id)}"><span lang="de">${w.g ? `<i class="chip ${w.g}">${w.g === 'p' ? 'die' : ART[w.g]}</i> ` : ''}${esc(w.de)}${w.pl && w.pl !== '-' ? ` <small>${esc(w.pl)}</small>` : ''}${S.saved.w.includes(w.id) ? '<span class="w-star" aria-label="Saved">★</span>' : ''}</span><span class="en">${esc(w.en)}${w.note ? `<small class="w-note">${esc(w.note)}</small>` : ''}</span></button><button type="button" class="w-say" data-wsay="${esc(w.id)}" title="Hear pronunciation" aria-label="Hear ${esc(w.de)}">${VOL_ICON_ON}</button></div>`;
 const known = w => (S.w[w.id]?.[0] ?? 0) >= 3;
 function openWordSheet(w) {
-  const b = S.w[w.id]?.[0] ?? -1, saved = isSavedSrc({ t: 'w', id: w.id }), ex = getWordExample(w);
+  const b = S.w[w.id]?.[0] ?? -1, saved = isSavedSrc({ t: 'w', id: w.id }), ex = getWordExample(w), l = literalOf(w), note = w.note && noteBeside(w.note, l);
   openSheet(`<h2 id="s-title">${w.g ? `<i class="chip ${w.g}">${w.g === 'p' ? 'die' : ART[w.g]}</i> ` : ''}${esc(w.de)}${w.pl && w.pl !== '-' ? ` <small style="font-size:.6em;font-weight:500;color:var(--soft)">die ${esc(w.pl)}</small>` : ''}</h2>
     <p class="lead">${esc(w.en)}</p>
+    ${l ? `<div class="lit-row">${litHtml(l)}${l.why ? `<p class="why">${esc(l.why)}</p>` : ''}</div>` : ''}${note ? `<p>${esc(note)}</p>` : ''}
     <p class="badge">${esc(w.level)} · ${esc(w.theme)}</p>
     ${ex ? `<div class="word-ex"><p class="word-ex-de" lang="de">${hl(ex.marked)}</p><p class="word-ex-en">${esc(ex.en)}${ex.fromStory ? ` · <em>From “${esc(ex.source)}”</em>` : ''}</p></div>` : ''}
     <div class="pips" aria-label="Word strength ${Math.max(0, b)} of 6">${[...Array(6)].map((_, i) => `<i class="${i < b ? 'on' : 'gap'}"></i>`).join('')}</div>
@@ -2208,10 +2516,12 @@ function openWordSheet(w) {
 }
 function drawWords() {
   const q = fold($('find').value || ''), met = Object.keys(S.w).length, k = WORDS.filter(known).length, now = NOW();
-  $('word-sum').textContent = `${WORDS.length.toLocaleString('en')} words in ${THEMES.length} themes. You have met ${met} and know ${k}. Tap a word for details or the speaker to hear it.`;
+  $('word-sum').textContent = `${WORDS.length.toLocaleString('en')} words in ${THEMES.length} themes. You have met ${met} and know ${k}. Tap one for details.`;
   $('word-levels').innerHTML = ['All', 'A1', 'A2', 'B1', 'B2', 'C1'].map(l => `<button type="button" class="pill ${wLv === l ? 'on' : ''}" data-wlv="${l}">${l}</button>`).join('');
   $('word-pos').innerHTML = [['All', 'All'], ['n', 'Nouns'], ['v', 'Verbs'], ['p', 'Phrases'], ['o', 'Other']].map(([id, lb]) => `<button type="button" class="pill ${wPos === id ? 'on' : ''}" data-wpos="${id}">${lb}</button>`).join('');
   $('word-status').innerHTML = ['All', 'Due', 'Saved', 'Known', 'New'].map(l => `<button type="button" class="pill ${wSt === l ? 'on' : ''}" data-wst="${l}">${l}</button>`).join('');
+  const dueN = WORDS.filter(w => S.w[w.id] && S.w[w.id][1] <= now).length;
+  $('drill-due-words').hidden = !dueN; $('drill-due-words').textContent = `Drill ${dueN} due word${dueN === 1 ? '' : 's'}`;
   if ($('drill-saved-words')) $('drill-saved-words').hidden = S.saved.w.length === 0;
   const pass = w => {
     if (wLv !== 'All' && w.level !== wLv) return false;
@@ -2460,15 +2770,16 @@ function drawProgress() {
     return `<div class="col-item locked"><img alt="" src="${printShot(idx + 1, 0, '0 0 400 500')}"><span class="col-meta"><b>${esc(p.title)}</b><small>${isOpen(p, done) ? 'Coming up' : `Crack ${p.need - done} more pattern${p.need - done > 1 ? 's' : ''}`}</small></span></div>`;
   }).join('');
   $('stats').innerHTML = `<div class="nums" data-seg="now"><div class="month"><b>${knownInAMonth(S)}</b>words you would still know in a month</div><div><b>${S.ans}</b>answers</div><div><b>${S.ans ? Math.round(S.ok / S.ans * 100) : 0}%</b>accuracy</div><div><b>${done}/${PATTERNS.length}</b>patterns</div><div><b>${WORDS.filter(known).length}</b>words known</div><div><b>${Object.values(S.stories).filter(x => x.done).length}/${STORIES.length}</b>stories read</div><div><b>${streakDays()}</b>day streak</div></div>
-  <div class="row" data-seg="now"><button class="btn" type="button" id="pg-primary" data-act="${primaryAct[0]}">${primaryAct[1]}</button><button class="btn alt" type="button" id="pg-place">Find my level</button></div>
+  <div class="row" data-seg="now"><button class="btn" type="button" id="pg-primary" data-act="${primaryAct[0]}">${primaryAct[1]}</button><button class="btn alt" type="button" id="pg-checkup">Checkup (S${S.stage || 1})</button><button class="btn alt" type="button" id="pg-place">Find my level</button></div>
   <div class="two">
+    <div class="prog-card" data-seg="now"><h2>This week’s 4 strands</h2>${renderStrandsCard()}</div>
     <div class="prog-card" data-seg="now"><h2>Levels</h2><div>${lv}</div></div>
     <div class="prog-card" data-seg="practice"><h2>Upcoming reviews</h2>
-      <div class="forecast"><div><b>${dueCount}</b><span>Due now</span></div><div><b>${due24}</b><span>Next 24h</span></div><div><b>${due7d}</b><span>This week</span></div></div>
+      <div class="forecast"><div><b>${dueCount}</b><span>Due now</span></div><div><b>${due24}</b><span>Next 24h</span></div><div><b>${due7d}</b><span>Later this week</span></div></div>
       ${leeches.length ? `<div class="weak">${leeches.map(w => `<button type="button" data-leech="${esc(w.id)}"><span>${w.g ? `<i class="chip ${w.g}">${w.g === 'p' ? 'die' : ART[w.g]}</i> ` : ''}${esc(w.de)} · <small>${esc(w.en)}</small></span><b>${S.w[w.id][3]}× missed</b></button>`).join('')}</div><div class="row"><button type="button" class="btn alt" id="pg-leech-drill">Drill tricky words</button></div>` : '<p class="lead">No tricky words flagged yet. Repeatedly missed words show up here.</p>'}
     </div>
     <div class="prog-card" data-seg="practice"><h2>What trips you up</h2>
-      ${hasTraps ? `<div class="row"><button type="button" class="btn alt" id="pg-traps">Practice what trips me up</button></div>` : ''}
+      ${hasTraps ? `<div class="row"><button type="button" class="btn alt" id="pg-traps">Practise what trips me up</button></div>` : ''}
       <div>${radar.length ? radar.map(r => `<button type="button" class="radar-row" data-tag="${esc(r.k)}"><b>${esc(r.k)}</b><span class="bar"><i style="width:${r.rate}%"></i></span><span>${r.rate}% missed →</span></button>`).join('') : '<p class="lead">Play a few cards and your blind spots show up here.</p>'}</div>
       ${topPairs.length ? `<p class="subhead">Top mix-ups</p><div class="pair-chips">${topPairs.map(([pair, cnt]) => `<span class="pair-chip">${esc(pair)}<small>${cnt}×</small></span>`).join('')}</div>` : ''}
       ${topMisses.length ? `<p class="subhead">Recurring traps</p><div class="miss-list">${topMisses.map(([mk, v]) => `<div class="miss-row"><button type="button" class="miss-go" data-miss-go="${esc(mk)}"><span>${esc(v.label || mk)}</span><small>${v.m}×</small></button><button type="button" class="miss-x" data-miss-x="${esc(mk)}" aria-label="Dismiss">×</button></div>`).join('')}</div>` : ''}
@@ -2488,17 +2799,17 @@ function drawProgress() {
       ${tog('sound', 'Sounds', 'Tones for right and wrong')}
       ${tog('voice', 'German voice', voice ? 'Reads answers aloud' : 'No German voice found on this device')}
       ${tog('slow', 'Slow voice', 'Speaks at 0.7 speed')}
-      <div class="set"><span>Typing cards<small>Off = tap only, Normal = active production, More = extra typing</small></span><button type="button" data-typemode>${{ off: 'Off', normal: 'Normal', more: 'More' }[S.set.typeMode]}</button></div>
+      <div class="set"><span>Typing cards<small>Off means tapping only, More means extra typing</small></span><button type="button" data-typemode>${{ off: 'Off', normal: 'Normal', more: 'More' }[S.set.typeMode]}</button></div>
       ${tog('speak', 'Speaking cards', canSpeechRec ? 'Say German words and phrases aloud using your microphone' : 'Not supported in this browser (try Chrome, Edge, or Safari)')}
       <div class="set"><span>New words per day<small>${S.set.newWords ? 'Daily target' : 'Auto adds more when you get most right'} (${newWordsToday()} of ${newWordsGoal()} met today)</small></span><button type="button" data-newwords>${S.set.newWords || 'Auto'}</button></div>
       <div class="set"><span>Vocab level<small>Minimum level for new words in Mix</small></span><button type="button" data-wfloor>${S.wordFloor}</button></div>
       <div class="set"><span>Streak shields<small>${S.grace.shields} of 3 (earn 1 per finished print)</small></span><span class="badge">${S.grace.shields ? '🛡️'.repeat(S.grace.shields) : 'None'}</span></div>
       <div class="set"><span>Theme<small>Auto follows your device</small></span><button type="button" data-theme>${{ auto: 'Auto', light: 'Light', dark: 'Dark' }[S.set.theme]}</button></div>
       <div class="set"><span>Daily goal<small>Answers per day</small></span><button type="button" data-goal>${S.set.goal}</button></div>
-      <div class="set"><span>Speed<small>How fast right answers move on (scales with text). Wrong answers wait; tap feedback or audio to pause</small></span><button type="button" data-speed>${['Fast', 'Normal', 'Manual'][S.set.speed]}</button></div>
+      <div class="set"><span>Next card<small>After a right answer. By itself means once you have had time to read and the voice has finished. A wrong answer always waits</small></span><button type="button" data-auto>${S.set.auto ? 'By itself' : 'When I say'}</button></div>
     </div></div>
     <div class="prog-card" data-seg="set"><h2>Backup</h2>
-      <p class="lead">${canCloud ? 'Your progress saves automatically to the cloud across every device you use. Copy or paste JSON below for a manual backup.' : saveOk ? 'Progress is saved in this browser. Copy it here to move it somewhere else.' : 'This browser blocks saving, so copy your progress before you leave.'}</p>
+      <p class="lead">${canCloud ? 'Your progress saves automatically to the cloud across every device you use. You can also copy it here as a backup of your own.' : saveOk ? 'Progress is saved in this browser. Copy it here to move it somewhere else.' : 'This browser blocks saving, so copy your progress before you leave.'}</p>
       <textarea class="io" id="io" aria-label="Progress data" spellcheck="false" placeholder="Copied progress goes here"></textarea>
       <div class="row"><button class="btn alt" type="button" data-io="copy">Copy progress</button><button class="btn alt" type="button" data-io="load">Load from the box</button><button class="btn alt" type="button" data-io="reset">${resetArmed ? 'Tap again to erase' : 'Erase progress'}</button></div>
     </div>
@@ -2508,6 +2819,8 @@ function drawProgress() {
 $('stats').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'pg-place') return openPlacement();
+  if (b.id === 'pg-checkup') { location.hash = 'checkup'; return; }
+  if (b.dataset.extAudio) { addStrandMinutes(S, devId, 'i', +b.dataset.extAudio); save(); drawProgress(); toast(`Logged +${b.dataset.extAudio} min native audio!`); return; }
   if (b.id === 'pg-sync') return openSync();
   if (b.id === 'pg-primary') { S.focus = ''; S.mode = b.dataset.act || 'mix'; save(); return playNow(); }
   if (b.id === 'pg-leech-drill') { S.focus = 'leech-words'; save(); return playNow(); }
@@ -2531,18 +2844,18 @@ $('stats').onclick = e => {
   if ('typemode' in b.dataset) { const o = ['off', 'normal', 'more']; S.set.typeMode = o[(o.indexOf(S.set.typeMode) + 1) % 3]; S.set.type = S.set.typeMode !== 'off'; save(); drawProgress(); }
   if ('newwords' in b.dataset) { const o = NEW_WORDS; S.set.newWords = o[(o.indexOf(S.set.newWords) + 1) % o.length]; save(); drawProgress(); }
   if ('wfloor' in b.dataset) { S.wordFloor = LEVEL_ORDER[(LEVEL_ORDER.indexOf(S.wordFloor) + 1) % LEVEL_ORDER.length]; save(); drawProgress(); }
-  if ('speed' in b.dataset) { S.set.speed = (S.set.speed + 1) % 3; save(); drawProgress(); }
+  if ('auto' in b.dataset) { S.set.auto = !S.set.auto; save(); drawProgress(); }
   if ('theme' in b.dataset) { const o = ['auto', 'light', 'dark']; S.set.theme = o[(o.indexOf(S.set.theme) + 1) % 3]; save(); applyTheme(); drawProgress(); }
   if ('goal' in b.dataset) { const o = [15, 30, 50, 100]; S.set.goal = o[(o.indexOf(S.set.goal) + 1) % 4]; save(); hud(); drawProgress(); }
   if (weak) sheet(PAT[weak], false);
   if (b.dataset.print) openPrint(+b.dataset.print);
-  if (b.id === 'pg-vol-test') tone(440, 0, .14, 'triangle', .1);
+  if (b.id === 'pg-vol-test') { tone(440, 0, .14, 'triangle', .1); if (voice) speak('So klingt die deutsche Stimme.', true); }
   if (io === 'copy') { const t = JSON.stringify(S); $('io').value = t; navigator.clipboard?.writeText(t).then(() => toast('Copied')).catch(() => { $('io').select(); toast('Select and copy'); }); }
-  if (io === 'load') { let o; try { o = JSON.parse($('io').value); } catch { } if (!o || typeof o !== 'object' || !('ans' in o)) return toast('Not a valid saved progress text'); S = clean(o); parked = null; findVoice(); save(); refresh(); toast('Progress loaded'); }
+  if (io === 'load') { let o; try { o = JSON.parse($('io').value); } catch { } if (!o || typeof o !== 'object' || !('ans' in o)) return toast('Not a valid saved progress text'); S = clean(o); parked = null; cur = null; findVoice(); save(); refresh(); toast('Progress loaded'); }
   if (io === 'reset') {
     if (!resetArmed) { resetArmed = true; drawProgress(); setTimeout(() => { resetArmed = false; if (viewNow === 'progress') drawProgress(); }, 4000); }
     else {
-      resetArmed = false; const set = S.set; S = fresh(); S.set = set; queue = []; panels = []; parked = null;
+      resetArmed = false; const set = S.set; S = fresh(); S.set = set; queue = []; panels = []; parked = cur = null;
       for (const k in racks) delete racks[k];
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { }
       if (canCloud) {
@@ -2566,9 +2879,360 @@ $('stats').addEventListener('change', e => {
   save(); if (S.set.sound && S.set.vol > 0) tone(440, 0, .09, 'triangle', .1);
 });
 
+/* ================= Checkup View & Shared Assessment Helpers (Engine v2) ================= */
+let activeCheckup = null, activeFluency = null, ckPendingBoss = '';
+
+function renderCTestTokens(ct, pfx = 'ct') {
+  return ct.tokens.map(tok => {
+    if (!tok.gap) return esc(tok.t);
+    const g = tok.gap, w = Math.max(3, g.tail.length + 1.2);
+    return `<span class="cgap"><b>${esc(g.head)}</b><input id="${pfx}-${g.idx}" data-cidx="${g.idx}" style="--w:${w}ch" maxlength="${g.tail.length + 4}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Complete ${esc(g.head)}"></span>`;
+  }).join('');
+}
+function wireCTestEnter(root, submitBtn) {
+  const inputs = [...root.querySelectorAll('input[data-cidx]')];
+  inputs.forEach((inp, i) => {
+    inp.onkeydown = e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (i + 1 < inputs.length) inputs[i + 1].focus();
+        else submitBtn?.click();
+      }
+    };
+  });
+}
+function markCTestUI(ct, res, pfx = 'ct') {
+  for (const it of res.items) {
+    const inp = $(`${pfx}-${it.idx}`); if (!inp) continue;
+    inp.readOnly = true;
+    inp.classList.add(it.ok ? 'is-ok' : 'is-no');
+    if (!it.ok) inp.insertAdjacentHTML('afterend', `<span class="cgap-fix">${esc(it.want)}</span>`);
+    else if (it.umlaut) inp.title = `Watch umlaut: ${it.want}`;
+  }
+}
+function logCTestTags(missedTags = {}) {
+  for (const [tag, cnt] of Object.entries(missedTags)) {
+    const k = tag === 'case' ? 'case' : tag === 'verb' ? 'verb' : tag === 'order' ? 'order' : 'vocab';
+    S.conf[k] ||= { n: 0, miss: 0, r: '' };
+    S.conf[k].n += cnt;
+    S.conf[k].miss += cnt;
+    S.conf[k].r = ((S.conf[k].r || '') + '0'.repeat(cnt)).slice(-16);
+  }
+}
+function recordCheckup(entry) {
+  S.checkups ||= [];
+  S.checkups.push({ at: NOW(), ...entry });
+  S.checkups = S.checkups.slice(-40);
+  save();
+}
+function renderStrandsCard() {
+  const sum = strandSummary(S);
+  const rows = [
+    ['l', 'Language', 'SRS & patterns'],
+    ['i', 'Input', 'Stories & audio'],
+    ['o', 'Output', 'Write & texting'],
+    ['f', 'Fluency', 'Blitz & 4/3/2'],
+  ];
+  const links = NATIVE_AUDIO_LINKS.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener"><b>${esc(x.name)} <small>(${x.level})</small></b><small>${esc(x.note)}</small></a>`).join('');
+  return `<p class="lead">${sum.totalMins ? `${sum.totalMins} min this week. ` : ''}${esc(sum.tip)}</p>
+    <div class="strand-bars">${rows.map(([k, name]) => `<div class="strand-row"><b>${name}</b><span class="strand-track"><i style="width:${Math.min(100, sum.pct[k])}%"></i></span><span>${sum.pct[k]}% · ${sum.totals[k]}m</span></div>`).join('')}</div>
+    <div class="row"><span class="lead" style="font-size:14px">Log real German audio:</span><button type="button" class="btn alt" data-ext-audio="15">+15m</button><button type="button" class="btn alt" data-ext-audio="30">+30m</button></div>
+    <details class="ext-audio"><summary>Recommended native listening (by level)</summary>${links}</details>`;
+}
+
+function drawCheckup() {
+  if (ckPendingBoss) { const lv = ckPendingBoss; ckPendingBoss = ''; return startBossExam(lv); }
+  const host = $('ck-area');
+  const v = $('v-checkup');
+  const seg = v.dataset.at || 'hub';
+  const lastCt = [...(S.checkups || [])].reverse().find(c => c.kind === 'ctest' || c.kind === 'boss');
+  const tr = S.transfer || {};
+  const gapStr = tr.r?.length ? `${Math.round((tr.gap || 0) * 100) > 0 ? '+' : ''}${Math.round((tr.gap || 0) * 100)}%` : '—';
+  const elig = coldEligibility(S);
+  const curLv = LEVEL_ORDER[Math.min(4, Math.max(LEVEL_IDX[S.wordFloor] || 0, maxUnlockedLevelIdx(S)))];
+
+  const histRows = [...(S.checkups || [])].reverse().map(c => {
+    const dt = new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const kindLbl = { ctest: 'C-Test', eit: 'Audio EIT', cold: 'Cold Audit', boss: 'Boss Exam', place: 'Placement' }[c.kind] || c.kind;
+    const detail = c.kind === 'cold' ? `Pred ${Math.round((c.pred || 0) * 100)}% → Real ${c.score}%` : c.stage ? `Stage S${c.stage}${c.passed !== undefined ? (c.passed ? ' · Passed' : ' · Retry') : ''}` : c.lv || '';
+    return `<div class="ck-hrow"><small>${dt}</small><b>${kindLbl}</b><span>${esc(detail)}</span><b>${c.score ?? 0}%</b></div>`;
+  }).join('') || '<p class="lead">No checkups yet. Run your first offline C-Test or Audio EIT to set a baseline.</p>';
+
+  host.innerHTML = `<div data-seg="hub">
+    <div class="ck-metrics">
+      <div class="ck-metric"><b>S${S.stage || 1}</b><span>Syntax stage (EIT)</span></div>
+      <div class="ck-metric"><b>${gapStr}</b><span>Transfer gap (${(tr.r || '').length}/36)</span></div>
+      <div class="ck-metric"><b>${lastCt ? lastCt.score + '%' : '—'}</b><span>Last C-Test</span></div>
+      <div class="ck-metric"><b>${S.fluency?.bestWpm ? S.fluency.bestWpm + ' WPM' : '—'}</b><span>Best 4/3/2 speed</span></div>
+    </div>
+    <div class="ck-grid">
+      <div class="ck-card"><h3>1. C-Test (3 min)</h3><p>Unseen German passage with 20 classic half-word gaps. Strongest fast proxy for CEFR reading &amp; grammar.</p><div class="row"><select id="ck-ct-lv" aria-label="C-Test level">${LEVEL_ORDER.map(l => `<option value="${l}"${l === curLv ? ' selected' : ''}>${l}</option>`).join('')}</select><button class="btn" id="ck-start-ct" type="button">Start C-Test</button></div></div>
+      <div class="ck-card"><h3>2. Audio EIT (3 min)</h3><p>Hear unseen sentences once, wait 2 seconds, then repeat or type. Pinpoints your exact Pienemann word-order stage (S1–S6).</p><div class="row"><button class="btn" id="ck-start-eit" type="button">Start EIT</button></div></div>
+      <div class="ck-card"><h3>3. Cold Transfer Audit</h3><p>12 mature words &amp; patterns in unseen sentences with zero hints. Calibrates your FSRS memory curve against reality.</p><div class="row"><button class="btn" id="ck-start-cold" type="button"${elig.ready ? '' : ' disabled'}>${elig.ready ? 'Start Audit' : `${elig.count}/${elig.need} items ready`}</button></div></div>
+      <div class="ck-card"><h3>4. 4/3/2 Fluency Sprint</h3><p>Speak or write non-stop for 90s → 60s → 45s on the exact same easy topic to turn knowledge into reflex.</p><div class="row"><button class="btn" id="ck-start-fl" type="button">Start Sprint</button></div></div>
+    </div>
+    <div class="ck-boss"><h2>CEFR Boss Exams</h2><p class="lead">C-Test + 6 EIT + 6 blinded items (+ optional AI essay). Pass (≥75%, no section below 55%) to unlock the next tier immediately.</p><div class="row" style="margin-top:10px">${LEVEL_ORDER.map(l => `<button class="btn alt" type="button" data-boss="${l}">${l} Exam${(S.checkups || []).some(c => c.kind === 'boss' && c.lv === l && c.passed) ? ' ✓' : ''}</button>`).join('')}</div></div>
+  </div>
+  <div data-seg="history"><h2>Checkup history</h2><div class="ck-hist">${histRows}</div></div>`;
+  setSeg(v, seg);
+  $('ck-start-ct').onclick = () => startCTestRun($('ck-ct-lv').value);
+  $('ck-start-eit').onclick = () => startEITRun();
+  if (elig.ready) $('ck-start-cold').onclick = () => startColdAudit();
+  $('ck-start-fl').onclick = () => {
+    const pPool = FLUENCY_PROMPTS.filter(p => p.level === curLv);
+    const pr = any(pPool.length ? pPool : FLUENCY_PROMPTS);
+    activeCheckup = 'fluency';
+    activeFluency = mountFluencySprint(host, {
+      preset: 'full', title: pr.title, prompt: pr.prompt, cues: pr.cues, level: pr.level,
+      askTutor: canCloud ? askTutor : null,
+      onSaveOwn: (de, en) => { keepOwn(S, de, en, NOW()); save(); toast('Saved to review!'); },
+      onFinish: ({ bestWpm, totalMins }) => {
+        S.fluency.runs = (S.fluency.runs || 0) + 1;
+        S.fluency.bestWpm = Math.max(S.fluency.bestWpm || 0, bestWpm);
+        S.fluency.lastAt = NOW();
+        addStrandMinutes(S, devId, 'f', totalMins);
+        reward(true, 40, 2); save(); hud();
+      },
+      onClose: () => { activeFluency = null; activeCheckup = null; drawCheckup(); },
+    });
+  };
+  host.querySelectorAll('[data-boss]').forEach(b => b.onclick = () => startBossExam(b.dataset.boss));
+}
+
+function startCTestRun(lv = 'A2') {
+  activeCheckup = 'ctest';
+  const pool = CTEST_PASSAGES.filter(p => p.level === lv);
+  const ct = makeCTest(any(pool.length ? pool : CTEST_PASSAGES), { gaps: 20 });
+  const host = $('ck-area');
+  host.innerHTML = `<div class="ck-run">
+    <div class="ck-head"><div><p class="ask"><span>C-Test · ${ct.level}</span><span>20 gaps · Offline</span></p><h2>${esc(ct.title)}</h2></div><button class="plain" id="ct-quit" type="button">Back</button></div>
+    <p class="lead">Sentence 1 is intact. Type the missing second half of each marked word (ae/oe/ue/ss accepted).</p>
+    <div class="ctest-box" lang="de">${renderCTestTokens(ct, 'ckct')}</div>
+    <div class="row"><button class="btn" id="ct-submit" type="button">Grade C-Test</button></div>
+    <div id="ct-res"></div>
+  </div>`;
+  wireCTestEnter(host, $('ct-submit'));
+  $('ct-quit').onclick = () => { activeCheckup = null; drawCheckup(); };
+  $('ct-submit').onclick = () => {
+    const res = gradeCTest(ct, ct.gaps.map(g => $(`ckct-${g.idx}`)?.value || ''));
+    markCTestUI(ct, res, 'ckct');
+    logCTestTags(res.missedTags);
+    addStrandMinutes(S, devId, 'l', 3);
+    recordCheckup({ kind: 'ctest', lv: ct.level, score: res.pct, tags: res.missedTags });
+    $('ct-submit').disabled = true;
+    const tags = Object.entries(res.missedTags).map(([t, n]) => `${t} (${n})`).join(', ');
+    $('ct-res').innerHTML = `<div class="card-note"><h3>${res.ok}/${res.total} (${res.pct}%)</h3><p>${tags ? `Added to your weakness radar: <b>${esc(tags)}</b>.` : 'Clean sweep! Zero weak tags flagged.'}</p><div class="row"><button class="btn" id="ct-done" type="button">Back to Checkup</button></div></div>`;
+    $('ct-done').onclick = () => { activeCheckup = null; drawCheckup(); };
+  };
+}
+
+function startEITRun() {
+  activeCheckup = 'eit';
+  const items = pickEIT(S, { maxStage: 6, countPerStage: 2 });
+  const results = [];
+  let idx = 0, mode = 'type';
+  const host = $('ck-area');
+  const showItem = () => {
+    if (idx >= items.length) {
+      const stage = measureStage(results);
+      const avgPct = Math.round(results.reduce((a, b) => a + b.score, 0) / Math.max(1, results.length * 4) * 100);
+      S.stage = stage; S.stageAt = NOW();
+      addStrandMinutes(S, devId, 'l', 3);
+      recordCheckup({ kind: 'eit', stage, score: avgPct });
+      host.innerHTML = `<div class="ck-run">
+        <h2>Measured Syntax Stage: S${stage}</h2>
+        <p class="lead">Average score ${avgPct}%. Tomorrow’s Sentence Bends will steer toward Stage S${stage}–S${Math.min(6, stage + 1)}.</p>
+        <div class="eit-list">${results.map(r => `<div class="eit-row ${r.score >= 3 ? 'pass' : r.score === 2 ? 'warn' : 'fail'}"><span class="eit-stage">S${r.stage}</span><div><b lang="de">${esc(r.expected)}</b><br><small>${esc(r.got || '—')}${r.morphNote ? ' · ' + esc(r.morphNote) : !r.syntaxOk ? ' · word order broke' : ''}</small></div><b>${r.score}/4</b></div>`).join('')}</div>
+        <div class="row"><button class="btn" id="eit-done" type="button">Back to Checkup</button></div>
+      </div>`;
+      $('eit-done').onclick = () => { activeCheckup = null; drawCheckup(); };
+      return;
+    }
+    const it = items[idx];
+    host.innerHTML = `<div class="ck-run">
+      <div class="ck-head"><div><p class="ask"><span>Audio EIT · ${idx + 1} of ${items.length}</span><span>Stage S${it.stage} · ${it.syl} syl</span></p><h2>Listen once, pause, reconstruct</h2></div><button class="plain" id="eit-quit" type="button">Back</button></div>
+      <div class="eit-bar clear"><i id="eit-bar" style="width:100%"></i></div>
+      <p class="lead" id="eit-state">Press Play to hear the sentence once (no text shown).</p>
+      <div class="row"><button class="btn" id="eit-play" type="button">Play sentence once</button>${canSpeakNow() ? `<button class="btn alt" id="eit-mode" type="button">${mode === 'speak' ? 'Type instead' : 'Speak instead'}</button>` : ''}</div>
+      <div id="eit-input-wrap" hidden>
+        ${mode === 'speak'
+          ? `<div class="speak-box"><button type="button" class="mic-btn" id="eit-mic">${MIC_ICON}<span>Tap to repeat</span></button><p class="speak-live" id="eit-live"></p></div>`
+          : `<form class="typed long" id="eit-form"><input id="eit-in" lang="de" placeholder="Type what you heard…" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Check</button></form>`}
+      </div>
+      <div id="eit-fb"></div>
+    </div>`;
+    let played = false;
+    $('eit-quit').onclick = () => { stopSpeechRec(); activeCheckup = null; drawCheckup(); };
+    if ($('eit-mode')) $('eit-mode').onclick = () => { mode = mode === 'speak' ? 'type' : 'speak'; showItem(); };
+    const record = (resp, isSpoken) => {
+      stopSpeechRec();
+      const sc = scoreEIT(it, resp, { spoken: isSpoken });
+      results.push({ stage: it.stage, ...sc });
+      $('eit-input-wrap').hidden = true;
+      $('eit-fb').innerHTML = `<div class="card-note"><b>${sc.score}/4 ${sc.syntaxOk ? '· Word order ✓' : '· Word order slipped'}</b><p lang="de">${esc(it.de)}</p>${sc.morphNote ? `<small>${esc(sc.morphNote)}</small>` : ''}<div class="row"><button class="btn" id="eit-next" type="button">${idx + 1 < items.length ? 'Next sentence' : 'See stage'}</button></div></div>`;
+      $('eit-next').onclick = () => { idx++; showItem(); };
+    };
+    $('eit-play').onclick = () => {
+      if (played) return; played = true; $('eit-play').disabled = true;
+      $('eit-state').textContent = 'Listening…';
+      speakHVPT(it.de, it.level, idx, () => {
+        if ($('eit-state')) $('eit-state').textContent = 'Hold it for 2 seconds…';
+        const bar = $('eit-bar');
+        if (bar) { bar.style.transition = 'width 2s linear'; bar.style.width = '0%'; }
+        setTimeout(() => {
+          if (!$('eit-input-wrap')) return;
+          $('eit-state').textContent = mode === 'speak' ? 'Now repeat it aloud!' : 'Now type it from memory!';
+          $('eit-input-wrap').hidden = false;
+          if (mode === 'type') $('eit-in')?.focus({ preventScroll: true });
+        }, 2000);
+      });
+    };
+    if (mode === 'type' && $('eit-form')) $('eit-form').onsubmit = e => { e.preventDefault(); record($('eit-in').value, false); };
+    if (mode === 'speak' && $('eit-mic')) $('eit-mic').onclick = () => {
+      if (!SpeechRec) return;
+      const r = activeRec = new SpeechRec();
+      r.lang = 'de-DE'; r.interimResults = true; r.continuous = false;
+      $('eit-live').textContent = 'Listening…';
+      r.onresult = ev => {
+        const last = ev.results[ev.results.length - 1];
+        const t = last[0].transcript.trim();
+        if ($('eit-live')) $('eit-live').textContent = t;
+        if (last.isFinal) record(t, true);
+      };
+      r.onerror = () => { if ($('eit-live')) $('eit-live').textContent = 'Try again or switch to Type.'; };
+      try { r.start(); } catch {}
+    };
+  };
+  showItem();
+}
+
+function startColdAudit() {
+  activeCheckup = 'cold';
+  const targets = sampleColdProbe(S, { count: 12, now: NOW() });
+  const cards = targets.map(t => coldProbeCard(S, t)).filter(Boolean);
+  const outcomes = [];
+  let idx = 0;
+  const host = $('ck-area');
+  const nextCard = () => {
+    if (idx >= cards.length) {
+      const cal = calibrateFromProbe(S, outcomes, NOW());
+      const predPct = Math.round(cal.expected * 100), realPct = Math.round(cal.actual * 100), gapPct = realPct - predPct;
+      addStrandMinutes(S, devId, 'l', 3);
+      recordCheckup({ kind: 'cold', score: realPct, pred: cal.expected, gap: cal.gap });
+      const cls = gapPct < -12 ? 'no' : gapPct < -5 ? 'warn' : 'ok';
+      host.innerHTML = `<div class="ck-run">
+        <h2>Cold Transfer Audit complete</h2>
+        <div class="gap-bars">
+          <div class="gap-bar-row"><div class="gap-bar-head"><span>FSRS Predicted Retention</span><span>${predPct}%</span></div><div class="gap-track"><i style="width:${predPct}%"></i></div></div>
+          <div class="gap-bar-row"><div class="gap-bar-head"><span>Measured Cold Transfer</span><span>${realPct}%</span></div><div class="gap-track"><i class="${cls}" style="width:${realPct}%"></i></div></div>
+        </div>
+        <div class="card-note"><p><b>Gap: ${gapPct > 0 ? '+' : ''}${gapPct}%</b>. Memory fit: <b>${cal.fitBefore} → ${cal.fitAfter}</b>.${cal.lapsed ? ` Re-queued ${cal.lapsed} missed item${cal.lapsed > 1 ? 's' : ''} staggered across 3 days.` : ' Zero lapses!'}</p><div class="row"><button class="btn" id="ca-done" type="button">Back to Checkup</button></div></div>
+      </div>`;
+      $('ca-done').onclick = () => { activeCheckup = null; drawCheckup(); };
+      return;
+    }
+    const c = cards[idx];
+    host.innerHTML = `<div class="ck-run"><div class="ck-head"><b>Cold check · ${idx + 1} of ${cards.length}</b><button class="plain" id="ca-quit" type="button">Stop</button></div><div class="card-shell" id="ca-shell"><div id="ca-card" class="card"></div></div></div>`;
+    $('ca-quit').onclick = () => { activeCheckup = null; drawCheckup(); };
+    const me = show($('ca-card'), c, ok => { outcomes.push({ src: c.src, pred: c.pred, ok }); return ''; }, true);
+    me.next = () => { idx++; nextCard(); };
+  };
+  nextCard();
+}
+
+function startBossExam(lv) {
+  activeCheckup = 'boss';
+  const exam = buildBossExam(S, lv);
+  const host = $('ck-area');
+  let ctRes = null;
+  const eitRes = [];
+  let eitIdx = 0, pIdx = 0, pOk = 0;
+
+  const showCT = () => {
+    host.innerHTML = `<div class="ck-run"><div class="ck-head"><div><p class="ask"><span>${lv} Boss Exam · Part 1 of 3</span><span>C-Test (40%)</span></p><h2>${esc(exam.ctest.title)}</h2></div><button class="plain" id="be-quit" type="button">Stop</button></div>
+      <div class="ctest-box" lang="de">${renderCTestTokens(exam.ctest, 'bect')}</div>
+      <div class="row"><button class="btn" id="be-ct-go" type="button">Continue to Part 2</button></div></div>`;
+    wireCTestEnter(host, $('be-ct-go'));
+    $('be-quit').onclick = () => { activeCheckup = null; drawCheckup(); };
+    $('be-ct-go').onclick = () => {
+      ctRes = gradeCTest(exam.ctest, exam.ctest.gaps.map(g => $(`bect-${g.idx}`)?.value || ''));
+      logCTestTags(ctRes.missedTags);
+      showEIT();
+    };
+  };
+  const showEIT = () => {
+    if (eitIdx >= exam.eit.length) return showProbes();
+    const it = exam.eit[eitIdx];
+    host.innerHTML = `<div class="ck-run"><div class="ck-head"><div><p class="ask"><span>${lv} Boss Exam · Part 2 of 3</span><span>EIT ${eitIdx + 1}/${exam.eit.length} (35%)</span></p><h2>Listen once, pause, type</h2></div><button class="plain" id="be-quit" type="button">Stop</button></div>
+      <div class="eit-bar clear"><i id="be-bar" style="width:100%"></i></div>
+      <div class="row"><button class="btn" id="be-play" type="button">Play sentence</button></div>
+      <form class="typed long" id="be-form" hidden><input id="be-in" lang="de" placeholder="Type what you heard…" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Next</button></form>
+      <div class="row"><button class="plain" id="be-skip" type="button">Skip</button></div></div>`;
+    $('be-quit').onclick = () => { activeCheckup = null; drawCheckup(); };
+    let played = false;
+    $('be-play').onclick = () => {
+      if (played) return; played = true; $('be-play').disabled = true;
+      speakHVPT(it.de, it.level, eitIdx, () => {
+        const bar = $('be-bar'); if (bar) { bar.style.transition = 'width 2s linear'; bar.style.width = '0%'; }
+        setTimeout(() => { if ($('be-form')) { $('be-form').hidden = false; $('be-in')?.focus({ preventScroll: true }); } }, 2000);
+      });
+    };
+    $('be-form').onsubmit = e => { e.preventDefault(); eitRes.push({ stage: it.stage, ...scoreEIT(it, $('be-in').value) }); eitIdx++; showEIT(); };
+    $('be-skip').onclick = () => { eitRes.push({ stage: it.stage, score: 0, syntaxOk: false }); eitIdx++; showEIT(); };
+  };
+  const showProbes = () => {
+    if (pIdx >= exam.probes.length) return showResult();
+    const c = exam.probes[pIdx];
+    host.innerHTML = `<div class="ck-run"><div class="ck-head"><b>${lv} Boss Exam · Part 3 of 3 (${pIdx + 1}/${exam.probes.length}, 25%)</b><button class="plain" id="be-quit" type="button">Stop</button></div><div id="be-card" class="card"></div></div>`;
+    $('be-quit').onclick = () => { activeCheckup = null; drawCheckup(); };
+    const me = show($('be-card'), c, ok => { if (ok) pOk++; return ''; }, true);
+    me.next = () => { pIdx++; showProbes(); };
+  };
+  const showResult = () => {
+    const eitAvg = eitRes.reduce((a, b) => a + b.score, 0) / Math.max(1, eitRes.length);
+    const probePct = exam.probes.length ? Math.round(pOk / exam.probes.length * 100) : 0;
+    const stage = measureStage(eitRes);
+    const out = scoreBossExam(lv, { ctestPct: ctRes?.pct || 0, eitAvg, probePct, missedTags: ctRes?.missedTags || {}, stage });
+    if (out.passed) {
+      const nextLvIdx = LEVEL_IDX[out.nextLevel];
+      const curIdx = LEVEL_IDX[S.wordFloor] || 0;
+      if (nextLvIdx > curIdx) {
+        const pre = { level: out.nextLevel, preCrackIds: PATTERNS.filter(p => LEVEL_IDX[p.level] <= LEVEL_IDX[lv]).map(p => p.id), preWordIds: WORDS.filter(w => LEVEL_IDX[w.level] <= LEVEL_IDX[lv]).map(w => w.id), routeIndex: Math.max(S.from || 0, ROUTE.findIndex(id => LEVEL_IDX[PAT[id].level] >= nextLvIdx)) };
+        applyPlacement(S, pre, NOW());
+        S.wordFloor = out.nextLevel;
+      }
+      if (stage > (S.stage || 1)) { S.stage = stage; S.stageAt = NOW(); }
+      sfx.win();
+    }
+    recordCheckup({ kind: 'boss', lv, score: out.weighted, passed: out.passed, stage, tags: out.missedTags });
+    addStrandMinutes(S, devId, 'l', 5);
+    host.innerHTML = `<div class="ck-run">
+      <h2>${out.passed ? `${lv} Boss Exam Passed!` : `${lv} Boss Exam — ${out.weighted}%`}</h2>
+      <p class="lead">${esc(out.reason)}</p>
+      <div class="ck-metrics">
+        <div class="ck-metric"><b>${out.sections.ctestPct}%</b><span>C-Test (40%)</span></div>
+        <div class="ck-metric"><b>${out.sections.eitPct}%</b><span>EIT (35%)</span></div>
+        <div class="ck-metric"><b>${out.sections.probePct}%</b><span>Cold Recall (25%)</span></div>
+      </div>
+      ${canCloud ? `<div class="card-note"><h3>Optional: AI CAF Writing Check</h3><p>${esc(exam.writeTask)}</p><textarea id="be-write" rows="3" lang="de" class="fluency-in" placeholder="Schreib hier 4–6 Sätze…"></textarea><div class="row"><button class="btn alt" id="be-ai-go" type="button">Grade writing (Gemini)</button></div><div id="be-ai-out"></div></div>` : ''}
+      <div class="row"><button class="btn" id="be-done" type="button">Back to Checkup</button></div>
+    </div>`;
+    $('be-done').onclick = () => { activeCheckup = null; drawCheckup(); };
+    if ($('be-ai-go')) $('be-ai-go').onclick = async () => {
+      const txt = $('be-write').value.trim(); if (!txt) return;
+      $('be-ai-go').disabled = true; $('be-ai-go').textContent = 'Grading…';
+      const { out: ai, fail } = await askTutor({ job: 'cefr', said: txt, task: exam.writeTask, level: lv });
+      if (fail) { $('be-ai-out').textContent = fail; $('be-ai-go').disabled = false; $('be-ai-go').textContent = 'Grade writing (Gemini)'; return; }
+      $('be-ai-out').innerHTML = `<p><b>CEFR estimate: ${esc(ai.cefr)}</b> · Task ${ai.scores.task}/5 · Syntax ${ai.scores.syntax}/5 · Accuracy ${ai.scores.accuracy}/5 · Range ${ai.scores.range}/5</p><p>${esc(ai.strengths)}</p><p><b>Fix first:</b> ${esc(ai.fixFirst)}</p>${ai.bestSentence ? `<p class="sol" lang="de">${esc(ai.bestSentence)}</p>` : ''}`;
+      if (ai.bestSentence && ai.bestEn) { keepOwn(S, ai.bestSentence, ai.bestEn, NOW()); save(); }
+    };
+  };
+  showCT();
+}
+
 /* ================= Views & Boot ================= */
 let toastT, viewNow = '';
-function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2300); }
+function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), Math.max(2300, 1000 + t.length * 55)); }
 /* Leaving Play keeps the card you were on, and coming back picks it up again. */
 let parked = null;
 const cardTerms = () => JSON.stringify([S.mode, S.focus, dayKey(), opt()]);
@@ -2578,12 +3242,36 @@ function enterPlay() {
   cur = p;
   if (!app.matches) p.root.querySelector('#answer')?.focus({ preventScroll: true });
 }
-const VIEW_NAMES = { play: 'Play', patterns: 'Patterns', read: 'Read', blitz: 'Blitz', words: 'Words', casual: 'Casual', texting: 'Texting', tables: 'Tables', progress: 'Progress' };
-const VIEWS = { play: enterPlay, patterns: drawPatterns, read: drawRead, blitz: drawDecks, words: drawWords, casual: () => drawCasual({ $, speak, known, wrow, toast, getVoice: () => voice, voices: deVoices, volume: () => S.set.vol > 0 ? S.set.vol / 100 : .4, drill: f => { S.focus = f; save(); playNow(); } }), texting: () => drawTexting({ $, speak, toast, getVoice: () => voice, voices: deVoices, ping: () => S.set.sound && tone(880, 0, .09, 'sine', .07) }), tables: drawTables, progress: drawProgress };
+const VIEW_NAMES = { play: 'Play', patterns: 'Patterns', read: 'Read', blitz: 'Blitz', words: 'Words', casual: 'Casual', texting: 'Texting', tables: 'Tables', progress: 'Progress', checkup: 'Checkup' };
+const VIEWS = { play: enterPlay, patterns: drawPatterns, read: drawRead, blitz: drawDecks, words: drawWords, casual: () => drawCasual({ $, speak, known, wrow, toast, getVoice: () => voice, voices: deVoices, volume: () => S.set.vol > 0 ? S.set.vol / 100 : .4, drill: f => { S.focus = f; save(); playNow(); } }), texting: () => drawTexting({ $, speak, toast, getVoice: () => voice, voices: deVoices, ping: () => S.set.sound && tone(880, 0, .09, 'sine', .07) }), tables: drawTables, progress: drawProgress, checkup: drawCheckup };
 $('go-texting').onclick = () => { location.hash = '#texting'; };
+if ($('blitz-fluency')) $('blitz-fluency').onclick = () => {
+  const curLv = LEVEL_ORDER[Math.min(4, Math.max(LEVEL_IDX[S.wordFloor] || 0, maxUnlockedLevelIdx(S)))];
+  const pPool = FLUENCY_PROMPTS.filter(p => p.level === curLv);
+  const pr = any(pPool.length ? pPool : FLUENCY_PROMPTS);
+  $('blitz-menu').hidden = true; $('blitz-run').hidden = false;
+  $('clock-row').hidden = document.querySelector('.race').hidden = true;
+  $('b-quit').textContent = 'All decks';
+  activeFluency = mountFluencySprint($('bcard'), {
+    preset: 'full', title: pr.title, prompt: pr.prompt, cues: pr.cues, level: pr.level,
+    askTutor: canCloud ? askTutor : null,
+    onSaveOwn: (de, en) => { keepOwn(S, de, en, NOW()); save(); toast('Saved to review!'); },
+    onFinish: ({ bestWpm, totalMins }) => {
+      S.fluency.runs = (S.fluency.runs || 0) + 1;
+      S.fluency.bestWpm = Math.max(S.fluency.bestWpm || 0, bestWpm);
+      S.fluency.lastAt = NOW();
+      addStrandMinutes(S, devId, 'f', totalMins);
+      reward(true, 40, 2); save(); hud();
+    },
+    onClose: () => { activeFluency = null; $('blitz-run').hidden = true; $('blitz-menu').hidden = false; drawDecks(); },
+  });
+};
 function route() {
   const v = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'play'; if (v === viewNow) return;
-  clearTimeout(cur?.timer); stopSpeechRec(); if (viewNow === 'blitz') stopRun(); if (viewNow === 'read' || readAudio) stopStoryAudio();
+  clearTimeout(cur?.timer); stopSpeechRec();
+  if (activeFluency) { activeFluency.destroy(); activeFluency = null; }
+  if (viewNow === 'checkup') activeCheckup = null;
+  if (viewNow === 'blitz') stopRun(); if (viewNow === 'read' || readAudio) stopStoryAudio();
   if (viewNow === 'play') { if (cur) cur.terms = cardTerms(); parked = cur; if ($('ds-stop')) $('ds-stop').hidden = true; }
   stopChat();
   const from = viewNow; cur = null; viewNow = HOST.view = v;
@@ -2597,9 +3285,9 @@ function route() {
   if (v === 'play') enterPlay(); else if (!app.matches || !drawn.has(v)) { VIEWS[v](); drawn.add(v); }
   prepNeighbours();
 }
-function refresh() { hud(); drawPrint(false); drawStrip(); if (viewNow !== 'blitz' && viewNow !== 'tables' && !(viewNow === 'play' && (cur?.card || cur?.making) && !cur.done)) VIEWS[viewNow]?.(); }
+function refresh() { hud(); drawPrint(false); drawStrip(); if (viewNow !== 'blitz' && viewNow !== 'tables' && !(viewNow === 'play' && (cur?.card || cur?.making || cur?.reading || cur?.done))) VIEWS[viewNow]?.(); }
 addEventListener('hashchange', route);
-Object.assign(HOST, { running: () => !!run && !run.over, draw: v => VIEWS[v](), route });
+Object.assign(HOST, { running: () => (!!run && !run.over) || !!activeCheckup || !!activeFluency, draw: v => VIEWS[v](), route });
 applyGraceIfNeeded(true);
 setSeg($('v-casual')); setSeg($('v-progress'));
 drawPrint(false); hud(); route();
