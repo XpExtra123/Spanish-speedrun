@@ -37,7 +37,10 @@ let r = tidy({ verdict: 'fix', better: 'Ich bin gestern nach Berlin gefahren.', 
 assert.equal(r.verdict, 'fix'); assert.equal(r.notes.length, 1); assert.equal(r.natural, ''); assert.equal(r.naturalEn, '');
 r = tidy({ verdict: 'fix', better: 'ich habe gestern nach berlin gefahren', notes: [n('Ich', 'ich')] }, c); assert.deepEqual([r.verdict, r.better, r.notes.length], ['perfect', '', 0]);
 assert.equal(tidy({ right: 'yes' }, { job: 'same' }), null); assert.deepEqual(tidy({ right: true, why: ' ok ' }, { job: 'same' }), { right: true, why: 'ok' });
-assert.equal(tidy({ en: '' }, { job: 'explain' }), null); assert.equal(tidy({ en: 'x', parts: [{ de: 'Er' }, { de: 'Er', en: 'he' }, { de: 'gang', en: 'went' }] }, { job: 'explain', text: 'Er ging.' }).parts.length, 1); // a misquoted piece is dropped
+assert.equal(tidy({ en: '' }, { job: 'explain' }), null); const parts = (text, ...de) => tidy({ en: 'x', parts: [{ de: 'Er' }, ...de.map(d => ({ de: d, en: 'e' }))] }, { job: 'explain', text }).parts.map(p => p.de);
+assert.deepEqual(parts('Er ging.', 'Er', 'gang.'), ['Er', 'ging.']); // a misquoted piece gets the book's words back
+assert.deepEqual(parts('aus unruhigen Träumen erwachte, fand er sich', 'aus unruhigem Träumen erwachte,', 'fand er sich'), ['aus unruhigen Träumen erwachte,', 'fand er sich']);
+assert.deepEqual(parts('Er ging nach Hause.', 'Er', 'something quite different and long', 'nach Hause.'), ['Er', 'nach Hause.']);
 assert.equal(tidy({ en: 'x', parts: [{ de: 'gehen', en: 'to go' }] }, { job: 'explain', text: 'Er ging.', word: 'ging' }).parts.length, 1); // but a word's dictionary form need not be in the sentence
 
 // only the site itself gets an answer
