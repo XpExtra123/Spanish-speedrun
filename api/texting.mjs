@@ -1,11 +1,7 @@
-// The texting simulator: plays one contact, answers the last text and marks its German.
-// Runs on Vercel AI Gateway with the project's own sign-in (OIDC), so there is no key to store.
-// Change the model with the TEXTING_MODEL environment variable (any id from https://ai-gateway.vercel.sh/v1/models).
-import { getVercelOidcToken } from '@vercel/oidc';
+// The texting simulator: plays one contact, answers the last text and marks its German. The AI itself is in _ai.mjs.
+import { ask, clip, handler, obj, same, str } from './_ai.mjs';
 
-const GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
-const MODEL = process.env.TEXTING_MODEL || 'openai/gpt-4.1', SPARE = 'openai/gpt-5.2'; // SPARE answers when the first is rate limited or down
-const MAX_TEXT = 400, MAX_HISTORY = 24, PER_MINUTE = 20;
+const MAX_TEXT = 400, MAX_HISTORY = 24;
 
 // The people live here, not in the browser, so the endpoint can't be used as a general chatbot.
 export const PEOPLE = {
@@ -22,8 +18,6 @@ const LEVELS = {
   native: 'Write exactly as you would to a German friend: slang, abbreviations, particles, dropped endings. One to three texts.',
 };
 
-const str = { type: 'string' };
-const obj = props => ({ type: 'object', additionalProperties: false, required: Object.keys(props), properties: props });
 const SCHEMA = obj({
   feedback: obj({
     verdict: { type: 'string', enum: ['perfect', 'good', 'fix', 'english'] },
@@ -59,9 +53,6 @@ feedback: about the user's LAST message only, for their German.
 This is texting. These are NOT mistakes, never mention them: lowercase nouns, missing commas or full stops, dropped "ich", abbreviations (vllt, kp, hdl, wmds), hab/geh/mach without -e, nix, ae/oe/ue/ss for ä/ö/ü/ß, emojis, short answers. Only claim a mistake you are sure of. A correct message must get "perfect", even if you would phrase it differently.${person === 'krueger' ? ' Saying "du" to Frau Krüger is a mistake worth a note.' : ''}`;
 }
 
-const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const same = (a, b) => { const f = s => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return f(a) === f(b); };
-
 /* Check the model's answer before it reaches the page: drop notes that quote something the user never wrote or that change nothing. */
 export function tidy(raw, said) {
   const pairs = (l, n) => (Array.isArray(l) ? l : []).map(x => ({ de: clip(x?.de, 400), en: clip(x?.en, 400) })).filter(x => x.de).slice(0, n);
@@ -84,45 +75,7 @@ export function readBody(b) {
   return { person, level, history };
 }
 
-const hits = new Map();
-function tooFast(ip) {
-  const now = Date.now(), l = (hits.get(ip) || []).filter(t => now - t < 60000);
-  l.push(now); hits.set(ip, l); if (hits.size > 500) hits.clear();
-  return l.length > PER_MINUTE;
-}
-const reply = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+/* The whole chat goes in as one script, so the model can't mistake its own older texts for the user's */
+export const script = ({ person, history }) => `THE CHAT SO FAR\n${history.map(m => `${m.me ? 'USER' : person.toUpperCase()}: ${m.text}`).join('\n')}\n\nThe last line is the user's new text. Answer it as ${person} and give feedback on that line only.`;
 
-export async function ask({ person, level, history }, token, model = MODEL) {
-  const res = await fetch(GATEWAY, {
-    method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model, max_tokens: 1500,
-      messages: [{ role: 'system', content: systemPrompt(person, level) }, ...history.map(m => ({ role: m.me ? 'user' : 'assistant', content: m.text }))],
-      response_format: { type: 'json_schema', json_schema: { name: 'reply', strict: true, schema: SCHEMA } },
-    }),
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw Object.assign(new Error(clip(data?.error?.message, 200) || 'gateway error'), { status: res.status });
-  return { raw: JSON.parse(data.choices[0].message.content), usage: data.usage };
-}
-
-export async function POST(request) {
-  // Only the site itself may call this: it spends the owner's AI credit.
-  const origin = request.headers.get('origin'), host = request.headers.get('x-forwarded-host') || request.headers.get('host');
-  let from = ''; try { from = new URL(origin).host; } catch { }
-  if (!from || from !== host) return reply(403, { error: 'origin' });
-  if (tooFast(request.headers.get('x-forwarded-for')?.split(',')[0] || 'local')) return reply(429, { error: 'busy' });
-  const body = readBody(await request.json().catch(() => null));
-  if (!body) return reply(400, { error: 'bad' });
-  try {
-    const token = process.env.AI_GATEWAY_API_KEY || await getVercelOidcToken();
-    const { raw } = await ask(body, token).catch(err => { if ([402, 403].includes(err?.status)) throw err; return ask(body, token, SPARE); });
-    const out = tidy(raw, body.history.at(-1).text);
-    return out ? reply(200, out) : reply(502, { error: 'failed' });
-  } catch (err) {
-    console.error('texting', err?.status || '', err?.message);
-    const error = err?.status === 429 ? 'busy' : [402, 403].includes(err?.status) ? 'credit' : 'failed';
-    return reply(error === 'busy' ? 429 : 502, { error });
-  }
-}
+export const POST = handler('texting', readBody, async body => tidy(await ask({ system: systemPrompt(body.person, body.level), input: script(body), schema: SCHEMA }), body.history.at(-1).text));

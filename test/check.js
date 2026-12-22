@@ -1,6 +1,6 @@
 // node test/check.js : checks patterns, words, stories, grammar labs, placement, and tens of thousands of generated cards.
 const fs = require('fs'), path = require('path'), js = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
-new Function('fail', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'prints.js', 'engine.js', 'learn.js', 'casual.js'].map(js).join('\n') + `
+new Function('fail', 'bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'prints.js', 'engine.js', 'learn.js', 'drills.js', 'books.js', 'casual.js'].map(js).join('\n') + `
 const bad = {}; const flag = (why, c) => { (bad[why] ??= new Set()).add(typeof c === 'string' ? c : c.key + ' | ' + c.q + ' | ' + JSON.stringify(c.opts || c.toks) + ' | ' + JSON.stringify(c.a)); };
 const ids = PATTERNS.map(p => p.id);
 ids.filter(i => !ROUTE.includes(i)).forEach(i => flag('not on the route', i));
@@ -40,7 +40,7 @@ const test = (c, p) => {
 let n = 0;
 for (const p of PATTERNS) { for (const t of [false, true]) for (let k = 0; k < (p.gen ? 350 : p.items.length * 6); k++, n++) test(patternCard(p, p.gen ? -1 : k % p.items.length, t, true), p); }
 for (const w of WORDS) for (let b = 0; b < 5; b++, n++) test(wordCard(w, b, { type: true, audio: true, speak: true }), null);
-// Every word must have a context example sentence, starting with story lines
+// Every single word is met in a sentence, starting with story lines
 {
   let fromStory = 0;
   for (const w of WORDS) {
@@ -212,6 +212,41 @@ if (!lookupWord('Freunden', STORIES[2])) flag('lookupWord dative pl', 'Freunden'
 if (!lookupWord('abfuhr', STORIES[3])) flag('lookupWord sep verb', 'abfuhr');
 if (!PAT[verbPatternId('sprechen')] || !PAT[verbPatternId('machen')] || !PAT[verbPatternId('können')]) flag('verbPatternId', 'missing');
 
+// Every word of every story has a meaning, and every note is really in its sentence
+for (const s of STORIES) for (const st of s.sentences) {
+  lineWords(st.de).forEach((t, k) => { if (!lookupIn(t, st.de, k, s)?.en) flag('story word without a meaning', s.id + ': ' + t); });
+  for (const [phrase, , tip] of st.notes || []) if (!tip || phrase.split(' ... ').some(half => !st.de.includes(half))) flag('story note not in its sentence', s.id + ': ' + phrase);
+}
+// What a word means in its sentence: split verbs, polite you, capitals at the start
+for (const [line, word, want] of [
+  ['Paul macht den Schirm auf.', 'macht', 'aufmachen = to open'], ['Paul macht den Schirm auf.', 'auf', 'aufmachen = to open'], ['Paul macht das Essen.', 'macht', 'machen = to do'],
+  ['Er kauft im Supermarkt ein und geht nach Hause.', 'kauft', 'einkaufen'], ['Er kauft im Supermarkt ein und geht nach Hause.', 'geht', 'gehen = to go'], ['Aber ziehen Sie bitte die Schuhe aus.', 'ziehen', 'ausziehen'],
+  ['Die Augen fielen ihr fast zu.', 'fielen', 'zufallen'], ['Das hängt vom Wetter ab.', 'hängt', 'depend'], ['Er hielt ihn und lief hin und her.', 'lief', 'laufen'], ['Der Tisch steht auf dem Teppich.', 'steht', 'stehen'],
+  ['Ich weiß es nicht.', 'weiß', 'wissen'], ['Der Schnee ist weiß.', 'weiß', 'white'], ['Zahlen Sie bar?', 'Zahlen', 'zahlen = to pay'], ['Die Zahlen sind falsch.', 'Zahlen', 'die Zahl'],
+  ['Haben Sie Zeit?', 'Sie', 'you (polite)'], ['Wo ist sie?', 'sie', 'she, her / they, them'], ['Das ist im Café.', 'Café', ''],
+]) { const k = lineWords(line).indexOf(word), hit = k < 0 ? null : lookupIn(word, line, k, null); if (k < 0 || want && !(hit?.base + ' = ' + hit?.en).includes(want)) flag('word in its sentence', line + ' ' + word + ': ' + hit?.base + ' = ' + hit?.en); }
+
+// The books: German and English line up, the numbers on the shelf are true, the pages hold everything once, and every word is explained
+{
+  const gloss = bookJson('words');
+  for (const [k, v] of Object.entries(gloss)) if (v.length !== 3 || !v[0] || !v[2] || !['', 'r', 'e', 's', 'p'].includes(v[1])) flag('bad book gloss', k);
+  for (const b of BOOKS) {
+    const t = bookJson(b.id), pages = bookPages(t), words = t.de.reduce((a, l) => a + l.split(/\\s+/).filter(x => /[A-Za-zÀ-ÿ]/.test(x)).length, 0);
+    if (t.de.length !== t.en.length || [...t.de, ...t.en].some(l => !l || l !== l.trim())) flag('book lines do not match', b.id);
+    if (t.de.length !== b.lines || words !== b.words) flag('book numbers are wrong', b.id + ' ' + t.de.length + ' lines, ' + words + ' words');
+    for (const list of [t.p, t.ch || []]) if (list.some((x, k) => !(x >= 0 && x < t.de.length) || k && x <= list[k - 1])) flag('book starts out of order', b.id);
+    if (pages[0][0] !== 0 || pages.at(-1)[1] !== t.de.length || pages.some(([from, to], k) => to <= from || k && from !== pages[k - 1][1])) flag('book pages leave a gap', b.id);
+    for (const c of t.ch || []) if (!pages.some(([from]) => from === c)) flag('chapter starts in the middle of a page', b.id + ' ' + c);
+    if (!LEVEL_ORDER.includes(b.lv) || !PRINTS.some(p => p.id === b.print) || !b.title || !b.en || !b.blurb) flag('bad book card', b.id);
+    t.de.forEach((l, i) => {
+      if (breaths(l).join(' ') !== l.replace(/\\s+/g, ' ')) flag('breaths lose a word', b.id + ' ' + i);
+      lineWords(l).forEach((w, k) => { if (!bookWord(w, gloss, l, k)?.en) flag('book word without a meaning', b.id + ': ' + w); });
+    });
+    for (const pg of pages.slice(0, 40)) { const c = bookCheck(t, pg); if (c.i < pg[0] || c.i >= pg[1] || !c.opts.includes(c.i) || c.opts.length < 3 || new Set(c.opts.map(k => t.en[k])).size !== c.opts.length) flag('bad page question', b.id + ' ' + pg); }
+  }
+  const S = { books: {} }; if (nextBook(S).id !== 'baeume') flag('nextBook', 'Kafka should come first'); S.books.gesetz = [9, 5, 9]; if (nextBook(S).id !== 'gesetz' || nextBook(S, 'gesetz').id === 'gesetz' || openBooks(S).length !== 1) flag('nextBook', 'an open book goes on');
+}
+
 // World focus & non-build safety checks
 for (const [wid] of WORLDS) {
   const wl = PATTERNS.filter(p => p.world === wid);
@@ -362,6 +397,71 @@ eq('placement all aced', scorePlacement({ A1: 2, A2: 2, B1: 2, B2: 2, C1: 2 }).l
   }
 }
 
+// Sentence practice: every item, in every way it can be asked
+{
+  const ids = l => l.map(x => x.id), all = { type: true, typeMore: true, audio: true, speak: true };
+  for (const [name, l] of [['bend', BENDS], ['everyday', REALS], ['reply', REPLIES], ['make', MAKES]]) { if (new Set(ids(l)).size !== l.length) flag('two sentence items share an id', name); if (l.some(x => LEVEL_IDX[x.level] === undefined)) flag('sentence item without a level', name); }
+  for (const b of BENDS) { if (b.steps.length < 4 || new Set(b.steps.map(s => s.de)).size !== b.steps.length) flag('bad bend', b.id); for (const [i, s] of b.steps.entries()) if (!s.en || i && !s.why || !/[.!?]$/.test(s.de)) flag('bend step incomplete', b.id + ': ' + s.de); }
+  for (const r of REPLIES) if (r.bad.length !== 2 || r.bad.some(b => !b.why || b.de === r.good.de) || !r.hear.en) flag('bad reply', r.id);
+  for (const r of REALS) if (!r.why || r.book === r.real) flag('bad everyday pair', r.id);
+  for (const m of MAKES) if (!m.task || !m.de || !m.en) flag('writing task without an example', m.id);
+  const own = { de: 'Ich trinke heute Abend noch einen Kaffee.', en: 'I am having a coffee tonight.', at: 1 };
+  for (const key of [...Object.keys(SENT), 'o:x']) for (const ws of [undefined, [1, 0, 0, 0, 0, 5, 9], [4, 0, 0, 0, 30, 5, 9]]) {
+    const st = { s: ws ? { [key]: ws } : {}, own: { x: own }, w: {}, p: {} };
+    const modes = key[0] === 'b' ? ['', 'build', 'type', 'speak', ...(ws ? ['hear', 'dict'] : [])] : key[0] === 'e' ? ['', 'meet', 'make', 'hear'] : key[0] === 'a' ? ['', 'pick', 'build', 'type', 'speak'] : ['', 'build', 'type', 'speak'];
+    for (const mode of modes) for (const step of key[0] === 'b' ? SENT[key].x.steps.map((_, i) => i) : [-1]) {
+      const c = sentCard(st, key, { ...all, mode, step }); n++; test(c, null);
+      if (c.src.t !== 's' || c.src.id !== key || !c.key.startsWith(key)) flag('sentence card has the wrong source', c);
+      if (c.kind === 'build') { const right = c.a[0].split(' ').length; if (right < 2) flag('sentence too short to build', c); }
+      if (c.from && c.from.de === bare(c.full)) flag('changed sentence is the same', c);
+      if (c.kind === 'speak' && c.from && !nothingNew(c.from.de, c.say) && judgeSpeech([c.from.de], c.a, c).ok) flag('saying the old sentence counts as right', c);
+      if (c.kind === 'type' && c.from && judge(c.from.de, c.a, c) === 'right') flag('typing the old sentence counts as right', c);
+    }
+    const quiet = sentCard(st, key, {}); test(quiet, null); if (quiet.hear || ['type', 'speak'].includes(quiet.kind)) flag('sentence card ignores the settings', quiet);
+  }
+  const dict = { src: { t: 's', id: 'b:x' } };
+  if (judge('ich habe keine zeit', ['Ich hab keine Zeit.'], dict) === 'wrong') flag('hab and habe should both count', 'typing');
+  if (judge('Ich habe keinen Zeit.', ['Ich hab keine Zeit.'], dict) !== 'wrong') flag('a wrong ending counts as right in a sentence', 'keinen');
+}
+// Which sentence comes next: a family is finished before anything else starts, all kinds take turns, and nothing is left out
+{
+  const st = { s: {}, w: {}, p: {}, own: {}, wordFloor: 'A1' }, met = { b: 0, a: 0, e: 0 }; let t = 1766000000000, open = '', left = 0;
+  for (let i = 0; i < 900; i++, t += 60000) {
+    const k = nextTalk(st, x => x === open && !isOpenBend(st, x), t, 99); if (!k) { flag('nothing to talk about', String(i)); break; }
+    if (left && k !== open) flag('a family was interrupted', open + ' by ' + k);
+    if (!st.s[k]) met[k[0]]++;
+    const c = sentCard(st, k, { type: true, audio: true, speak: true }); st.s[k] = reviewSent(st.s[k], c, 3, { recall: true, now: t }); open = k; left = isOpenBend(st, k) ? 1 : 0;
+    if (i === 60 && !(met.b >= 4 && met.a >= 8 && met.e >= 8)) flag('sentence kinds do not take turns', JSON.stringify(met));
+  }
+  if (Object.keys(st.s).length !== Object.keys(SENT).length) flag('some sentences never come up', Object.keys(SENT).filter(k => !st.s[k]).join());
+  if (nextTalk({ s: {}, own: {} }, () => false, t, 3)[0] === 'b') flag('a family starts with no room to finish it', 'room');
+  if (dueSents({ s: { 'o:gone': [1, 0, 0, 0, 0, 0], 'e:nope': [1, 0, 0, 0, 0, 0] }, own: { gone: { gone: 1 } } }, t).length) flag('a removed sentence is still due', 'own');
+}
+// The daily run: the plan adds up, and at least two cards in three are whole sentences
+{
+  for (const goal of [15, 30, 50, 100]) for (const due of [0, 4, 200]) { const p = dailyPlan(goal, due); if (p.review + p.fresh + p.talk !== goal || p.review > due || p.make < 1) flag('daily plan does not add up', goal + '/' + due); }
+  const { review, fresh, talk, make } = dailyPlan(30, 60), set = { type: true, audio: true, speak: true }, whole = c => !!(c.sent || c.contextDe || c.src.t === 'p' && bare(c.full).split(' ').length > 2), easy = PATTERNS.filter(p => p.level === 'A1'), learn = WORDS.filter(w => w.level === 'A1').slice(0, 200); let yes = 0, all = 0;
+  for (let k = 0; k < 100; k++) {
+    for (let i = 0; i < review; i++, all++) yes += whole(wordCard(any(learn), 1 + i % 4, set));
+    for (let i = 0; i < fresh; i++, all++) yes += whole(i % 3 === 2 ? patternCard(any(easy)) : wordCard(any(learn), i % 3, set)); // every third new card is grammar
+    yes += talk + make; all += talk + make;
+  }
+  const pct = Math.round(yes / all * 100); console.log('daily run, whole sentences: ' + pct + '%'); if (pct < 66) flag('daily run is not mostly sentences', pct + '%');
+}
+// Your own sentences: kept, asked again, removed for good, and the same on every device
+{
+  const now = 1766000000000, a = { s: {}, own: {}, made: {}, books: {} }, id = keepOwn(a, 'Ich lerne seit drei Wochen Deutsch.', 'I have been learning German for three weeks.', now);
+  if (!id || !a.own[id] || !a.s['o:' + id]) flag('own sentence not kept', String(id));
+  if (keepOwn(a, 'Ja.', 'Yes.', now)) flag('one word kept as a sentence', 'Ja.');
+  const b = JSON.parse(JSON.stringify(a)); dropOwn(a, id); b.s['e:' + REALS[0].id] = [2, now, now, 1, 3, 5]; b.books.k = [40, now, 40]; a.books.k = [12, now + 5, 55]; a.s['b:' + BENDS[0].id] = [1, now, now, 0, 1, 5, 2]; b.s['b:' + BENDS[0].id] = [1, now, now + 9, 0, 1, 5, 1];
+  for (const [x, y] of [[a, b], [b, a]]) { const m = {}; mergeSentences(m, x, y);
+    if (m.own[id].de || !m.own[id].gone) flag('removed sentence comes back after syncing', id); if (!m.s['e:' + REALS[0].id]) flag('sentence memory lost in syncing', 'e'); if (m.s['b:' + BENDS[0].id][6] !== 2) flag('steps of a family lost in syncing', 'b'); if (String(m.books.k) !== String([12, now + 5, 55])) flag('place in the book lost in syncing', String(m.books.k)); }
+  for (let i = 0; i < OWN_MAX + 5; i++) keepOwn(a, 'Das ist Satz Nummer ' + i + '.', 'This is sentence ' + i + '.', now + i);
+  if (Object.values(a.own).filter(x => x.de).length > OWN_MAX) flag('own sentences grow without end', 'own');
+  const made = {}; let last = ''; for (let i = 0; i < MAKES.length + 3; i++) { const m = nextMake({ made, w: {}, p: {}, wordFloor: 'A1' }, [], 1); if (!m || m.id === last) { flag('writing task repeats', String(m?.id)); break; } made[last = m.id] = now + i; }
+  if (nextMake({ made: {}, w: {}, p: {} }, ['r Hund'], 0).id !== 'w:r Hund') flag('writing task ignores the word of the day', 'Hund');
+}
+
 // Rivals, ink and unlocks
 for (const id of RIVALS.flat()) if (!PAT[id]) flag('rival does not exist', id);
 {
@@ -410,4 +510,4 @@ for (let s = 1; s <= TOTAL_EDITIONS; s++) {
 console.log(PATTERNS.length + ' patterns, ' + WORDS.length + ' words, ' + STRONG.length + ' strong verbs, ' + STORIES.length + ' stories, ' + PRINTS.length + ' prints, ' + n + ' cards checked');
 for (const [k, v] of Object.entries(bad)) console.log('\\n' + k + ' (' + v.size + ')\\n  ' + [...v].slice(0, 12).join('\\n  '));
 if (Object.keys(bad).length) process.exitCode = 1; else console.log('All good.');
-`)();
+`)(null, id => JSON.parse(fs.readFileSync(path.join(__dirname, '../books', id + '.json'), 'utf8')));

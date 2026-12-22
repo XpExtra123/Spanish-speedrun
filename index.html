@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>German Speedrun</title>
-<meta name="description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 16 interactive graded stories, live declension & verb labs, 13 blitz decks, illustrated German woodblock prints, and private cloud sync.">
+<meta name="description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 28 graded stories, Grimm and Kafka in the original, live declension & verb labs, 13 blitz decks, illustrated German woodblock prints, and private cloud sync.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,18 +14,18 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:title" content="German Speedrun">
-<meta property="og:description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 16 interactive graded stories, and illustrated woodblock prints.">
+<meta property="og:description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 28 graded stories, Grimm and Kafka in the original, and illustrated woodblock prints.">
 <meta property="og:url" content="https://german-speedrun.vercel.app">
 <meta property="og:image" content="https://german-speedrun.vercel.app/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="German Speedrun">
-<meta name="twitter:description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 16 interactive graded stories, and illustrated woodblock prints.">
+<meta name="twitter:description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 28 graded stories, Grimm and Kafka in the original, and illustrated woodblock prints.">
 <meta name="twitter:image" content="https://german-speedrun.vercel.app/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&family=Vollkorn:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&family=Vollkorn:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="css/texting.css">
 </head>
@@ -60,9 +60,9 @@
         <div class="pills" id="mode-bar" role="group" aria-label="Practice mode"></div>
         <div class="acts">
           <button class="plain" id="unfocus" type="button" hidden>Back to the mix</button>
-          <button class="plain bm-btn" id="bm-btn" type="button" aria-pressed="false" title="Bookmark this card (B)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/></svg><span>Save</span></button>
-          <button class="plain" id="hint-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.200 1 2V18h6v-1.400c0-.8.3-1.400 1-2A6.500 6.500 0 0 0 12 3z"/></svg><span>Hint</span> <kbd>H</kbd></button>
-          <button class="plain" id="rule" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.700-5-2-9-2v14c4 0 7 .3 9 2 2-1.700 5-2 9-2V4c-4 0-7 .3-9 2zM12 6v14"/></svg><span>Rule</span> <kbd>E</kbd></button>
+          <button class="plain bm-btn" id="bm-btn" type="button" aria-pressed="false" title="Bookmark this card (B)" aria-label="Save this card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/></svg><span>Save</span></button>
+          <button class="plain" id="hint-btn" type="button" title="Hint (H)" aria-label="Hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.200 1 2V18h6v-1.400c0-.8.3-1.400 1-2A6.500 6.500 0 0 0 12 3z"/></svg><span>Hint</span> <kbd>H</kbd></button>
+          <button class="plain" id="rule" type="button" title="The rule (E)" aria-label="The rule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.700-5-2-9-2v14c4 0 7 .3 9 2 2-1.700 5-2 9-2V4c-4 0-7 .3-9 2zM12 6v14"/></svg><span>Rule</span> <kbd>E</kbd></button>
         </div>
       </div>
       <div class="legend" id="legend" hidden>
@@ -117,7 +117,7 @@
   <section class="view" id="v-read" hidden>
     <div class="band" id="read-shelf">
       <h1>Read</h1>
-      <p class="lead">Short stories from A1 to C1. Answer the questions at the end and the picture gets its full colour.</p>
+      <p class="lead">Short stories from A1 to C1, then the Brothers Grimm and Kafka in the original German. Tap any word to see what it means.</p>
       <div class="filters"><div class="pills" id="read-levels"></div></div>
       <div id="story-grid" class="story-grid box"></div>
     </div>
@@ -211,9 +211,13 @@
 <script src="js/words.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/examples.js"></script>
+<script src="js/meet.js"></script>
+<script src="js/sentences.js"></script>
 <script src="js/prints.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/learn.js"></script>
+<script src="js/drills.js"></script>
+<script src="js/books.js"></script>
 <script src="js/casual.js"></script>
 <script src="js/texting.js"></script>
 <script src="js/shell.js"></script>

@@ -50,7 +50,27 @@ function levenshtein(a, b) {
   }
   return prev[n];
 }
+/* Whole sentences you make yourself. Spoken and written forms are the same thing (hab, habe; geht's, geht es; was, etwas),
+   a slip of the finger passes, but a wrong ending is a wrong ending: that is what the exercise is about. */
+const TALK_WORDS = { etwas: 'was', gerne: 'gern', alleine: 'allein', selber: 'selbst', drauf: 'darauf', drueber: 'darueber', nen: 'einen', ne: 'eine', aufs: 'auf das', ans: 'an das', ins: 'in das' };
+function talkForm(s, loose = true) {
+  const t = longRaw(String(s).replace(/[’`´]/g, "'")).replace(/'(?=s\b)/g, '').replace(/['"„“”…–-]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+  if (!loose) return t.join(' ');
+  const out = t.map(w => TALK_WORDS[w] || w.replace(/^(geht|gibt|hab|hat|wird|war|mach|kann|soll|wenn|sag|er|ich)s$/, '$1 es')).join(' ').split(' ');
+  return out.map((w, i) => w.length > 3 && w.endsWith('e') && (out[i - 1] === 'ich' || out[i + 1] === 'ich') ? w.slice(0, -1) : w).join(' ');
+}
+const ENDING_WORD = /^((d|m|s|k)?ein(e[mnrs]?)?|d(er|ie|as|en|em|es)|(uns|eu)e?re?[mnrs]?|ihre?[mnrs]?|ihn(en)?|ihm|(m|d|s)ich|(m|d)ir|(wel|die|je)(che)?s?e?[rnms]?)$/;
+function judgeSent(typed, accepted, card) {
+  const loose = card.talk !== false, t = talkForm(typed, loose), forms = accepted.map(a => talkForm(a, loose)), flat = s => s.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+  if (!t) return 'wrong';
+  if (forms.includes(t)) return 'right';
+  if (forms.some(a => flat(a) === flat(t))) return 'umlaut';
+  const raw = cleanText(typed).split(' '), a = t.split(' ');
+  const slip = (x, y, i) => x === y || (y.length >= 4 && levenshtein(x, y) <= 1 && !ENDING_WORD.test(x) && !(a.length === raw.length && lookupWord(/^[A-ZÄÖÜ]/.test(y) ? x[0].toUpperCase() + x.slice(1) : raw[i])));
+  return forms.some(f => { const b = f.split(' '); return b.length === a.length && b.every((y, i) => slip(a[i], y, i)) && b.filter((y, i) => y !== a[i]).length <= Math.max(1, Math.floor(b.length / 5)); }) ? 'typo' : 'wrong';
+}
 function judge(typed, accepted, card = null) {
+  if (card?.src?.t === 's') return judgeSent(typed, accepted, card);
   const keep = needsArt(accepted), lf = keep ? longRaw : longForm, fl = keep ? foldRaw : fold;
   if (!keep && card?.g && ART[card.g]) {
     const m = cleanText(typed).match(/^(der|die|das)\s+(.+)$/);
@@ -76,6 +96,7 @@ function judgeSpeech(transcripts, accepted, card = null) {
   const list = (Array.isArray(transcripts) ? transcripts : [transcripts]).filter(Boolean);
   if (!list.length) return { ok: false, best: '' };
   const acc = (Array.isArray(accepted) ? accepted : [accepted]).filter(Boolean);
+  const must = card?.src?.t === 's' ? [...String(card.full || '').matchAll(/\*(.+?)\*/g)].flatMap(m => fold(speechNorm(m[1])).split(' ')).filter(Boolean) : []; // the part that was meant to change has to be heard
   for (const raw of list) {
     const t = speechNorm(raw);
     if (!t) continue;
@@ -86,6 +107,7 @@ function judgeSpeech(transcripts, accepted, card = null) {
       const aNorm = speechNorm(a);
       if (fold(t) === fold(aNorm) || foldRaw(t) === foldRaw(aNorm)) return { ok: true, best: raw.trim() };
       const aToks = fold(aNorm).split(' ').filter(Boolean);
+      if (must.some(w => !tToks.includes(w))) continue;
       if (aToks.length >= 2) {
         let hits = 0;
         for (const w of aToks) if (tToks.some(tw => tw === w || (w.length >= 5 && levenshtein(tw, w) <= 1))) hits++;
@@ -119,6 +141,7 @@ function typingNudge(typed, accepted, card) {
     }
     return '';
   }
+  if (card?.src?.t === 's' || card?.sent) return ''; // a whole sentence: the reason under it says more than its first letters
   const lf = needsArt(accepted) ? longRaw : longForm, lt = lf(typed);
   if (lt.length >= 4) {
     const stemMatch = accepted.some(a => {
@@ -493,6 +516,11 @@ function explainMiss(card, chosen, pattern) {
 /* ---------- Progressive Hints (non-spoiler clue + decoy elimination) ---------- */
 function getHint(card, pattern) {
   const elim = [];
+  if (card.src?.t === 's' && card.kind !== 'pick') {
+    const n = card.a[0].split(' ').length, first = card.a[0].split(' ')[0].replace(/[.,!?]/g, '');
+    return { text: `${card.why ? card.why + ' ' : ''}Starts with “${first}”, ${n} words.`, elim };
+  }
+  if (card.src?.t === 's' && card.line) return { text: `They said: “${card.line.de}”`, elim };
   if ((card.kind === 'pick') && Array.isArray(card.opts) && card.opts.length >= 4) {
     const wrongs = card.opts.map((o, i) => o === card.a ? -1 : i).filter(i => i >= 0);
     elim.push(...shuffle(wrongs).slice(0, card.opts.length >= 4 ? 1 : 0));
@@ -778,7 +806,7 @@ for (const w of WORDS) w.long = (['Texting', 'Text abbreviations'].includes(w.th
 const sayOf = w => w.long || withArt(w);
 const withArt = w => (ART[w.g] ? ART[w.g] + ' ' : w.g === 'p' ? 'die ' : '') + w.de;
 
-/* ---------- Words in context: stories first, then patterns, then curated & grammar-safe templates ---------- */
+/* ---------- Words in context: written for the word (js/meet.js), then stories, patterns and curated sentences. No sentence beats a stiff one, so a word may have none. ---------- */
 const ESC_RE = s => s.replace(/[.*+?^$|()[\]\\{}]/g, '\\$&');
 function blankMatch(sentence, match) {
   if (!sentence || !match) return null;
@@ -839,14 +867,15 @@ function buildWordExamples() {
     map[id] = { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source, fromStory };
   };
 
+  // 0. Sentences written for exactly this word (js/meet.js) beat everything that turns up by accident
+  const mine = typeof MEET !== 'undefined' ? MEET : {};
   // 1. Stories first!
   if (typeof STORIES !== 'undefined') {
     for (const s of STORIES) {
       for (const st of s.sentences) {
-        const toks = st.de.match(/[A-Za-zÄÖÜäöüß]+/g) || [];
-        for (const tok of toks) {
-          const hit = lookupWord(tok, s);
-          if (hit?.word) put(hit.word.id, st.de, st.en, tok, s.title, true);
+        for (const [n, tok] of lineWords(st.de).entries()) {
+          const hit = lookupIn(tok, st.de, n, s);
+          if (hit?.word && !hit.sep && LEVEL_IDX[s.level] - LEVEL_IDX[hit.word.level] < 2) put(hit.word.id, st.de, st.en, tok, s.title, true);
         }
         for (const w of WORDS) {
           if (w.de.includes(' ') && !w.de.includes('...') && st.de.toLowerCase().includes(w.de.toLowerCase()) && blankMatch(st.de, w.de)) {
@@ -868,10 +897,9 @@ function buildWordExamples() {
           if (m) de = m[1] + m[2].split('/')[0] + m[3];
         } else if (x.k === 'fix' && en) de = x.right;
         if (!de || !en || de.length < 12) continue;
-        const toks = de.match(/[A-Za-zÄÖÜäöüß]+/g) || [];
-        for (const tok of toks) {
-          const hit = lookupWord(tok, null);
-          if (hit?.word && !map[hit.word.id]) put(hit.word.id, de, en, tok, '', false);
+        for (const [n, tok] of lineWords(de).entries()) {
+          const hit = lookupIn(tok, de, n, null);
+          if (hit?.word && !hit.sep && !map[hit.word.id]) put(hit.word.id, de, en, tok, '', false);
         }
       }
     }
@@ -885,156 +913,9 @@ function buildWordExamples() {
     if (hit) put(w.id, hit[0], hit[1], hit[2] || w.de, '', false);
   }
 
-  // 4. Grammar-safe, theme-tailored sentences for all remaining nouns, verbs & adjectives
-  const shortEn = en => en.split(',')[0].replace(/\s*\(.*?\)/g, '').trim();
-  const cap1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-  const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
-  const FEEL_THEMES = new Set(['Feelings and character', 'Body and health', 'Work and school', 'Hobbies, sport and music']);
-  const COLOR_WORDS = new Set(['rot', 'blau', 'grün', 'gelb', 'schwarz', 'weiß', 'grau', 'braun', 'rosa', 'bunt']);
-  const FOOD_ADJ = new Set(['frisch', 'roh', 'bitter', 'sauer', 'süß', 'salzig', 'lecker', 'köstlich', 'würzig', 'mild', 'knusprig', 'fettig', 'scharf']);
-  const PERSON_ADJ = new Set(['müde', 'krank', 'gesund', 'glücklich', 'traurig', 'nett', 'freundlich', 'satt', 'betrunken', 'nüchtern', 'wach', 'blind', 'taub', 'berühmt', 'beliebt']);
-
-  for (const w of WORDS) {
-    if (map[w.id] || !w.framed) continue;
-    const h = hash(w.id), g0 = shortEn(w.en);
-    if (w.pos === 'n') {
-      const art = ART[w.g] || 'die', Art = cap1(art), pl = w.g === 'p', be = pl ? 'sind' : 'ist', enBe = pl ? 'are' : 'is';
-      const th = w.theme;
-      let de, en;
-      if (th === 'Food and drink') {
-        const opts = [
-          [`${Art} ${w.de} ${be} heute wirklich frisch.`, `The ${g0} ${enBe} really fresh today.`],
-          [`Schmeckt ${art} ${w.de} dir gut?`, `Does the ${g0} taste good to you?`],
-          [`Hier ${be} ${art} ${w.de} für das Essen.`, `Here ${enBe} the ${g0} for the meal.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Home') {
-        const opts = [
-          [`${Art} ${w.de} ${be} in unserer Wohnung.`, `The ${g0} ${enBe} in our flat.`],
-          [`Wo ${be} ${art} ${w.de}?`, `Where ${enBe} the ${g0}?`],
-          [`${Art} ${w.de} ${be} sauber und ordentlich.`, `The ${g0} ${enBe} clean and tidy.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'People and family') {
-        const opts = [
-          [`${Art} ${w.de} ${be} heute zu Besuch.`, `The ${g0} ${enBe} visiting today.`],
-          [`${Art} ${w.de} ${be} sehr freundlich.`, `The ${g0} ${enBe} very friendly.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Clothes') {
-        const opts = [
-          [`${Art} ${w.de} ${pl ? 'passen' : 'passt'} mir sehr gut.`, `The ${g0} ${pl ? 'fit' : 'fits'} me very well.`],
-          [`${Art} ${w.de} ${be} neu und bequem.`, `The ${g0} ${enBe} new and comfortable.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Time') {
-        de = `${Art} ${w.de} vergeht immer sehr schnell.`;
-        en = `The ${g0} always passes very quickly.`;
-      } else if (th === 'Town and travel' || th === 'Travel, trains and emergencies') {
-        const opts = [
-          [`Unterwegs ${be} ${art} ${w.de} sehr wichtig.`, `On the road the ${g0} ${enBe} very important.`],
-          [`Wo ${be} ${art} ${w.de} genau?`, `Where exactly ${enBe} the ${g0}?`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Body and health') {
-        de = `Für die Gesundheit ${be} ${art} ${w.de} wichtig.`;
-        en = `For health, the ${g0} ${enBe} important.`;
-      } else if (th === 'Nature and animals') {
-        const opts = [
-          [`In der Natur ${be} ${art} ${w.de} oft zu sehen.`, `In nature the ${g0} ${enBe} often seen.`],
-          [`Draußen ${be} ${art} ${w.de} ganz in der Nähe.`, `Outside the ${g0} ${enBe} quite nearby.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Kitchen and cooking') {
-        const opts = [
-          [`In der Küche ${be} ${art} ${w.de} immer griffbereit.`, `In the kitchen the ${g0} ${enBe} always at hand.`],
-          [`Für dieses Rezept ${be} ${art} ${w.de} wichtig.`, `For this recipe the ${g0} ${enBe} important.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Hobbies, sport and music') {
-        de = `In der Freizeit ${be} ${art} ${w.de} sehr beliebt.`;
-        en = `In free time the ${g0} ${enBe} very popular.`;
-      } else if (th === 'Technology and digital life') {
-        const opts = [
-          [`Im Alltag ${be} ${art} ${w.de} sehr nützlich.`, `In everyday life the ${g0} ${enBe} very useful.`],
-          [`Hier funktioniert ${art} ${w.de} zuverlässig.`, `Here the ${g0} works reliably.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Science, space and nature') {
-        de = `In der Forschung ${be} ${art} ${w.de} ein wichtiges Thema.`;
-        en = `In research the ${g0} ${enBe} an important topic.`;
-      } else if (th === 'Politics, law and journalism' || th === 'Media and society') {
-        const opts = [
-          [`In den Nachrichten ${be} ${art} ${w.de} heute ein großes Thema.`, `In the news the ${g0} ${enBe} a big topic today.`],
-          [`${Art} ${w.de} ${pl ? 'spielen' : 'spielt'} in der Gesellschaft eine wichtige Rolle.`, `The ${g0} ${pl ? 'play' : 'plays'} an important role in society.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else if (th === 'Academic and argumentation' || th === 'Grown-up German' || th === 'Ideas and abstract nouns') {
-        const opts = [
-          [`${Art} ${w.de} ${pl ? 'spielen' : 'spielt'} in dieser Diskussion eine große Rolle.`, `The ${g0} ${pl ? 'play' : 'plays'} a major role in this discussion.`],
-          [`${Art} ${w.de} ${be} für das Verständnis entscheidend.`, `The ${g0} ${enBe} decisive for understanding.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else {
-        const opts = [
-          [`${Art} ${w.de} ${be} heute besonders wichtig.`, `The ${g0} ${enBe} especially important today.`],
-          [`Hier ${be} ${art} ${w.de}.`, `Here ${enBe} the ${g0}.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      }
-      put(w.id, de, en, w.de, '', false);
-    } else if (w.pos === 'v') {
-      const verbEn = g0.replace(/^to /, '');
-      let de, en, mTok = w.de;
-      if (w.de.startsWith('sich ')) {
-        const core = w.de.slice(5);
-        de = `Man sollte ${w.de}.`;
-        en = `One should ${verbEn}.`;
-        mTok = core;
-      } else if (w.theme === 'Kitchen and cooking') {
-        de = `Heute Abend wollen wir zusammen ${w.de}.`;
-        en = `Tonight we want to ${verbEn} together.`;
-      } else if (w.theme === 'Technology and digital life') {
-        de = `Du kannst das hier einfach ${w.de}.`;
-        en = `You can easily ${verbEn} that here.`;
-      } else if (w.theme === 'Academic and argumentation' || w.theme === 'Grown-up German' || w.theme === 'Politics, law and journalism') {
-        const opts = [
-          [`In diesem Text sollte man das genau ${w.de}.`, `In this text one should ${verbEn} that carefully.`],
-          [`Wir müssen diesen Punkt klar ${w.de}.`, `We have to ${verbEn} this point clearly.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      } else {
-        const opts = [
-          [`Heute möchte ich ${w.de}.`, `Today I would like to ${verbEn}.`],
-          [`Wir können das morgen ${w.de}.`, `We can ${verbEn} that tomorrow.`],
-          [`Am Wochenende wollen wir ${w.de}.`, `At the weekend we want to ${verbEn}.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      }
-      put(w.id, de, en, mTok, '', false);
-    } else {
-      let de, en;
-      if (COLOR_WORDS.has(w.de)) {
-        de = `Meine neue Jacke ist ${w.de}.`;
-        en = `My new jacket is ${g0}.`;
-      } else if (FOOD_ADJ.has(w.de)) {
-        de = `Das Essen ist heute besonders ${w.de}.`;
-        en = `The food is especially ${g0} today.`;
-      } else if (FEEL_THEMES.has(w.theme) || PERSON_ADJ.has(w.de)) {
-        de = `Sie wirkt heute sehr ${w.de}.`;
-        en = `She seems very ${g0} today.`;
-      } else if (w.level === 'B2' || w.level === 'C1') {
-        de = `Dieses Argument ist wirklich ${w.de}.`;
-        en = `This argument is really ${g0}.`;
-      } else {
-        const opts = [
-          [`Das ist heute wirklich ${w.de}.`, `That is really ${g0} today.`],
-          [`Diese Idee ist sehr ${w.de}.`, `This idea is very ${g0}.`],
-        ];
-        [de, en] = opts[h % opts.length];
-      }
-      put(w.id, de, en, w.de, '', false);
-    }
+  for (const [id, [marked, en]] of Object.entries(mine)) {
+    const at = marked.indexOf('*'), to = marked.indexOf('*', at + 1), de = marked.replace(/\*/g, '');
+    if (WORD[id] && at >= 0 && to > at) map[id] = { de, en, match: marked.slice(at + 1, to), marked, q: marked.slice(0, at) + '___' + marked.slice(to + 1), source: '', fromStory: false, own: true };
   }
   return map;
 }
@@ -1061,6 +942,7 @@ function sentDecoys(w, ex) {
   return [...overlap, ...near.slice(0, 2), ...shuffle(pool).slice(0, 3)].map(e => e.en);
 }
 
+const chip = s => esc(s).replace(/^(der|die|das)(?= )/, m => `<i class="chip ${{ der: 'r', die: 'e', das: 's' }[m]}">${m}</i>`);
 function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, tap = false, forceMode = '' } = {}) {
   const ex = getWordExample(w), phrase = w.pos === 'p';
   const c = { key: 'w:' + w.id, src: { t: 'w', id: w.id }, kind: 'pick', say: sayOf(w), full: withArt(w) + (w.pl && w.pl !== '-' ? `, die ${w.pl}` : ''), en: w.en, g: w.g, sub: '', example: ex };
@@ -1079,17 +961,18 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
 
   let modes;
   if (box <= 0) {
-    modes = [looksEnglish(w) && !phrase ? 'en' : 'de'];
+    // First meeting: inside a sentence people say. A word that looks like its English is guessed the other way round, into the gap.
+    modes = [canCloze && nToks >= 2 ? looksEnglish(w) ? 'gap' : 'meet' : looksEnglish(w) && !phrase ? 'en' : 'de'];
   } else if (box === 1) {
     // Second meeting, a few cards after the first: pull it out of memory instead of recognising it again.
-    modes = [...(canTypeWord ? ['type', 'type', ...(typeMore ? ['type'] : []), ...(canCloze ? ['cloze'] : [])] : []), ...(canBuild ? ['sbuild'] : [])];
+    modes = [...(canCloze ? ['cloze', 'cloze'] : []), ...(canBuild ? ['sbuild', 'sbuild'] : []), ...(canTypeWord ? ['type', ...(typeMore ? ['type'] : [])] : [])];
     if (!modes.length) modes = ['en', ...(isNoun ? ['art'] : [])];
   } else if (box === 2) {
     modes = [
-      ...(canTypeWord ? ['type', 'type'] : canBuild ? [] : ['en']),
-      ...(canCloze ? ['cloze', 'cloze'] : []),
+      ...(canTypeWord ? ['type'] : canBuild ? [] : ['en']),
+      ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []),
       ...(canBuild ? ['sbuild', 'sbuild'] : []),
-      ...(canHearSent ? ['shear'] : canDictate ? ['dictate'] : audio && !canTypeWord ? ['hear'] : []),
+      ...(canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio && !canTypeWord ? ['hear'] : []),
       ...(canSpeakWord ? ['speak'] : []),
       ...(isNoun ? ['art'] : []),
       ...(canPl ? ['pl'] : []),
@@ -1100,8 +983,8 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
       ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []),
       ...(canBuild ? ['sbuild', 'sbuild', 'sbuild'] : []),
       ...(canDictSent ? ['sdict', 'sdict'] : canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio ? ['hear'] : []),
-      ...(canTypeWord ? ['type', 'type'] : canBuild ? [] : ['en']),
-      ...(canSpeakWord ? ['speak', 'speak'] : []),
+      ...(canTypeWord ? ['type'] : canBuild ? [] : ['en']),
+      ...(canSpeakWord ? ['speak'] : []),
       ...(isNoun && !canTypeWord ? ['art'] : []),
       ...(canPl ? ['pl'] : []),
     ];
@@ -1113,6 +996,13 @@ function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, s
 
   if (mode === 'de') {
     Object.assign(c, { ask: 'What does it mean?', dir: 'de-en', q: withArt(w), opts: few(w.en, lookalikes(w, 'en')), a: w.en, contextDe: phrase ? '' : ex?.marked || '' });
+  }
+  if (mode === 'meet') {
+    const form = isNoun ? withArt(w) + (canPl ? `, die ${w.pl}` : '') : cleanText(ex.match) !== cleanText(w.de) ? withArt(w) : '';
+    Object.assign(c, { ask: 'What does the marked word mean?', dir: 'de-en', q: ex.de, marked: ex.marked, sub: form ? chip(form) : '', opts: few(w.en, lookalikes(w, 'en')), a: w.en, say: ex.de, sent: true });
+  }
+  if (mode === 'gap') {
+    Object.assign(c, { ask: 'Complete the sentence', q: ex.q, sub: esc(ex.en), opts: few(ex.match, lookalikes(w, 'de', 4).filter(d => cleanText(d) !== cleanText(ex.match))), a: ex.match, full: ex.marked, say: ex.de, sent: true });
   }
   if (mode === 'hear') {
     Object.assign(c, { ask: 'Listen. What did you hear?', dir: 'de-en', q: '', hear: true, opts: few(w.en, lookalikes(w, 'en')), a: w.en });
@@ -1295,6 +1185,20 @@ function hydrateBaseDev(state) {
   }
   return state;
 }
+/* Sentences: remembered like words (plus how many steps of a bend you have seen), the ones you wrote yourself, what you have written about,
+   and your place in each book as [sentence, when, furthest]. The same function is in api/progress.mjs. */
+function mergeSentences(s, a, b) {
+  const keys = k => new Set([...Object.keys(a[k] || {}), ...Object.keys(b[k] || {})]);
+  s.s = {}; s.own = {}; s.made = {}; s.books = {};
+  for (const k of keys('s')) {
+    const x = a.s?.[k], y = b.s?.[k], late = !x ? y : !y ? x : (y[2] || 0) > (x[2] || 0) ? y : x, out = [...late];
+    if (x && y) { out[3] = Math.max(x[3] || 0, y[3] || 0); const seen = Math.max(x[6] || 0, y[6] || 0); if (seen) out[6] = seen; }
+    s.s[k] = out;
+  }
+  for (const k of keys('own')) { const x = a.own?.[k], y = b.own?.[k]; s.own[k] = { ...(!x ? y : !y ? x : y.gone ? y : x) }; }
+  for (const k of keys('made')) s.made[k] = Math.max(a.made?.[k] || 0, b.made?.[k] || 0);
+  for (const k of keys('books')) { const x = a.books?.[k] || [0, 0, 0], y = b.books?.[k] || [0, 0, 0], late = (y[1] || 0) > (x[1] || 0) ? y : x; s.books[k] = [late[0] || 0, late[1] || 0, Math.max(x[2] || 0, y[2] || 0)]; }
+}
 function mergeStates(aRaw, bRaw) {
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   const a = hydrateBaseDev(clone(aRaw)), b = hydrateBaseDev(clone(bRaw));
@@ -1384,6 +1288,7 @@ function mergeStates(aRaw, bRaw) {
       s.w[wid] = [...base]; if (maxMiss > 0) s.w[wid][3] = maxMiss;
     }
   }
+  mergeSentences(s, a, b);
 
   const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
   for (const k of ['fit', 'rw', 'ink']) if ((late[k] ?? early[k]) !== undefined) s[k] = late[k] ?? early[k];
@@ -1415,7 +1320,7 @@ function mergeStates(aRaw, bRaw) {
   if (a.daily || b.daily) {
     const da = a.daily, db = b.daily;
     if (da && db && da.day === db.day) {
-      const stageOrder = { review: 0, new: 1, story: 2, done: 3 };
+      const stageOrder = { review: 0, new: 1, talk: 2, make: 3, story: 4, done: 5 };
       const st = (stageOrder[da.stage] ?? 0) >= (stageOrder[db.stage] ?? 0) ? da.stage : db.stage;
       s.daily = {
         day: da.day,
@@ -1424,6 +1329,7 @@ function mergeStates(aRaw, bRaw) {
         reviewTarget: Math.max(da.reviewTarget || 0, db.reviewTarget || 0),
         newDone: Math.max(da.newDone || 0, db.newDone || 0),
         newTarget: Math.max(da.newTarget || 0, db.newTarget || 0),
+        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
         storyId: da.storyId || db.storyId || '',
         storyDone: !!(da.storyDone || db.storyDone),
         storyScore: Math.max(da.storyScore || 0, db.storyScore || 0),
@@ -1453,11 +1359,11 @@ const FUNC_WORDS = {
   den: ['den', '', 'the (masc. acc / plural dat)'], dem: ['dem', '', 'the (masc/neut. dat)'], des: ['des', '', 'of the (masc/neut. gen)'],
   ein: ['ein', '', 'a, an (masc/neut)'], eine: ['eine', '', 'a, an (fem)'], einen: ['einen', '', 'a, an (masc. acc)'], einem: ['einem', '', 'a, an (dat)'], einer: ['einer', '', 'a, an (fem. dat/gen)'], eines: ['eines', '', 'of a (gen)'],
   kein: ['kein', '', 'no, not a'], keine: ['keine', '', 'no, not a (fem/pl)'], keinen: ['keinen', '', 'no, not a (masc. acc)'], keinem: ['keinem', '', 'no (dat)'], keiner: ['keiner', '', 'no (fem. dat/gen)'],
-  ich: ['ich', '', 'I'], du: ['du', '', 'you (informal)'], er: ['er', '', 'he'], sie: ['sie / Sie', '', 'she / they / you (formal)'], es: ['es', '', 'it'], wir: ['wir', '', 'we'], ihr: ['ihr', '', 'you all / her / their'],
+  ich: ['ich', '', 'I'], du: ['du', '', 'you (informal)'], er: ['er', '', 'he'], sie: ['sie / Sie', '', 'she, her / they, them / you (formal)'], es: ['es', '', 'it'], wir: ['wir', '', 'we'], ihr: ['ihr', '', 'you all / her / their'],
   mich: ['mich', '', 'me (acc)'], mir: ['mir', '', 'to me (dat)'], dich: ['dich', '', 'you (acc)'], dir: ['dir', '', 'to you (dat)'], ihn: ['ihn', '', 'him (acc)'], ihm: ['ihm', '', 'to him/it (dat)'], uns: ['uns', '', 'us'], euch: ['euch', '', 'you all'], ihnen: ['ihnen / Ihnen', '', 'to them / to you (formal)'], sich: ['sich', '', 'oneself / himself / herself / themselves'], man: ['man', '', 'one, people in general'],
   mein: ['mein', '', 'my'], meine: ['meine', '', 'my (fem/pl)'], meinen: ['meinen', '', 'my (acc/dat pl)'], meinem: ['meinem', '', 'my (dat)'], meiner: ['meiner', '', 'my (fem. dat/gen)'],
   dein: ['dein', '', 'your'], deine: ['deine', '', 'your'], sein: ['sein', '', 'his / its / to be'], seine: ['seine', '', 'his / its'], seinem: ['seinem', '', 'his / its (dat)'], seinen: ['seinen', '', 'his / its'], seiner: ['seiner', '', 'his / its (fem. dat/gen)'],
-  unser: ['unser', '', 'our'], unsere: ['unsere', '', 'our'], unserem: ['unserem', '', 'our (dat)'], ihren: ['ihren', '', 'her / their'], ihrem: ['ihrem', '', 'her / their (dat)'], ihrer: ['ihrer', '', 'her / their'],
+  unser: ['unser', '', 'our'], unsere: ['unsere', '', 'our'], unserem: ['unserem', '', 'our (dat)'], ihren: ['ihren', '', 'her / their / your (formal)'], ihrem: ['ihrem', '', 'her / their / your (formal)'], ihrer: ['ihrer', '', 'her / their / your (formal)'],
   dieser: ['dieser', '', 'this'], diese: ['diese', '', 'this / these'], dieses: ['dieses', '', 'this'], diesen: ['diesen', '', 'this (acc/dat pl)'], diesem: ['diesem', '', 'this (dat)'],
   welcher: ['welcher', '', 'which'], welche: ['welche', '', 'which'], welches: ['welches', '', 'which'], alle: ['alle', '', 'all, everyone'], alles: ['alles', '', 'everything'], viele: ['viele', '', 'many'], vielen: ['vielen', '', 'many (dat/acc)'], jeder: ['jeder', '', 'every, each'], jede: ['jede', '', 'every, each'], jedes: ['jedes', '', 'every, each'], jeden: ['jeden', '', 'every (acc)'], jedem: ['jedem', '', 'every (dat)'], selbst: ['selbst', '', 'oneself / even'], sofort: ['sofort', '', 'immediately'], direkt: ['direkt', '', 'directly'], dran: ['dran', '', 'up / at it (colloquial)'], euro: ['der Euro', 'r', 'euro'],
   und: ['und', '', 'and'], oder: ['oder', '', 'or'], aber: ['aber', '', 'but'], sondern: ['sondern', '', 'but rather'], denn: ['denn', '', 'because / (question softener)'],
@@ -1475,6 +1381,20 @@ const FUNC_WORDS = {
   mehr: ['mehr', '', 'more'], weniger: ['weniger', '', 'less'], gut: ['gut', '', 'good, well'], besser: ['besser', '', 'better'], viel: ['viel', '', 'much, a lot'], ganz: ['ganz', '', 'quite, completely'], genau: ['genau', '', 'exactly'], wirklich: ['wirklich', '', 'really'], eigentlich: ['eigentlich', '', 'actually'], vielleicht: ['vielleicht', '', 'maybe'], leider: ['leider', '', 'unfortunately'],
   ab: ['ab', '', 'off, from (separable prefix)'], ein: ['ein', '', 'a / in (separable prefix)'], los: ['los', '', 'off, going (prefix)'], weg: ['weg', '', 'away'], zurück: ['zurück', '', 'back'],
 };
+/* More small words that turn up in every text: forms > base = meaning */
+for (const l of `nun=now, well then|gar=at all, even|erst=only, not until, first|heim=home|bisschen=a little|selber=oneself / himself / herself|deswegen=therefore|weshalb=why|wieso=why, how come
+anderen,andere,anderer,anderes,anderem,andern>andere=other, others|beiden,beide,beides>beide=both|einige,einigen,einiges,einiger>einige=some|manche,manchen,mancher,manches>manch=some, many a|solche,solchen,solcher,solches>solche=such|mehrere,mehreren>mehrere=several
+irgendein,irgendeine,irgendeinen,irgendeiner,irgendeinem>irgendein=some, any|irgendwann=sometime|irgendwo=somewhere|jemanden,jemandem>jemand=someone|niemanden,niemandem>niemand=nobody|allen,aller,allem>alle=all, everyone
+ihre=her / their / your (formal)|ihres=of her / of their|deinen,deinem,deiner,deines>dein=your|unseren,unserer,unseres>unser=our|eure,euren,eurem,eurer>euer=your (all of you)|meines=of my|seines=of his|dessen=whose, of which|deren=whose, of them|denen=whom, to whom|wen=who (acc)|wem=who (dat)|wessen=whose
+daran=on it, about it|darauf=on it, for it|daraus=out of it|dafür=for it, in return|darin=in it|darüber=about it, over it|darum=about it, that's why|darunter=under it, among them|davon=of it, from it|davor=in front of it, before that|dazu=to it, in addition|dazwischen=in between
+woran=on what, about what|worauf=on what, for what|woraus=out of what|wofür=for what|womit=with what, with which|worin=in what|worüber=about what|wovon=of what, about what|wozu=what for
+herein=in (towards me)|hinein=in, into|heraus=out|hinaus=out|herunter=down|hinunter=down|herauf=up|hinauf=up|hervor=out, forth|herüber=over here|hinüber=across, over there|vorbei=past, over|entgegen=towards|nieder=down
+erste,ersten,erster,erstes>erste=first|letzte,letzten,letzter,letztes>letzte=last|nächste,nächsten,nächster,nächstes>nächste=next|zweite,zweiten,zweiter,zweites>zweite=second|dritte,dritten,dritter,drittes>dritte=third|vierte,vierten,vierter,viertes>vierte=fourth|steht>stehen=stands, is written|läuft>laufen=runs, walks|beste,besten,bester,bestes>gut=best|meiste,meisten>viel=most|größte,größten>groß=biggest|größer,größere,größeren>groß=bigger
+sei,seien>sein=be, is (reported speech)|wären,wärst>sein=would be|hätten,hättest>haben=would have|würden,würdest>werden=would|gib>geben=give!|nimm>nehmen=take!|lies>lesen=read!|sieh>sehen=look!|iss>essen=eat!|hilf>helfen=help!|sprich>sprechen=speak!|vergiss>vergessen=forget!|komm>kommen=come!|geh>gehen=go!|steh>stehen=stand!|bleib>bleiben=stay!|schau>schauen=look!|sag>sagen=say!|hör>hören=listen!|lass>lassen=let, leave!|mach>machen=do, make!|sitz>sitzen=sit!|zeig>zeigen=show!`.split(/[|\n]/)) {
+  const [, forms, base, en] = l.match(/^([^>=]+)(?:>([^=]+))?=(.+)$/);
+  for (const f of forms.split(',')) FUNC_WORDS[f] ??= [base || f, '', en];
+}
+
 
 const VERB_FORMS = (() => {
   const m = Object.create(null);
@@ -1498,9 +1418,23 @@ const VERB_FORMS = (() => {
   return m;
 })();
 
-const WORD_BY_LC = (() => {
+/* What a separable prefix does to its verb. The longest come first, so "hinaus" is not read as "hin" + "aus". */
+const PREFIX_EN = { gegenüber: 'opposite', auseinander: 'apart', zusammen: 'together', herunter: 'down', hinunter: 'down', herüber: 'over here', hinüber: 'over there', zurück: 'back', vorüber: 'past', vorwärts: 'forwards', herein: 'in', hinein: 'in', heraus: 'out', hinaus: 'out', herauf: 'up', hinauf: 'up', hervor: 'out, forward', herum: 'around', weiter: 'on, further', vorbei: 'past', entgegen: 'towards', nieder: 'down', empor: 'up', durch: 'through', nach: 'after', fest: 'firmly', fern: 'far', fort: 'away', heran: 'up close', los: 'off', her: 'here', hin: 'there', weg: 'away', mit: 'along, with', vor: 'forward, before', auf: 'up, open', aus: 'out', ein: 'in', ab: 'off, away', an: 'on, to', um: 'around, over', zu: 'to, shut' };
+/* Verbs whose prefix changes what they mean: "umbringen" is not "to bring around" */
+const SEP_EN = Object.fromEntries(`abbiegen=to turn off|abgeben=to hand in|abhauen=to clear off|abholen=to pick up|ablassen=to let go of, stop|ablehnen=to turn down|abmachen=to agree on, take off|abnehmen=to take off, lose weight|absagen=to cancel|abschließen=to lock, finish|abstellen=to put down, turn off|abwenden=to turn away|anbieten=to offer|anblicken=to look at|andauern=to go on|anfassen=to touch|angehen=to go on, concern|angucken=to look at|anhalten=to stop|anhören=to listen to|anklopfen=to knock|ankommen=to arrive|anlegen=to put on, lay against|anmachen=to turn on|annehmen=to accept, assume|anrühren=to touch|anschalten=to switch on|anschauen=to look at|anschlagen=to strike, ring out|ansehen=to look at|ansprechen=to speak to|anstarren=to stare at|anstoßen=to bump into, clink glasses|antreffen=to find, come across|anziehen=to put on, dress|anzünden=to light
+aufatmen=to breathe again|aufblicken=to look up|aufbrechen=to set off, break open|aufessen=to eat up|auffallen=to stand out, be noticed|auffliegen=to fly open|aufgeben=to give up|aufgehen=to open, to rise|aufhalten=to hold open, hold up|aufheben=to pick up, keep|aufklären=to clear up|aufmachen=to open|aufnehmen=to take in, record|aufpassen=to watch out, look after|aufregen=to upset|aufreißen=to tear open|aufrichten=to straighten up|aufrufen=to call up|aufschlagen=to open wide, hit|aufschließen=to unlock|aufschreien=to cry out|aufspringen=to jump up|aufwachen=to wake up|aufwecken=to wake|aufziehen=to pull open, wind up|ausdenken=to think up|ausfallen=to be cancelled|ausgeben=to spend|ausgehen=to go out|aushalten=to bear, stand|auslachen=to laugh at|ausmachen=to turn off, matter|ausreichen=to be enough|ausruhen=to rest|ausschalten=to switch off|ausschlafen=to sleep in|aussprechen=to pronounce, say out loud|aussteigen=to get off|ausstrecken=to stretch out|ausweichen=to dodge|ausziehen=to take off, move out
+einatmen=to breathe in|einbrechen=to break in|einfallen=to occur to|eingehen=to go in, shrink|einholen=to catch up with|einladen=to invite|einrichten=to furnish, arrange|einschalten=to switch on|einschließen=to lock in|einsehen=to see, realise|einsperren=to lock up|eintreten=to come in|einziehen=to move in|fortfahren=to carry on|fortgehen=to go away|herkommen=to come from, come here|hinfallen=to fall over|hinlegen=to lie down, put down|hinsetzen=to sit down|hinstellen=to put down|losfahren=to set off|losgehen=to start, set off|loslassen=to let go|mitgehen=to go along|mitkommen=to come along|mitmachen=to join in|mitnehmen=to take along|mitspielen=to play along|mitteilen=to inform|nachdenken=to think about it|nachfragen=to ask, enquire|nachgeben=to give in|nachgehen=to follow, be slow (clock)|nachlassen=to ease off|nachsehen=to check, look
+umbringen=to kill|umdrehen=to turn round|umkehren=to turn back|umsehen=to look around|umsteigen=to change trains|umziehen=to move house|vorbeikommen=to drop by|vorbeiziehen=to go past|vorhaben=to have plans|vorkommen=to happen, seem|vorlesen=to read aloud|vorspielen=to play for someone|vorstellen=to introduce, imagine|vortreten=to step forward|wegwerfen=to throw away|zufallen=to fall shut|zugeben=to admit|zugehen=to close, go towards|zuhören=to listen|zukommen=to come towards|zulassen=to allow|zumachen=to close|zunehmen=to increase, put on weight|zurufen=to call to|zusagen=to accept|zuschauen=to watch|zuschlagen=to slam shut, strike|zusehen=to watch|zustimmen=to agree|zuwenden=to turn towards`.split(/[|\n]/).map(l => l.split('=')));
+const FAR_PREFIX = /^(?:.{4,}|fort)$/; // zurück, hinein … say plainly what they add, an or auf do not
+const PREFIX_RE = new RegExp(`^(${Object.keys(PREFIX_EN).sort((a, b) => b.length - a.length).join('|')})(.{3,})$`);
+
+/* Words in running text, with the é of Café. Every place that cuts a line into words uses this one. */
+const WORD_RE = /[A-Za-zÀ-ÖØ-öø-ÿ]+/g, lineWords = line => line.match(WORD_RE) || [];
+
+const wordIndex = keep => {
   const m = Object.create(null);
   for (const w of Object.values(WORD)) {
+    if (!keep(w)) continue;
     const k = w.de.toLowerCase();
     if (!m[k]) m[k] = w;
     if (k.startsWith('sich ')) {
@@ -1510,7 +1444,8 @@ const WORD_BY_LC = (() => {
     if (w.pl && w.pl !== '-' && !m[w.pl.toLowerCase()]) m[w.pl.toLowerCase()] = w;
   }
   return m;
-})();
+};
+const WORD_BY_LC = wordIndex(() => true), NOUN_BY_LC = wordIndex(w => w.pos === 'n'), OTHER_BY_LC = wordIndex(w => w.pos !== 'n');
 
 const NUM_BY_WORD = (() => {
   const m = Object.create(null);
@@ -1522,6 +1457,7 @@ function lookupWord(raw, story) {
   const clean = String(raw || '').trim();
   if (!clean) return null;
   const lc = clean.toLowerCase();
+  if (story?.cast && Object.entries(story.cast).some(([de, [, en]]) => lineWords(de).at(-1) === clean && lineWords(en).at(-1) === clean)) return { base: clean, g: '', en: 'a name', word: null };
   const findDict = key => WORD_BY_LC[String(key || '').toLowerCase()] || null;
 
   // 1. Story-specific gloss (exact or case-insensitive)
@@ -1533,9 +1469,15 @@ function lookupWord(raw, story) {
       return { base, g, en, word: dictWord };
     }
   }
-  // 2. Direct WORDS dictionary hit (singular, plural, or reflexive base)
-  const exact = findDict(lc);
-  if (exact) return { base: withArt(exact), g: exact.g, en: exact.en, word: exact };
+  // 2. Direct WORDS dictionary hit (singular, plural, or reflexive base). German marks its nouns: "waren" is never "Waren",
+  //    so a small word only counts as a noun when nothing else fits.
+  const small = /^[a-zäöüß]/.test(clean), noun = NOUN_BY_LC[lc], asNoun = noun && { base: withArt(noun), g: noun.g, en: noun.en, word: noun };
+  if (FUNC_WORDS[lc] && (small || !noun)) { // the little words have meanings written for reading
+    const [base, g, en] = FUNC_WORDS[lc];
+    return { base, g, en, word: OTHER_BY_LC[lc] || findDict(base) };
+  }
+  const exact = small ? OTHER_BY_LC[lc] : noun || findDict(lc);
+  if (exact && !(small && /^[A-ZÄÖÜ]/.test(exact.de))) return { base: withArt(exact), g: exact.g, en: exact.en, word: exact };
 
   // 3. Numbers (0-100)
   if (NUM_BY_WORD[lc]) return { base: clean, g: '', en: NUM_BY_WORD[lc], word: null };
@@ -1543,29 +1485,23 @@ function lookupWord(raw, story) {
   // 4. Conjugated verb table hit (SPECIAL_VERBS, STRONG, STEM, REG)
   const vf = VERB_FORMS[lc];
   if (vf) {
-    const dictWord = findDict(vf[0]);
+    const dictWord = OTHER_BY_LC[vf[0]] || null;
     return { base: vf[0], g: '', en: dictWord ? dictWord.en : vf[1], word: dictWord };
   }
 
-  // 5. Function word hit
-  if (FUNC_WORDS[lc]) {
-    const [base, g, en] = FUNC_WORDS[lc];
-    return { base, g, en, word: findDict(base) };
-  }
-
-  // 6. Noun dative plural (-n) or genitive (-s / -es)
+  // 5. Noun dative plural (-n) or genitive (-s / -es)
   if (/^[A-ZÄÖÜ]/.test(clean) && lc.length >= 4) {
     for (const cand of [lc.replace(/en$/, ''), lc.replace(/n$/, ''), lc.replace(/es$/, ''), lc.replace(/s$/, '')]) {
-      const w = findDict(cand);
-      if (w && w.pos === 'n') return { base: withArt(w), g: w.g, en: w.en, word: w };
+      const w = NOUN_BY_LC[cand];
+      if (w) return { base: withArt(w), g: w.g, en: w.en, word: w };
     }
   }
 
-  // 7. Inflected adjective (-e, -en, -er, -es, -em), separable verb prefix, or regular verb stem in WORDS
+  // 6. Inflected adjective (-e, -en, -er, -es, -em), separable verb prefix, or regular verb stem in WORDS
   if (lc.length >= 4) {
     for (const suf of ['en', 'er', 'es', 'em', 'e']) {
       if (lc.endsWith(suf) && lc.length - suf.length >= 3) {
-        const w = findDict(lc.slice(0, -suf.length));
+        const w = OTHER_BY_LC[lc.slice(0, -suf.length)];
         if (w && w.pos === 'o') return { base: w.de, g: '', en: w.en, word: w };
       }
     }
@@ -1575,22 +1511,54 @@ function lookupWord(raw, story) {
       if (lc.endsWith(suf) && lc.length - suf.length >= 3) vStems.push(lc.slice(0, -suf.length) + 'en', lc.slice(0, -suf.length) + 'n');
     }
     for (const cand of vStems) {
-      const w = findDict(cand);
+      const w = OTHER_BY_LC[cand];
       if (w && w.pos === 'v') return { base: w.de, g: '', en: w.en, word: w };
     }
-    const sepMatch = lc.match(/^(zurück|ab|an|auf|aus|ein|mit|vor|weg|zu|fern)(.{3,})$/);
+    const sepMatch = lc.match(PREFIX_RE);
     if (sepMatch) {
-      const [, pre, rest] = sepMatch;
+      const pre = sepMatch[1], rest = sepMatch[2].startsWith('zu') && VERB_FORMS[sepMatch[2].slice(2)] ? sepMatch[2].slice(2) : sepMatch[2]; // "aufzumachen" is "aufmachen"
       const baseV = VERB_FORMS[rest]?.[0] || (rest.startsWith('ge') && rest.endsWith('t') ? rest.slice(2, -1) + 'en' : '');
       if (baseV) {
         const fullV = pre + baseV;
-        const w = findDict(fullV) || findDict(baseV);
+        const w = OTHER_BY_LC[fullV], part = OTHER_BY_LC[baseV];
         if (w) return { base: w.de, g: '', en: w.en, word: w };
-        if (VERB_FORMS[rest]) return { base: fullV, g: '', en: `${pre}- + ${VERB_FORMS[rest][1]}`, word: null };
+        if (SEP_EN[fullV]) return { base: fullV, g: '', en: SEP_EN[fullV], word: null };
+        if (part || VERB_FORMS[rest]) return { base: fullV, g: '', en: `${part ? part.en : VERB_FORMS[rest][1]} (${pre}- = ${PREFIX_EN[pre]})`, word: part || null };
       }
     }
   }
-  return null;
+  return asNoun || null;
+}
+
+/* The same with the line around the word, n being its place in it. German spreads a verb over the whole clause ("macht den Schirm auf"
+   is aufmachen), and capitals mean something: "Sie" in mid-sentence is only ever the polite you. */
+const PRONOUN = new Set('ich du er sie Sie es wir ihr man wer niemand jeder jemand'.split(' '));
+const NO_PREFIX = new Set(['sein', 'haben', 'werden', 'können', 'müssen', 'dürfen', 'wollen', 'sollen', 'mögen']);
+function lookupIn(raw, line, n, story) {
+  const toks = [...line.matchAll(WORD_RE)], lc = raw.toLowerCase();
+  if (toks[n]?.[0] !== raw) return lookupWord(raw, story);
+  const gap = i => line.slice(toks[i][0].length + toks[i].index, toks[i + 1]?.index), stop = i => i < 0 || i >= toks.length - 1 || /[^\s’'-]/.test(gap(i)); // stop(i): the clause ends after word i
+  const first = n === 0 || /[.!?:„“"»«‚]/.test(gap(n - 1)), next = stop(n) ? '' : toks[n + 1][0], prev = n && !stop(n - 1) ? toks[n - 1][0] : '';
+  // A prefix alone at the end of its clause belongs to the verb before it
+  const split = (v, p) => {
+    const pre = toks[p][0], form = toks[v][0], inf = VERB_FORMS[form.toLowerCase()][0], w = OTHER_BY_LC[pre + inf], both = `${form} … ${pre}`;
+    if (pre + inf === 'abhängen' && /\b(da|wo)?vo[nm]\b/.test(line)) return { base: 'abhängen von', g: '', en: `to depend on (${both})`, word: null, sep: true };
+    if (w || SEP_EN[pre + inf]) return { base: pre + inf, g: '', en: `${w ? w.en : SEP_EN[pre + inf]} (${both})`, word: w || null, sep: true };
+    if (!FAR_PREFIX.test(pre) || NO_PREFIX.has(inf)) return null;
+    return { base: pre + inf, g: '', en: `${(OTHER_BY_LC[inf]?.en || VERB_FORMS[form.toLowerCase()][1])} (${both}: ${pre}- = ${PREFIX_EN[pre]})`, word: null, sep: true };
+  };
+  const isVerb = i => { const w = toks[i][0], l = w.toLowerCase(), inf = VERB_FORMS[l]?.[0]; return !!inf && (w === l || i === 0 || /[.!?:„“"»«‚]/.test(gap(i - 1))) && !/^(mein|dein|sein|unser|bitte$)/.test(l) && !(l.startsWith('ge') && !inf.startsWith('ge')) && !/^(be|er|ver|zer|ent|emp|miss)/.test(inf.replace(/^(essen|erben|ernten|beten|bellen|betteln|beißen|bersten)$/, '')); };
+  const isPrefix = i => Object.hasOwn(PREFIX_EN, toks[i][0]) && (stop(i) || /^(und|oder|aber|als|wie)$/.test(toks[i + 1][0]) && !Object.hasOwn(PREFIX_EN, toks[i + 2]?.[0] || '')); // "hin und her" belongs to no verb
+  if (isPrefix(n)) for (let v = n - 1; v >= 0 && !stop(v); v--) if (isVerb(v)) { const hit = split(v, n); if (hit) return hit; break; }
+  if (isVerb(n)) {
+    let p = n; while (!stop(p) && !isPrefix(p + 1) && !isVerb(p + 1)) p++;
+    if (!stop(p) && isPrefix(p + 1)) { const hit = split(n, p + 1); if (hit) return hit; }
+  }
+  if (lc === 'weiß' && (PRONOUN.has(prev.toLowerCase()) || PRONOUN.has(next) || next === 'nicht')) return { base: 'wissen', g: '', en: OTHER_BY_LC.wissen.en, word: OTHER_BY_LC.wissen };
+  if (first && raw !== lc && (VERB_FORMS[lc] || OTHER_BY_LC[lc]?.pos === 'v') && PRONOUN.has(next)) return lookupWord(lc, story); // "Zahlen Sie" is no noun
+  const found = lookupWord(raw, story), polite = / \/ (?:to )?you[r]? \(formal\)/;
+  if (found && !first && polite.test(found.en)) return raw === lc ? { ...found, base: lc, en: found.en.replace(polite, '') } : { ...found, base: raw, en: /^to them/.test(found.en) ? 'to you (polite)' : lc === 'sie' ? 'you (polite)' : 'your (polite)' };
+  return found;
 }
 
 function verbPatternId(inf) {

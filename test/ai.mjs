@@ -1,0 +1,49 @@
+// node test/ai.mjs : checks the shared AI module and the tutor without calling the real model. fetch() is replaced, so nothing leaves this computer.
+import assert from 'node:assert/strict';
+import { ask } from '../api/_ai.mjs';
+import { POST, prompts, readBody, tidy } from '../api/tutor.mjs';
+
+const real = globalThis.fetch, quiet = console.error; console.error = () => {};
+let calls = [];
+const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const said = o => answer({ status: 'completed', steps: [{ type: 'thought', content: [] }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(o) }] }] });
+const fake = (...replies) => { calls = []; globalThis.fetch = async (url, init) => { calls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); const r = replies[Math.min(calls.length, replies.length) - 1]; if (r instanceof Error) throw r; return r; }; };
+const job = { system: 'S', input: 'I', schema: { type: 'object' } }, models = ['one', 'two', 'three'];
+const kind = async () => { try { await ask(job, 'k', models); return 'answered'; } catch (e) { return e.kind; } };
+
+// one request, in the shape the Gemini API documents, to Google and nowhere else
+fake(said({ a: 1 })); assert.deepEqual(await ask(job, 'k', models), { a: 1 }); assert.equal(calls.length, 1);
+assert.equal(new URL(calls[0].url).host, 'generativelanguage.googleapis.com'); assert.equal(calls[0].headers['x-goog-api-key'], 'k'); assert.ok(!calls[0].url.includes('key='));
+assert.deepEqual([calls[0].body.model, calls[0].body.input, calls[0].body.system_instruction, calls[0].body.store], ['one', 'I', 'S', false]); assert.equal(calls[0].body.response_format.mime_type, 'application/json');
+
+// a model that is busy, gone, down or talking nonsense hands over to the next
+for (const bad of [answer({ error: { code: 'rate_limit_exceeded' } }, 429), answer({ error: { code: 'model_not_found' } }, 404), answer(null, 503), answer({ steps: [] }), new TypeError('network')]) { fake(bad, said({ ok: 1 })); assert.deepEqual(await ask(job, 'k', models), { ok: 1 }); assert.deepEqual(calls.map(c => c.body.model), ['one', 'two']); }
+// and when nobody answers, the reason is the most useful one
+const daily = answer({ error: { code: 'quota_exceeded' } }, 429), minute = answer({ error: { code: 'rate_limit_exceeded' } }, 429);
+fake(daily); assert.equal(await kind(), 'credit'); assert.equal(calls.length, 3);
+fake(daily, minute, daily); assert.equal(await kind(), 'busy');
+fake(answer(null, 500), daily, answer(null, 500)); assert.equal(await kind(), 'credit');
+fake(answer({ error: { code: 'authentication' } }, 401)); assert.equal(await kind(), 'key'); assert.equal(calls.length, 1);
+await assert.rejects(ask(job, '', models), e => e.kind === 'key');
+
+// the tutor only takes its own three jobs, and long input is cut
+assert.equal(readBody({ job: 'constructor' }), null); assert.equal(readBody({ job: 'check', said: 'Hallo' }), null); assert.equal(readBody(null), null); assert.equal(readBody({ job: 'same', said: 'a', want: 'b' }), null);
+const b = readBody({ job: 'check', said: 'Ich habe gestern nach Berlin gefahren. ' + 'x'.repeat(5000), task: 'Say what you did.', level: 'Z9' }); assert.equal(b.said.length, 600); assert.equal(b.level, 'A2');
+for (const x of [{ job: 'check', said: 'a', task: 'b', word: 'Bock' }, { job: 'same', said: 'a', want: 'b', en: 'c' }, { job: 'explain', text: 'Er ging.' }, { job: 'explain', text: 'Er ging.', word: 'ging' }]) { const p = prompts(readBody(x)); assert.ok(p.system.length > 100 && p.input && p.schema.required.length); assert.ok(!/undefined/.test(p.system + p.input)); }
+
+// answers are cleaned before they reach the page
+const c = readBody({ job: 'check', said: 'Ich habe gestern nach Berlin gefahren.', task: 'Say what you did.' }), n = (s, t) => ({ said: s, better: t, why: 'Because.' });
+let r = tidy({ verdict: 'fix', better: 'Ich bin gestern nach Berlin gefahren.', en: 'I went to Berlin.', notes: [n('habe', 'bin'), n('niemals', 'nie')], natural: 'Ich bin gestern nach Berlin gefahren', naturalEn: 'x' }, c);
+assert.equal(r.verdict, 'fix'); assert.equal(r.notes.length, 1); assert.equal(r.natural, ''); assert.equal(r.naturalEn, '');
+r = tidy({ verdict: 'fix', better: 'ich habe gestern nach berlin gefahren', notes: [n('Ich', 'ich')] }, c); assert.deepEqual([r.verdict, r.better, r.notes.length], ['perfect', '', 0]);
+assert.equal(tidy({ right: 'yes' }, { job: 'same' }), null); assert.deepEqual(tidy({ right: true, why: ' ok ' }, { job: 'same' }), { right: true, why: 'ok' });
+assert.equal(tidy({ en: '' }, { job: 'explain' }), null); assert.equal(tidy({ en: 'x', parts: [{ de: 'a' }, { de: 'a', en: 'b' }] }, { job: 'explain' }).parts.length, 1);
+
+// only the site itself gets an answer
+const post = (headers, body) => POST(new Request('https://x.test/api/tutor', { method: 'POST', headers: { host: 'x.test', ...headers }, body: JSON.stringify(body) }));
+process.env.GEMINI_API_KEY = 'k'; fake(said({ right: true, why: 'Fine.' }));
+assert.equal((await post({}, {})).status, 403); assert.equal((await post({ origin: 'https://evil.test' }, {})).status, 403); assert.equal((await post({ origin: 'https://x.test' }, {})).status, 400);
+const ok = await post({ origin: 'https://x.test' }, { job: 'same', said: 'a', want: 'b', en: 'c' }); assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { right: true, why: 'Fine.' });
+fake(daily); const none = await post({ origin: 'https://x.test' }, { job: 'same', said: 'a', want: 'b', en: 'c' }); assert.equal(none.status, 502); assert.deepEqual(await none.json(), { error: 'credit' });
+globalThis.fetch = real; console.error = quiet;
+console.log('AI module and tutor: all good.');

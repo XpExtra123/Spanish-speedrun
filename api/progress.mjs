@@ -70,6 +70,20 @@ function upgrade(state) {
   return state;
 }
 
+/* Sentences: remembered like words (plus how many steps of a bend you have seen), the ones you wrote yourself, what you have written about,
+   and your place in each book as [sentence, when, furthest]. The same function is in js/engine.js. */
+function mergeSentences(s, a, b) {
+  const keys = k => new Set([...Object.keys(a[k] || {}), ...Object.keys(b[k] || {})]);
+  s.s = {}; s.own = {}; s.made = {}; s.books = {};
+  for (const k of keys('s')) {
+    const x = a.s?.[k], y = b.s?.[k], late = !x ? y : !y ? x : (y[2] || 0) > (x[2] || 0) ? y : x, out = [...late];
+    if (x && y) { out[3] = Math.max(x[3] || 0, y[3] || 0); const seen = Math.max(x[6] || 0, y[6] || 0); if (seen) out[6] = seen; }
+    s.s[k] = out;
+  }
+  for (const k of keys('own')) { const x = a.own?.[k], y = b.own?.[k]; s.own[k] = { ...(!x ? y : !y ? x : y.gone ? y : x) }; }
+  for (const k of keys('made')) s.made[k] = Math.max(a.made?.[k] || 0, b.made?.[k] || 0);
+  for (const k of keys('books')) { const x = a.books?.[k] || [0, 0, 0], y = b.books?.[k] || [0, 0, 0], late = (y[1] || 0) > (x[1] || 0) ? y : x; s.books[k] = [late[0] || 0, late[1] || 0, Math.max(x[2] || 0, y[2] || 0)]; }
+}
 export function mergeServerStates(aRaw, bRaw) {
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   const a = hydrateBaseDev(upgrade(clone(aRaw))), b = hydrateBaseDev(upgrade(clone(bRaw)));
@@ -158,6 +172,7 @@ export function mergeServerStates(aRaw, bRaw) {
       s.w[wid] = [...base]; if (maxMiss > 0) s.w[wid][3] = maxMiss;
     }
   }
+  mergeSentences(s, a, b);
 
   // The memory model's personal settings, and the recent run of right and wrong per topic: the newest device wins
   const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
@@ -205,7 +220,7 @@ export function mergeServerStates(aRaw, bRaw) {
   if (a.daily || b.daily) {
     const da = a.daily, db = b.daily;
     if (da && db && da.day === db.day) {
-      const stageOrder = { review: 0, new: 1, story: 2, done: 3 };
+      const stageOrder = { review: 0, new: 1, talk: 2, make: 3, story: 4, done: 5 };
       const st = (stageOrder[da.stage] ?? 0) >= (stageOrder[db.stage] ?? 0) ? da.stage : db.stage;
       s.daily = {
         day: da.day,
@@ -214,6 +229,7 @@ export function mergeServerStates(aRaw, bRaw) {
         reviewTarget: Math.max(da.reviewTarget || 0, db.reviewTarget || 0),
         newDone: Math.max(da.newDone || 0, db.newDone || 0),
         newTarget: Math.max(da.newTarget || 0, db.newTarget || 0),
+        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
         storyId: da.storyId || db.storyId || '',
         storyDone: !!(da.storyDone || db.storyDone),
         storyScore: Math.max(da.storyScore || 0, db.storyScore || 0),

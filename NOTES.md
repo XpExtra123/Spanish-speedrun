@@ -1,6 +1,6 @@
 # German Speedrun
 
-Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appears once you crack it. Right answers print a German landscape, colour by colour.
+Learn German from A1 to C1 by spotting patterns, then by using whole sentences. The aim is to read German literature, write, speak and follow everyday talk. Guess first, and the rule appears once you crack it. Right answers print a German landscape, colour by colour.
 
 - **Live URL**: https://german-speedrun.vercel.app
 
@@ -10,7 +10,9 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - **6,241 words and phrases** across 150 themes (A1–C1), introduced level by level.
 - **Casual German** (`#casual`): 1,896 of those are texting, sweet talk, slang and everyday lines, with notes on literal meaning and tone, plus 12 text threads and 11 spoken chats. Text abbreviations (`hdl`, `vllt`) are read aloud in full, taken from a note that starts "Short for".
 - **129 strong & irregular verbs** grouped by vowel family.
-- **16 graded interactive stories** (A1–C1) in **Read** with live **Grammar Lens** toggles (Genders, Verbs, Cases, Connectors, English, Listen First), clickable words, audio, linked patterns, and comprehension checks.
+- **The daily run is built around sentences**: about two thirds of its cards are whole sentences, the rest single words and grammar. It ends with your own writing and a story or a page of a real book.
+- **15 real books** in **Read**, open from day one: eleven pieces by Kafka, with all of *Die Verwandlung*, and four Grimm tales, in the original German. Every word explains itself, every sentence has its English.
+- **28 graded interactive stories** (A1–C1, 5 to 22 sentences, longer as you go) in **Read** with live **Grammar Lens** toggles (Genders, Verbs, Cases, Connectors, English, Listen First), clickable words, audio, linked patterns, and comprehension checks.
 - **8 landscapes** (*Die Alpen*, *Altstadt*, *Schwarzwald*, *Nordsee*, *Der Viadukt*, *Berliner Nacht*, *Weihnachtsmarkt*, *Neuschwanstein*) in three editions each, 20 colours each. The Christmas market opens at 8 cracked patterns, Neuschwanstein at 14. Finished ones hang under Progress and can be downloaded.
 - **Interactive Grammar Labs** in **Tables**: live **Declension Builder** and **Verb Lab + Sentence Slot Diagram**, plus click-to-highlight reference tables.
 - **Texting simulator** (`#texting`): a phone with six people who answer whatever you type, with feedback on your German beside it. Replies come from an AI model through `api/texting.mjs`; chats stay in the browser.
@@ -26,6 +28,7 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - **Your own memory** (`S.fit`, 1 = average) stretches or shrinks every gap as real reviews beat or miss the prediction.
 - **New words per day** is `Auto` by default (5 to 20 from your recent hit rate, fewer when reviews pile up). A fixed number can be set under Progress.
 - **Patterns** crack at 5 of 5, at 7 of the last 8, or sooner with quick answers. The first cards of a pattern show solved examples to work the rule out from, one of them from a `RIVALS` pattern when you have met one.
+- **Sentences** (`js/sentences.js`) are remembered like words, in `S.s`: `[box, due, last, misses, strength, difficulty, steps seen]`.
 - **Weak spots**: the tag you miss most (gender, cases...) gets up to a quarter of the cards in Mix.
 - **Ink**, counted in half colours: picking prints half a colour, recalling a whole one, recalling a word after three days half more, cracking a pattern two more. A spare half waits in `S.ink`.
 
@@ -36,9 +39,25 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - A level's grammar opens once 40% of the level below's words are known, **capped at 120 words**.
 - Listening cards show nothing but the play button: no English, no hint.
 
+## The daily run
+
+1. **Review**: due words, patterns and sentences, as before.
+2. **Meet**: new words arrive inside a sentence written for them (`js/meet.js`), never on their own.
+3. **Talk**: everyday German. **Bend** keeps one sentence and changes one thing at a time, so the pattern shows itself; **Make** asks for a sentence in German; **Reply** asks for an answer to what someone says.
+4. **Write**: a few sentences of your own, corrected by the model (`api/tutor.mjs`, job `check`).
+5. **Read**: the next story at your level, or a page of a book (`S.set.dailyBook`).
+
+## Real books (`js/books.js`, `books/`)
+
+- `books/<id>.json` holds the text: `de` one line per sentence, `en` the same lines in English (translated for this app), `p` where paragraphs start, `ch` where chapters start. A file loads when its book is opened, and the service worker keeps them all for offline.
+- `books/words.json` explains every word form the app's own dictionary does not know: `form: [base, gender, English]`. `node test/check.js` fails if one word anywhere has no meaning.
+- Kafka and the Grimm tales are out of copyright. Kafka is as printed (daß, Türe); the Grimm spelling is modern.
+- To add a book: write the two files' worth of lines, add it to `BOOKS` and to `ASSETS` in `sw.js`, and run the tests.
+- `lookupIn(word, line, n, story)` in `js/engine.js` says what a word means **in its sentence**: "macht … auf" is aufmachen, "Sie" in mid-sentence is the polite you. `SEP_EN` lists the prefixed verbs whose meaning you cannot guess from the parts.
+
 ## Shortcuts
 
-`1–4` answer / tile · `Space` / `Enter` next · `H` progressive hint (twice for full rule) · `E` pattern dossier · `R` hear audio · `S` slow audio · `Backspace` undo tile · `?` shortcuts guide
+`1–4` answer / tile · `Space` / `Enter` next · `H` progressive hint (twice for full rule) · `E` pattern dossier · `R` hear audio · `S` slow audio · `Backspace` undo tile · `←` `→` turn the page in a book · `?` shortcuts guide
 
 ## Phone app
 
@@ -65,8 +84,11 @@ Learn German from A1 to C1 by spotting patterns. Guess first, and the rule appea
 - `js/words.js`: all vocabulary. `| casual` on a theme puts it on the Casual page; `~ note` adds a note to a word
 - `js/casual.js`: the Casual page and its chats
 - `js/texting.js`, `css/texting.css`: the phone in the texting simulator
-- `api/texting.mjs`: plays the contacts and marks the user's German. Uses Vercel AI Gateway with the project's own sign-in, so there is no key. Set `TEXTING_MODEL` to change the model. `node test/texting.mjs` checks it without spending credit
-- `js/stories.js`: 16 graded stories with Grammar Lens annotations & quizzes. `cast` names each speaker, and `by` on a line says who speaks it; `castVoice()` in `js/engine.js` finds them a man's or woman's voice
+- `api/texting.mjs`: plays the contacts and marks the user's German. `node test/texting.mjs` checks it without calling anyone
+- `api/tutor.mjs`: corrects your sentences (`check`), judges an answer that differs from the model answer (`same`) and takes a sentence apart (`explain`)
+- `api/_ai.mjs`: what both share: the free Gemini API with `GEMINI_API_KEY` (set in Vercel, Production only). Google may read what is sent on the free tier, and the app says so where you type. `node test/ai.mjs` checks it with a pretend Google
+- `js/meet.js`: a sentence for each new word. `js/sentences.js`: the bends, everyday lines and replies. `js/drills.js`: the cards made from them
+- `js/stories.js`: 28 graded stories with Grammar Lens annotations & quizzes. `cast` names each speaker, and `by` on a line says who speaks it; `castVoice()` in `js/engine.js` finds them a man's or woman's voice
 - `js/shell.js`: the phone app shell (panes, swiping, sub-tabs, keyboard, bottom sheets)
 - `js/engine.js`: card factory, generators, diagnostics, hints, labs, and placement (DOM-free)
 - `js/app.js`: UI, volume control, Read Studio, Labs, and cloud sync

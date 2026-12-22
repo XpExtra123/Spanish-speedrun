@@ -2,7 +2,6 @@
   "name": "german-speedrun",
   "private": true,
   "dependencies": {
-    "@vercel/blob": "^2.0.0",
-    "@vercel/oidc": "^3.8.10"
+    "@vercel/blob": "^2.0.0"
   }
 }

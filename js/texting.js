@@ -88,7 +88,8 @@ const TX_VERDICT = {
 const txChip = m => !m.fb ? '' : m.fb.verdict === 'perfect' ? '✓ Perfect' : m.fb.verdict === 'english' ? 'See it in German' : m.fb.notes.length > 1 ? `${m.fb.notes.length} tips` : '1 tip';
 const TX_FAIL = {
   busy: 'Too many texts at once. Wait a minute, then tap to send again.',
-  credit: 'The AI credit for this month is used up, so nobody can answer right now.',
+  credit: 'Today’s free AI allowance is used up. It fills up again within a day, then tap to send again.',
+  key: 'The AI key (GEMINI_API_KEY) is missing or was not accepted, so nobody can answer.',
   offline: 'You are offline. Tap to send again.',
   closed: 'Not answered. Tap to send again.',
   failed: 'Not delivered. Tap to send again.',
@@ -103,7 +104,7 @@ const txIcon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/
 function txBuild(root) {
   root.innerHTML = `<div class="tx-phone" id="tx-phone"><div class="tx-screen">
     <div class="tx-status" aria-hidden="true"><b id="tx-clock"></b><i class="tx-island"></i><svg viewBox="0 0 44 14" width="44" height="14"><g fill="currentColor"><rect y="9" width="3" height="4" rx="1"/><rect x="4.5" y="6.5" width="3" height="6.5" rx="1"/><rect x="9" y="4" width="3" height="9" rx="1"/><rect x="13.5" y="1.5" width="3" height="11.5" rx="1"/><rect x="24" y="4" width="11" height="7" rx="1.5"/><rect x="41" y="5" width="2" height="5" rx="1"/></g><rect x="22" y="2" width="18" height="11" rx="3.5" fill="none" stroke="currentColor"/></svg></div>
-    <div class="tx-list box" id="tx-list"><h2 lang="de">Nachrichten</h2><div id="tx-people"></div><div class="tx-level"><span>How they write</span><div id="tx-levels" class="tx-seg"></div></div></div>
+    <div class="tx-list box" id="tx-list"><h2 lang="de">Nachrichten</h2><div id="tx-people"></div><div class="tx-level"><span>How they write</span><div id="tx-levels" class="tx-seg"></div></div><p class="tx-note">The answers come from Google’s free Gemini. Google may read what you write, so leave out private details.</p></div>
     <div class="tx-chat" id="tx-chat" hidden>
       <div class="tx-top"><button type="button" id="tx-back" class="tx-ico" aria-label="Back to all chats">${txIcon('m15 5-7 7 7 7')}</button><span class="tx-ava" id="tx-ava"></span><div class="tx-name"><b id="tx-name"></b><small id="tx-state"></small></div><button type="button" id="tx-new" class="tx-ico" aria-label="Start this chat over" title="Start over">${txIcon('M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4')}</button></div>
       <div class="tx-msgs box" id="tx-msgs" role="log" aria-live="polite" tabindex="0" aria-label="Messages"></div>

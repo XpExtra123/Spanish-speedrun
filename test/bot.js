@@ -8,6 +8,11 @@ window.bot = async (n = 60, skill = .85) => {
     if (!me.card) {
       const skip = document.getElementById('ds-skip'), mix = document.getElementById('dr-mix');
       if (skip) { skip.click(); await wait(20); continue; }
+      if (me.making && !me.done) { // your own sentence: with the AI out of reach you compare with the example and move on
+        const box = document.getElementById('mk-in'); box.value = 'Ich trinke heute Kaffee.'; box.form.requestSubmit(); out.kinds.make = (out.kinds.make || 0) + 1;
+        for (let k = 0; k < 40 && GAME.card === me && !me.done && !me.root.querySelector('.back .go'); k++) await wait(25);
+        const go = me.root.querySelector('.back .go'); if (!go) { out.problems.push('no way on from the writing page'); break; } go.click(); await wait(20); continue;
+      }
       if (mix) { mix.click(); await wait(20); continue; }
       out.panels.push((me.root.querySelector('h2')?.textContent || 'panel') + ': ' + (me.root.querySelector('p')?.textContent || ''));
       me.next?.(); await wait(20); continue;
