@@ -292,21 +292,29 @@ async function readExistingBlob(path) {
   }
 }
 
+const blobConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || (process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID));
+
 export async function GET(request) {
   const url = new URL(request.url);
   if (url.searchParams.get('health') === '1') {
-    return Response.json({ ok: true, blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN) }, { status: 200, headers: NO_STORE });
+    return Response.json({ ok: true, blobConfigured: blobConfigured() }, { status: 200, headers: NO_STORE });
+  }
+  if (!blobConfigured()) {
+    return Response.json({ found: false, configured: false }, { status: 200, headers: NO_STORE });
   }
   try {
     const data = await readExistingBlob(PERSONAL_PATH);
-    if (!data) return Response.json({ found: false }, { status: 200, headers: NO_STORE });
-    return Response.json({ found: true, data }, { status: 200, headers: NO_STORE });
+    if (!data) return Response.json({ found: false, configured: true }, { status: 200, headers: NO_STORE });
+    return Response.json({ found: true, configured: true, data }, { status: 200, headers: NO_STORE });
   } catch (err) {
     return Response.json({ error: 'Failed to read progress.', detail: String(err?.message || err || '') }, { status: 500, headers: NO_STORE });
   }
 }
 
 async function saveHandler(request) {
+  if (!blobConfigured()) {
+    return Response.json({ error: 'unconfigured', configured: false }, { status: 503, headers: NO_STORE });
+  }
   let body;
   try { body = await request.json(); } catch { return Response.json({ error: 'Invalid JSON body.' }, { status: 400, headers: NO_STORE }); }
   const incoming = body?.data;
@@ -326,6 +334,9 @@ async function saveHandler(request) {
 }
 
 export async function DELETE() {
+  if (!blobConfigured()) {
+    return Response.json({ ok: true, configured: false }, { status: 200, headers: NO_STORE });
+  }
   try {
     await del(PERSONAL_PATH);
     return Response.json({ ok: true }, { status: 200, headers: NO_STORE });

@@ -179,12 +179,17 @@ const DECKS = [
 let S = fresh(), saveOk = true;
 try { S = clean(JSON.parse(localStorage.getItem(KEY))); } catch { }
 const canCloud = /^https?:$/.test(location.protocol);
+let cloudConfigured = canCloud;
 let syncState = canCloud ? 'idle' : 'local', syncTimer = 0, syncBusy = false, syncDirty = false, lastSyncedAt = 0;
 
 function updateSyncHud() {
   const b = $('sync-btn'); if (!b) return;
   b.classList.remove('is-ok', 'is-busy', 'is-err');
-  if (!canCloud) { b.textContent = 'Local'; b.title = 'Saved in this browser'; return; }
+  if (!canCloud || !cloudConfigured) {
+    b.textContent = 'Local';
+    b.title = canCloud ? 'Saved in this browser (connect Vercel Blob to enable cloud sync)' : 'Saved in this browser';
+    return;
+  }
   if (syncState === 'busy') { b.textContent = 'Saving'; b.classList.add('is-busy'); }
   else if (syncState === 'synced') { b.textContent = 'Saved'; b.classList.add('is-ok'); }
   else if (syncState === 'error') { b.textContent = 'Offline'; b.classList.add('is-err'); }
@@ -196,6 +201,12 @@ async function syncPull(silent = true) {
   try {
     const res = await fetch('/api/progress', { cache: 'no-store' }); if (!res.ok) throw new Error();
     const json = await res.json();
+    if (json.configured === false) {
+      cloudConfigured = false; syncDirty = false; syncState = 'local'; updateSyncHud();
+      if (!silent) toast('Saved locally — connect Vercel Blob to sync across devices.');
+      return false;
+    }
+    cloudConfigured = true;
     if (json.found && json.data) { S = merge(S, clean(json.data)); findVoice(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } refresh(); }
     syncState = 'synced'; lastSyncedAt = NOW(); updateSyncHud();
     if (!silent) toast(json.found ? 'Synced with cloud' : 'Cloud save ready');
@@ -203,11 +214,15 @@ async function syncPull(silent = true) {
   } catch { syncState = 'error'; updateSyncHud(); if (!silent) toast('Offline — saved locally.'); return false; }
 }
 async function syncPush(useBeacon = false, reset = false) {
-  clearTimeout(syncTimer); syncTimer = 0; if (!canCloud) return;
+  clearTimeout(syncTimer); syncTimer = 0; if (!canCloud || !cloudConfigured) return;
   if (syncBusy && !reset && !useBeacon) { syncDirty = true; return; }
   syncBusy = true; syncDirty = false; syncState = 'busy'; updateSyncHud();
   try {
     const res = await fetch('/api/progress', { method: 'PUT', keepalive: !!useBeacon, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reset ? { data: S, reset: true } : { data: S }) });
+    if (res.status === 503) {
+      const body = await res.json().catch(() => null);
+      if (body?.error === 'unconfigured') { cloudConfigured = false; syncState = 'local'; return; }
+    }
     if (!res.ok) throw new Error();
     syncState = 'synced'; lastSyncedAt = NOW();
   } catch { syncState = 'error'; syncDirty = true; }
@@ -216,7 +231,7 @@ async function syncPush(useBeacon = false, reset = false) {
 function save() {
   S.at = NOW(); staleViews();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { saveOk = false; }
-  if (canCloud) { syncDirty = true; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncPush(false), 1800); }
+  if (canCloud && cloudConfigured) { syncDirty = true; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncPush(false), 1800); }
 }
 
 /* ================= Theme & Sound & Latin American Voice ================= */
