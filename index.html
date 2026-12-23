@@ -2,27 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>German Speedrun</title>
-<meta name="description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 28 graded stories, Grimm and Kafka in the original, live declension & verb labs, 13 blitz decks, illustrated German woodblock prints, and private cloud sync.">
+<title>Camino Español</title>
+<meta name="description" content="Master Latin American Spanish from zero (A0) to C2: 151 grammar patterns across 14 worlds, 4,500+ words, regional slang across 5 LatAm regions, 35 graded stories, classic literature, live verb & pronoun labs, 16 blitz decks, and 8 Latin American woodblock prints.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Speedrun">
-<meta name="theme-color" content="#1c1a3b">
+<meta name="apple-mobile-web-app-title" content="Camino ES">
+<meta name="theme-color" content="#1b1c36">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
-<meta property="og:title" content="German Speedrun">
-<meta property="og:description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 28 graded stories, Grimm and Kafka in the original, and illustrated woodblock prints.">
-<meta property="og:url" content="https://german-speedrun.vercel.app">
-<meta property="og:image" content="https://german-speedrun.vercel.app/og-image.png">
+<meta property="og:title" content="Camino Español — Zero to C2 Latin American Spanish">
+<meta property="og:description" content="Learn Latin American Spanish from zero to near-native mastery: 151 grammar patterns, 4,500+ words, regional Atlas, 35 graded stories, literature, live verb & pronoun labs, and Latin American woodblock prints.">
+<meta property="og:image" content="og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="German Speedrun">
-<meta name="twitter:description" content="Learn German from A1 to C1 by spotting patterns: 126 grammar patterns, 6,200+ words, 28 graded stories, Grimm and Kafka in the original, and illustrated woodblock prints.">
-<meta name="twitter:image" content="https://german-speedrun.vercel.app/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&family=Vollkorn:wght@500;700;900&display=swap" rel="stylesheet">
@@ -31,11 +26,11 @@
 </head>
 <body>
 <header>
-  <a class="logo" href="#play" aria-label="German Speedrun, play"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="5" fill="var(--sun)"/><circle cx="28" cy="13" r="6.500" fill="#fff"/><path d="M0 35 15 12l9 13 5-6 11 15v1q0 5-5 5H5q-5 0-5-5z" fill="var(--night)"/><path d="m15 12 6 8.700-3.500-1.700-2 3.500-2.500-3-4 2.500z" fill="#fff6ee"/></svg><b>German Speedrun</b></a>
+  <a class="logo" href="#play" aria-label="Camino Español, play"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="5" fill="var(--sun)"/><circle cx="28" cy="12.5" r="6" fill="#fff4ec"/><path d="M0 35 13 13l8 12 6-8 13 18v1q0 4-4 4H4q-4 0-4-4z" fill="var(--night)"/><path d="M13 13l5 7.5-3-1.4-2 3-2.5-2.6-3.5 2z" fill="#ffe4a8"/><path d="M6 31h28v2H6zM10 35h20v1.6H10z" fill="#4c7c66"/></svg><b>Camino Español</b></a>
   <div class="page-title" id="page-title" role="navigation" aria-label="In this section"></div>
   <nav id="nav" aria-label="Main">
     <span><a href="#play">Play</a><a href="#blitz">Blitz</a></span>
-    <span><a href="#patterns">Patterns</a><a href="#tables">Tables</a></span>
+    <span><a href="#patterns">Patterns</a><a href="#tables">Tables &amp; Atlas</a></span>
     <span><a href="#read">Read</a><a href="#texting">Texting</a></span>
     <span><a href="#words">Words</a><a href="#casual">Casual</a></span>
     <span><a href="#progress">Progress</a><a href="#checkup">Checkup</a></span>
@@ -60,14 +55,14 @@
         <div class="pills" id="mode-bar" role="group" aria-label="Practice mode"></div>
         <div class="acts">
           <button class="plain" id="unfocus" type="button" hidden>Back to the mix</button>
-          <button class="plain bm-btn" id="bm-btn" type="button" aria-pressed="false" title="Bookmark this card (B)" aria-label="Save this card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/></svg><span>Save</span></button>
-          <button class="plain" id="hint-btn" type="button" title="Hint (H)" aria-label="Hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.200 1 2V18h6v-1.400c0-.8.3-1.400 1-2A6.500 6.500 0 0 0 12 3z"/></svg><span>Hint</span> <kbd>H</kbd></button>
-          <button class="plain" id="rule" type="button" title="The rule (E)" aria-label="The rule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.700-5-2-9-2v14c4 0 7 .3 9 2 2-1.700 5-2 9-2V4c-4 0-7 .3-9 2zM12 6v14"/></svg><span>Rule</span> <kbd>E</kbd></button>
+          <button class="plain bm-btn" id="bm-btn" type="button" aria-pressed="false" title="Bookmark this card (B)" aria-label="Save this card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/></svg><span>Save</span></button>
+          <button class="plain" id="hint-btn" type="button" title="Hint (H)" aria-label="Hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.2 1 2V18h6v-1.4c0-.8.3-1.4 1-2A6.5 6.5 0 0 0 12 3z"/></svg><span>Hint</span> <kbd>H</kbd></button>
+          <button class="plain" id="rule" type="button" title="The rule (E)" aria-label="The rule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.7-5-2-9-2v14c4 0 7 .3 9 2 2-1.7 5-2 9-2V4c-4 0-7 .3-9 2zM12 6v14"/></svg><span>Rule</span> <kbd>E</kbd></button>
         </div>
       </div>
       <div class="legend" id="legend" hidden>
-        <span><i class="chip r">der</i> <i class="chip e">die</i> <i class="chip s">das</i></span>
-        <span>These colours always mean gender. Green is right, red is wrong.</span>
+        <span><i class="chip m">el</i> <i class="chip f">la</i> <i class="chip fa">el* / el/la</i></span>
+        <span>These colours always mean gender (amber = feminine using <i>el</i> like <i>el agua</i>, or shared <i>el/la</i>). Green is right, red is wrong.</span>
         <button class="pill accent" id="mb-place" type="button">Find my level</button>
         <button class="plain" id="lg-close" type="button">Got it</button>
       </div>
@@ -103,7 +98,7 @@
       <h1>Patterns</h1>
       <p class="lead" id="pat-sum"></p>
       <div class="filters">
-        <input id="pat-find" class="search-in" type="search" autocomplete="off" spellcheck="false" placeholder="Search patterns and rules" aria-label="Search patterns">
+        <input id="pat-find" class="search-in" type="search" autocomplete="off" spellcheck="false" placeholder="Search patterns, rules, or regional notes" aria-label="Search patterns">
         <div class="frow">
           <div class="filter-grp"><span class="f-lbl">Level</span><div class="pills" id="pat-levels"></div></div>
           <div class="filter-grp"><span class="f-lbl">Status</span><div class="pills" id="pat-status"></div></div>
@@ -117,7 +112,7 @@
   <section class="view" id="v-read" hidden>
     <div class="band" id="read-shelf">
       <h1>Read</h1>
-      <p class="lead">Stories from A1 to C1, then Grimm and Kafka in the original. Tap any word for its meaning.</p>
+      <p class="lead">Graded Latin American stories from A0 to C2, classic poems by Martí, Nervo and Darío, folktales, and original fiction. Tap any word for its meaning.</p>
       <div class="filters"><div class="pills" id="read-levels"></div></div>
       <div id="story-grid" class="story-grid box"></div>
     </div>
@@ -125,7 +120,7 @@
   </section>
 
   <section class="view" id="v-blitz" hidden>
-    <div class="band" id="blitz-menu"><h1>60 seconds</h1><p class="lead">Race your best run. A miss costs three seconds, but the clock waits while you read the answer.</p><div class="blitz-top-bar"><button class="btn alt" id="blitz-fluency" type="button">4/3/2 Speaking Sprint (90s → 60s → 45s)</button></div><div id="decks" class="decks box"></div></div>
+    <div class="band" id="blitz-menu"><h1>60 seconds</h1><p class="lead">Race your best run across 16 Spanish speed decks. A miss costs three seconds, and the clock pauses while you read the answer.</p><div class="blitz-top-bar"><button class="btn alt" id="blitz-fluency" type="button">4/3/2 Speaking Sprint (90s → 60s → 45s)</button></div><div id="decks" class="decks box"></div></div>
     <div class="run" id="blitz-run" hidden>
       <div class="race" aria-hidden="true"><div><span>You</span><i id="r-you"></i><b id="r-score">0</b></div><div id="r-row"><span>Best</span><i id="r-best"></i><b id="r-pb"></b></div></div>
       <div class="clock-row" id="clock-row"><div class="clock"><i id="r-clock"></i></div><b id="r-left"></b></div>
@@ -139,7 +134,7 @@
       <h1>Words</h1>
       <p class="lead" id="word-sum"></p>
       <div class="filters">
-        <input id="find" class="search-in" type="search" autocomplete="off" spellcheck="false" placeholder="German or English" aria-label="Find a word">
+        <input id="find" class="search-in" type="search" autocomplete="off" spellcheck="false" placeholder="Spanish, English, or [MX] [AR] [CO]..." aria-label="Find a word">
         <div class="frow">
           <div class="filter-grp"><span class="f-lbl">Level</span><div class="pills" id="word-levels"></div></div>
           <div class="filter-grp"><span class="f-lbl">Type</span><div class="pills" id="word-pos"></div></div>
@@ -148,7 +143,7 @@
       </div>
       <div class="row drills">
         <button class="btn" id="drill-due-words" type="button">Drill due words</button>
-        <button class="btn alt" id="drill-gender-words" type="button">Drill der, die, das</button>
+        <button class="btn alt" id="drill-gender-words" type="button">Drill el &amp; la</button>
         <button class="btn alt" id="drill-saved-words" type="button" hidden>Drill saved</button>
       </div>
       <div id="word-list" class="box"></div>
@@ -157,10 +152,10 @@
 
   <section class="view" id="v-casual" data-at="chats" hidden>
     <div class="band">
-      <h1>Casual German</h1>
+      <h1>Casual Spanish</h1>
       <p class="lead" id="casual-sum"></p>
       <div class="segs" role="group" aria-label="Parts of this page"><button type="button" data-go="chats">Chats</button><button type="button" data-go="phrases">Phrases</button></div>
-      <div class="row casual-drill" data-seg="phrases"><button class="btn" id="drill-casual" type="button">Drill casual German</button><button class="btn alt" id="go-texting" type="button">Text someone</button></div>
+      <div class="row casual-drill" data-seg="phrases"><button class="btn" id="drill-casual" type="button">Drill casual Spanish</button><button class="btn alt" id="go-texting" type="button">Text someone</button></div>
       <div class="sec" data-seg="chats">
         <div class="sec-head"><h2>Chats</h2><div class="row"><button class="plain" id="chat-play" type="button">Play the chat</button><button class="plain" id="chat-en" type="button">Hide English</button></div></div>
         <div class="pills" id="chat-kinds"></div>
@@ -168,7 +163,7 @@
         <div id="chat" class="box"></div>
       </div>
       <div class="sec" data-seg="phrases">
-        <div class="sec-head"><h2>Phrases</h2><button class="plain" id="drill-group" type="button">Drill these</button></div>
+        <div class="sec-head"><h2>Phrases &amp; slang</h2><button class="plain" id="drill-group" type="button">Drill these</button></div>
         <div class="pills" id="casual-tabs"></div>
         <div id="casual-list" class="box"></div>
       </div>
@@ -177,12 +172,13 @@
 
   <section class="view" id="v-texting" aria-label="Texting" hidden><div id="tx"></div></section>
 
-  <section class="view" id="v-tables" data-at="phrase" hidden>
+  <section class="view" id="v-tables" data-at="verb" hidden>
     <div class="band">
-      <h1>Tables</h1>
-      <p class="lead">Build any phrase or verb, or tap an ending in a table to light up everywhere it repeats.</p>
-      <div class="segs" role="group" aria-label="Parts of this page"><button type="button" data-go="phrase">Phrase</button><button type="button" data-go="verb">Verb</button><button type="button" data-go="tables">All tables</button></div>
-      <div id="lab-area" class="box" data-seg="phrase verb"></div>
+      <h1>Tables &amp; Atlas</h1>
+      <p class="lead">Live verb conjugator (with <i>vos</i> &amp; all tenses), agreement &amp; pronoun stack labs, Regional Latin American Atlas, and click-to-highlight reference tables.</p>
+      <div class="segs" role="group" aria-label="Parts of this page"><button type="button" data-go="verb">Verbs</button><button type="button" data-go="phrase">Phrase &amp; Pronouns</button><button type="button" data-go="atlas">LatAm Atlas</button><button type="button" data-go="tables">All tables</button></div>
+      <div id="lab-area" class="box" data-seg="verb phrase"></div>
+      <div id="atlas-area" class="box" data-seg="atlas"></div>
       <div id="table-tabs" class="tabs" data-seg="tables"></div>
       <div id="table-list" class="box" data-seg="tables"></div>
     </div>
@@ -197,7 +193,7 @@
   <section class="view" id="v-checkup" data-at="hub" hidden>
     <div class="band">
       <h1>Checkup</h1>
-      <p class="lead" id="ck-lead">Real-world transfer tests — 100% offline, no hints, no memorised cues.</p>
+      <p class="lead" id="ck-lead">Real-world transfer tests — 100% offline, no hints, no memorised cues (A1–C2).</p>
       <div class="segs" role="group" aria-label="Checkup sections"><button type="button" data-go="hub">Tests</button><button type="button" data-go="history">History</button></div>
       <div id="ck-area" class="box"></div>
     </div>
@@ -208,7 +204,7 @@
   <a href="#play" data-bv="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span></a>
   <a href="#patterns" data-bv="patterns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Patterns</span></a>
   <a href="#read" data-bv="read"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Read</span></a>
-  <a href="#words" data-bv="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 8 6l5 12M4.800 14h6.400"/><circle cx="17.500" cy="14.500" r="3.500"/><path d="M21 11v7"/></svg><span>Words</span></a>
+  <a href="#words" data-bv="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 8 6l5 12M4.8 14h6.4"/><circle cx="17.5" cy="14.5" r="3.5"/><path d="M21 11v7"/></svg><span>Words</span></a>
   <a href="#progress" data-bv="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg><span>Progress</span></a>
 </nav>
 <dialog id="sheet" aria-labelledby="s-title"><div id="sheet-top" aria-hidden="true"><i class="grab"></i><div class="sheet-art" id="sheet-art"></div></div><div id="sheet-in" tabindex="-1"></div></dialog>

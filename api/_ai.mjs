@@ -1,6 +1,5 @@
-// The one place that talks to the AI. It only uses models of the Gemini API that are free, with the key in GEMINI_API_KEY.
-// There is no paid fallback on purpose: when the free allowance is used up, the page says so.
-// Each model has its own allowance, so when one is busy or used up the next one answers. Change the list with GEMINI_MODELS.
+// Shared AI helper for Camino Español. Uses only free Gemini models via GEMINI_API_KEY.
+// Each model has its own allowance, so when one is busy or exhausted the next one answers. Change the list with GEMINI_MODELS.
 const URL_ = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MODELS = (process.env.GEMINI_MODELS || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite').split(',').map(s => s.trim()).filter(Boolean);
 const TOTAL_MS = 40000, ONE_MS = 9000, PER_MINUTE = 20;
@@ -9,11 +8,16 @@ export const str = { type: 'string' };
 export const obj = props => ({ type: 'object', additionalProperties: false, required: Object.keys(props), properties: props });
 export const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 export const reply = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-/* Two German texts that only differ in capitals, punctuation or ä/ae */
-export const same = (a, b) => { const f = s => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return f(a) === f(b); };
+/* Two Spanish texts that only differ in capitals, punctuation, ¿/¡, or accent marks (áéíóúü; ñ stays distinct from n). */
+export const same = (a, b) => {
+  const f = s => String(s ?? '').toLowerCase()
+    .replace(/á/g, 'a').replace(/é/g, 'e').replace(/í/g, 'i').replace(/ó/g, 'o').replace(/ú/g, 'u').replace(/ü/g, 'u')
+    .replace(/[¿¡]/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return f(a) === f(b);
+};
 
 const fail = (kind, message, status) => Object.assign(new Error(message || kind), { kind, status });
-/* What went wrong, in the page's words: busy (try again in a minute), credit (today's free allowance is gone), key, failed */
 function kindOf(status, error) {
   const code = `${error?.code || ''} ${error?.status || ''}`.toLowerCase();
   if (status === 429) return /quota_exceeded/.test(code) ? 'credit' : 'busy';
@@ -27,7 +31,7 @@ async function askOne(model, { system, input, schema }, key, ms) {
     method: 'POST', signal: AbortSignal.timeout(ms),
     headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model, input, system_instruction: system, store: false, // store: false: Google does not keep the exchange for later
+      model, input, system_instruction: system, store: false,
       generation_config: { thinking_level: 'low', max_output_tokens: 6000 },
       response_format: { type: 'text', mime_type: 'application/json', schema },
     }),
@@ -38,7 +42,6 @@ async function askOne(model, { system, input, schema }, key, ms) {
   try { return JSON.parse(text); } catch { throw fail('failed', `unreadable answer, status ${clip(data?.status, 40)}`); }
 }
 
-/* {system, input, schema} -> the model's answer as an object */
 export async function ask(job, key = process.env.GEMINI_API_KEY, models = MODELS) {
   if (!key) throw fail('key', 'GEMINI_API_KEY is not set');
   const until = Date.now() + TOTAL_MS; let worst = null;
@@ -47,8 +50,8 @@ export async function ask(job, key = process.env.GEMINI_API_KEY, models = MODELS
     try { return await askOne(model, job, key, i < models.length - 1 ? Math.min(ONE_MS, left) : left); } catch (err) {
       const e = err?.kind ? err : fail('failed', err?.message);
       console.error('ai', model, e.kind, e.status || '', e.message);
-      if (e.kind === 'key') throw e; // the same key will not work for the next model either
-      if (!worst || e.kind === 'busy' || worst.kind === 'failed') worst = e; // busy passes soonest, so that is what to tell the user
+      if (e.kind === 'key') throw e;
+      if (!worst || e.kind === 'busy' || worst.kind === 'failed') worst = e;
     }
   }
   throw worst || fail('failed', 'no model answered');
@@ -60,8 +63,6 @@ function tooFast(ip) {
   l.push(now); hits.set(ip, l); if (hits.size > 500) hits.clear();
   return l.length > PER_MINUTE;
 }
-/* A POST handler: only the site itself may call it, because it spends the owner's free allowance.
-   read(body) checks the input and returns null when it is no good, run(input) returns what to send back or null. */
 export const handler = (name, read, run) => async request => {
   const origin = request.headers.get('origin'), host = request.headers.get('x-forwarded-host') || request.headers.get('host');
   let from = ''; try { from = new URL(origin).host; } catch { }

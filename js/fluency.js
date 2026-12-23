@@ -1,4 +1,4 @@
-/* Fluency Sprint (4/3/2 oral/written retell) & Nation's 4-Strand weekly balance tracker.
+/* Fluency Sprint (4/3/2 oral/written retell) & Nation's 4-Strand weekly balance tracker for Camino Español.
    DOM-free helpers run cleanly in Node (test/check.js); mountFluencySprint() runs in the browser. */
 
 function isoWeekKey(date = new Date()) {
@@ -29,11 +29,12 @@ function addStrandMinutes(state, devId, strand, mins, date = new Date()) {
 }
 
 const STRAND_TIPS = {
-  l: 'Language is lightest this week — run a Daily Run or crack a pattern.',
-  i: 'Input is lightest this week — read a story/book or log 15m of native German audio.',
-  o: 'Output is lightest this week — write a prompt or send a few texts in #texting.',
+  l: 'Language study is lightest this week — run a Daily Run or crack a new grammar pattern.',
+  i: 'Input is lightest this week — read a story/book or log 15m of Latin American audio/podcasts.',
+  o: 'Output is lightest this week — write a free prompt or send a few texts in #texting.',
   f: 'Fluency is lightest this week — do a Known-Reflex Blitz or a 4/3/2 speaking sprint.',
 };
+
 function strandSummary(state, date = new Date()) {
   const wk = isoWeekKey(date);
   const raw = state?.strands?.[wk] || {};
@@ -46,12 +47,12 @@ function strandSummary(state, date = new Date()) {
   return { week: wk, totals, totalMins, pct, lowestStrand, tip: totalMins < 5 ? 'Each strand aims for ~25% of your week.' : STRAND_TIPS[lowestStrand] };
 }
 
-const FILLER_RE = /^(äh+|ähm+|hm+|uh+|um+)$/i;
+const FILLER_RE = /^(eh+|em+|este+|hm+|uh+|um+|mmm+)$/i;
 function calcFluencyStats(transcript, durationSec, pauses = 0) {
   const toks = String(transcript || '').trim().split(/\s+/).filter(Boolean);
   let fillers = 0, words = 0;
   for (const t of toks) {
-    const clean = t.replace(/[^A-Za-zÄÖÜäöüß]/g, '');
+    const clean = t.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '');
     if (!clean) continue;
     if (FILLER_RE.test(clean)) fillers++;
     else words++;
@@ -60,15 +61,14 @@ function calcFluencyStats(transcript, durationSec, pauses = 0) {
   return { words, wpm: Math.round(words / sec * 60), pauses: Math.max(0, pauses | 0), fillers };
 }
 
-/* Browser UI: mounts a 4/3/2 (90->60->45s) or Quick Retell (60->40s) sprint inside `host`.
-   Supports Web Speech API (with Android auto-restart) AND timed free-writing fallback. */
 function mountFluencySprint(host, opts = {}) {
   const {
     title = '4/3/2 Fluency Sprint',
-    prompt = 'Talk about your topic non-stop.',
+    prompt = 'Talk about your topic non-stop in Spanish.',
     cues = [],
-    preset = 'full', // 'full' = [90,60,45], 'retell' = [60,40]
+    preset = 'full',
     level = 'A2',
+    speechLang = 'es-MX',
     onFinish = () => {},
     onClose = () => {},
     askTutor = null,
@@ -92,8 +92,8 @@ function mountFluencySprint(host, opts = {}) {
       <p class="ask"><span>${preset === 'retell' ? 'Quick Retell' : '4/3/2 Fluency Sprint'}</span><span>${durations.map(d => d + 's').join(' → ')}</span></p>
       <h3>${esc(title)}</h3>
       <p class="lead">${esc(prompt)}</p>
-      ${cues.length ? `<div class="exs">${cues.map(c => `<span lang="de">${esc(c)}</span>`).join('')}</div>` : ''}
-      <p class="note">Zero new words — repeat the exact same ideas faster each round to build automaticity.</p>
+      ${cues.length ? `<div class="exs">${cues.map(c => `<span lang="es">${esc(c)}</span>`).join('')}</div>` : ''}
+      <p class="note">Zero new words — repeat the exact same ideas faster each round to build real speaking automaticity.</p>
       <div class="row">
         <button class="btn" id="fl-start" type="button">${mode === 'speak' ? 'Start speaking' : 'Start timed writing'}</button>
         ${SpeechRec ? `<button class="btn alt" id="fl-toggle" type="button">${mode === 'speak' ? 'Type instead' : 'Speak instead'}</button>` : ''}
@@ -113,12 +113,8 @@ function mountFluencySprint(host, opts = {}) {
     stopAll();
     const st = calcFluencyStats(text, elapsed, pauses);
     results.push({ pass: pass + 1, dur, elapsed, text, ...st });
-    if (pass + 1 < durations.length) {
-      pass++;
-      renderBetween(results[results.length - 1]);
-    } else {
-      renderDone();
-    }
+    if (pass + 1 < durations.length) { pass++; renderBetween(results[results.length - 1]); }
+    else renderDone();
   };
 
   const renderBetween = prev => {
@@ -144,11 +140,11 @@ function mountFluencySprint(host, opts = {}) {
       <p class="ask"><span>Round ${pass + 1} of ${durations.length}</span><b class="fluency-timer" id="fl-left">${dur}s</b></p>
       <h3>${esc(title)}</h3>
       <p class="lead">${esc(prompt)}</p>
-      ${cues.length ? `<div class="exs">${cues.map(c => `<span lang="de">${esc(c)}</span>`).join('')}</div>` : ''}
+      ${cues.length ? `<div class="exs">${cues.map(c => `<span lang="es">${esc(c)}</span>`).join('')}</div>` : ''}
       <div class="eit-bar"><i id="fl-bar" style="width:100%"></i></div>
       ${mode === 'speak'
-        ? `<p class="fluency-live" id="fl-live" lang="de">Listening… start talking!</p>`
-        : `<textarea class="fluency-in" id="fl-in" rows="4" lang="de" placeholder="Schreib einfach weiter…" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}
+        ? `<p class="fluency-live" id="fl-live" lang="es">Escuchando… ¡empieza a hablar!</p>`
+        : `<textarea class="fluency-in" id="fl-in" rows="4" lang="es" placeholder="Sigue escribiendo sin parar…" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>`}
       <div class="row">
         <button class="btn alt" id="fl-done-now" type="button">Done with round</button>
         <button class="plain" id="fl-cancel" type="button">Cancel</button>
@@ -161,82 +157,72 @@ function mountFluencySprint(host, opts = {}) {
 
     tickT = setInterval(() => {
       if (!running || destroyed) return;
-      const el = (performance.now() - tStart) / 1000;
-      leftSec = Math.max(0, dur - el);
-      const lbl = host.querySelector('#fl-left'), bar = host.querySelector('#fl-bar');
-      if (lbl) lbl.textContent = Math.ceil(leftSec) + 's';
-      if (bar) bar.style.width = `${Math.max(0, leftSec / dur * 100)}%`;
+      const elapsed = (performance.now() - tStart) / 1000;
+      leftSec = Math.max(0, dur - elapsed);
+      const lEl = host.querySelector('#fl-left'), bEl = host.querySelector('#fl-bar');
+      if (lEl) lEl.textContent = Math.ceil(leftSec) + 's';
+      if (bEl) bEl.style.width = (leftSec / dur * 100) + '%';
       if (leftSec <= 0) finishPass();
     }, 150);
   };
 
   const startMic = () => {
-    if (!running || !SpeechRec || destroyed) return;
-    try { window.speechSynthesis?.cancel(); } catch {}
-    const r = rec = new SpeechRec();
-    r.lang = 'de-DE'; r.interimResults = true; r.continuous = true;
-    r.onresult = ev => {
-      if (!running || rec !== r) return;
-      const now = performance.now();
-      if (now - lastResultAt > 2500) pauses++;
-      lastResultAt = now;
-      let fin = '', inter = '';
-      for (let i = 0; i < ev.results.length; i++) {
-        if (ev.results[i].isFinal) fin += ' ' + ev.results[i][0].transcript;
-        else inter += ' ' + ev.results[i][0].transcript;
-      }
-      liveText = (fin + ' ' + inter).trim();
-      const el = host.querySelector('#fl-live');
-      if (el) el.textContent = (committed + ' ' + liveText).trim() || 'Listening…';
-    };
-    r.onerror = ev => {
-      if (ev.error === 'not-allowed') {
-        stopAll(); mode = 'type';
-        renderIntro();
-      }
-    };
-    r.onend = () => {
-      // Android Chrome drops continuous recognition mid-speech: commit and restart seamlessly while time remains
-      if (!running || rec !== r || destroyed) return;
-      if (liveText) { committed = (committed + ' ' + liveText).trim(); liveText = ''; }
-      if (leftSec > 1) setTimeout(() => { if (running && !destroyed) startMic(); }, 120);
-    };
-    try { r.start(); } catch {}
+    if (!SpeechRec || !running) return;
+    try {
+      rec = new SpeechRec();
+      rec.lang = speechLang;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = e => {
+        const now = performance.now();
+        if (lastResultAt && now - lastResultAt > 2500) pauses++;
+        lastResultAt = now;
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const txt = e.results[i][0]?.transcript || '';
+          if (e.results[i].isFinal) committed += (committed ? ' ' : '') + txt.trim();
+          else interim += txt;
+        }
+        liveText = interim.trim();
+        const liveEl = host.querySelector('#fl-live');
+        if (liveEl) liveEl.textContent = (committed + ' ' + liveText).trim() || 'Escuchando… ¡empieza a hablar!';
+      };
+      rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stopAll(); mode = 'type'; startPass(); } };
+      rec.onend = () => { if (running && !destroyed && leftSec > 0.5) setTimeout(startMic, 120); };
+      rec.start();
+    } catch { mode = 'type'; startPass(); }
   };
 
   const renderDone = () => {
-    const first = results[0], last = results[results.length - 1];
     const bestWpm = Math.max(0, ...results.map(r => r.wpm));
-    const gain = first && first.wpm > 0 && results.length > 1 ? Math.round((last.wpm - first.wpm) / first.wpm * 100) : 0;
-    const totalMins = Math.max(1, Math.round(results.reduce((s, r) => s + r.elapsed, 0) / 60 * 2) / 2);
-    onFinish({ bestWpm, gain, totalMins, results, lastText: last?.text || '' });
-    host.innerHTML = `<div class="win fluency-done">
-      <h2>Fluency sprint complete</h2>
-      <div class="sprint-cols">${results.map(r => `<div class="sprint-col"><span>Round ${r.pass} · ${r.dur}s</span><b>${r.wpm} WPM</b><small>${r.words} words${mode === 'speak' ? ` · ${r.pauses} pauses` : ''}</small></div>`).join('')}</div>
-      <p>${gain > 0 ? `<b>+${gain}% faster</b> from round 1 to round ${results.length}!` : `Best pace: <b>${bestWpm} WPM</b>.`} Logged +${totalMins} min to Fluency.</p>
+    const totalSec = results.reduce((s, r) => s + r.elapsed, 0);
+    const totalMins = Math.max(0.5, Math.round(totalSec / 60 * 2) / 2);
+    const lastText = results[results.length - 1]?.text || '';
+    const gain = results.length >= 2 ? results[results.length - 1].wpm - results[0].wpm : 0;
+    host.innerHTML = `<div class="fluency-box">
+      <p class="ask"><span>Sprint complete</span><span>+${totalMins}m Fluency</span></p>
+      <h3>${bestWpm} WPM peak${gain > 0 ? ` (+${gain} faster)` : ''}</h3>
+      <div class="sprint-cols">${results.map(r => `<div class="sprint-col"><span>Round ${r.pass} (${r.dur}s)</span><b>${r.wpm}</b><small>${r.words}w${mode === 'speak' ? ` · ${r.pauses}p · ${r.fillers}f` : ''}</small></div>`).join('')}</div>
       <div id="fl-ai-out"></div>
       <div class="row">
-        ${askTutor && last?.text ? '<button class="btn alt" id="fl-ai" type="button">Check final round with AI</button>' : ''}
-        <button class="btn" id="fl-again" type="button">Run again</button>
-        <button class="btn alt" id="fl-exit" type="button">Done</button>
+        ${askTutor && lastText.split(/\s+/).filter(Boolean).length >= 5 ? `<button class="btn alt" id="fl-check" type="button">Check my Spanish (AI)</button>` : ''}
+        <button class="btn" id="fl-finish" type="button">Done</button>
       </div>
     </div>`;
-    host.querySelector('#fl-again').onclick = () => { pass = 0; results.length = 0; renderIntro(); };
-    host.querySelector('#fl-exit').onclick = () => { stopAll(); onClose(); };
-    const aiBtn = host.querySelector('#fl-ai');
-    if (aiBtn) aiBtn.onclick = async () => {
-      aiBtn.disabled = true; aiBtn.textContent = 'Checking…';
-      const outEl = host.querySelector('#fl-ai-out');
-      const { out, fail } = await askTutor({ job: 'cefr', said: last.text, task: prompt, level });
-      if (destroyed) return;
-      if (fail) { outEl.innerHTML = `<p class="note">${esc(fail)}</p>`; aiBtn.disabled = false; aiBtn.textContent = 'Check final round with AI'; return; }
-      aiBtn.remove();
-      outEl.innerHTML = `<div class="card-note"><p><b>CEFR estimate: ${esc(out.cefr)}</b> · Task ${out.scores.task}/5 · Syntax ${out.scores.syntax}/5 · Accuracy ${out.scores.accuracy}/5 · Range ${out.scores.range}/5</p>
-        <p>${esc(out.strengths)}</p><p><b>Fix first:</b> ${esc(out.fixFirst)}</p>
-        ${out.bestSentence ? `<p class="sol" lang="de">${esc(out.bestSentence)}</p><p class="note">${esc(out.bestEn)}</p>${onSaveOwn ? '<button class="plain" id="fl-save-own" type="button">Save best sentence to review</button>' : ''}` : ''}</div>`;
-      const so = outEl.querySelector('#fl-save-own');
-      if (so && onSaveOwn) so.onclick = () => { onSaveOwn(out.bestSentence, out.bestEn); so.textContent = 'Saved!'; so.disabled = true; };
-    };
+    host.querySelector('#fl-finish').onclick = () => { stopAll(); onFinish({ bestWpm, totalMins, results, mode }); };
+    const chk = host.querySelector('#fl-check');
+    if (chk && askTutor) {
+      chk.onclick = async () => {
+        chk.disabled = true; chk.textContent = 'Checking…';
+        const out = await askTutor({ job: 'cefr', said: lastText, task: prompt, level });
+        const box = host.querySelector('#fl-ai-out');
+        if (!box) return;
+        if (!out) { box.innerHTML = `<p class="fine">Tutor unavailable offline — your speed stats are saved.</p>`; return; }
+        box.innerHTML = `<div class="card-note"><b>Estimated ${esc(out.cefr)} · Fix first:</b> ${esc(out.fixFirst)}${out.bestSentence ? `<p><span lang="es">${esc(out.bestSentence)}</span> — ${esc(out.bestEn)}</p>${onSaveOwn ? `<button class="plain" id="fl-save-own" type="button">Add sentence to daily review</button>` : ''}` : ''}</div>`;
+        const sv = box.querySelector('#fl-save-own');
+        if (sv && onSaveOwn) sv.onclick = () => { onSaveOwn(out.bestSentence, out.bestEn); sv.disabled = true; sv.textContent = 'Saved to review'; };
+      };
+    }
   };
 
   renderIntro();

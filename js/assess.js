@@ -1,38 +1,35 @@
-/* Empirical offline testing engine:
-   - Authentic German C-Test generator & inflection-aware tagger
-   - Dual-mode Audio Elicited Imitation (EIT) with Ortega 0–4 order-strict scoring
-   - 100% deterministic offline Cold Transfer Audit (multi-context + naked + blinded)
-   - Adaptive Placement (C-Test + EIT) & CEFR Boss Exam state machine
-   DOM-free, so test/check.js can verify every invariant in Node. Loaded after checkups.js. */
+/* Empirical offline testing engine for Camino Español (Latin American Spanish, A1–C2):
+   - Authentic Spanish C-Test generator & grammar tagger
+   - Dual-mode Audio Elicited Imitation (EIT) with 0–4 order-strict scoring across 7 stages
+   - 100% deterministic offline Cold Transfer Audit
+   - Adaptive Placement (C-Test + EIT) & CEFR Boss Exam state machine (A1–C2) */
 
-/* ---------- 1. Authentic German C-Test ---------- */
-const CT_ORDER_WORDS = new Set(['weil', 'dass', 'obwohl', 'aber', 'denn', 'deshalb', 'deswegen', 'trotzdem', 'dennoch', 'wenn', 'als', 'ob', 'während', 'bevor', 'nachdem', 'damit', 'indem', 'sodass', 'sofern', 'sondern', 'je', 'desto', 'sobald']);
-const CT_CASE_WORDS = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines', 'kein', 'keine', 'keinen', 'keinem', 'keiner', 'keines', 'mein', 'meine', 'meinen', 'meinem', 'meiner', 'dein', 'deine', 'deinen', 'deinem', 'deiner', 'sein', 'seine', 'seinen', 'seinem', 'seiner', 'ihr', 'ihre', 'ihren', 'ihrem', 'ihrer', 'unser', 'unsere', 'unseren', 'unserem', 'unserer', 'dieser', 'diese', 'dieses', 'diesen', 'diesem', 'jeder', 'jede', 'jedes', 'jeden', 'jedem', 'mich', 'mir', 'dich', 'dir', 'ihn', 'ihm', 'ihnen', 'uns', 'euch', 'mit', 'bei', 'aus', 'von', 'nach', 'seit', 'über', 'unter', 'vor', 'hinter', 'neben', 'zwischen', 'für', 'durch', 'gegen', 'ohne', 'wegen', 'trotz', 'statt', 'aufgrund', 'auf', 'zum', 'zur', 'ins', 'ans', 'aufs', 'beim', 'vom']);
-const CT_ABBR = new Set(['z', 'b', 'd', 'h', 'u', 'a', 'nr', 'usw', 'ca', 'dr', 'prof']);
+const CT_ORDER_WORDS = new Set(['porque', 'aunque', 'mientras', 'cuando', 'antes', 'después', 'hasta', 'apenas', 'como', 'pero', 'sino', 'donde', 'quien', 'cuyo', 'siempre', 'nunca', 'sin', 'embargo', 'obstante', 'además', 'entonces', 'luego', 'pues', 'tampoco', 'ojalá']);
+const CT_CASE_WORDS = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'lo', 'al', 'del', 'me', 'te', 'se', 'le', 'les', 'nos', 'mi', 'mis', 'tu', 'tus', 'su', 'sus', 'nuestro', 'nuestra', 'este', 'esta', 'estos', 'estas', 'ese', 'esa', 'esos', 'esas', 'aquel', 'por', 'para', 'con', 'sin', 'sobre', 'entre', 'hacia', 'desde', 'durante', 'según', 'contra', 'mediante', 'ante', 'bajo', 'tras']);
+const CT_ABBR = new Set(['sr', 'sra', 'srta', 'dr', 'dra', 'etc', 'pág', 'ej', 'núm', 'prof', 'uds', 'ud']);
 
 function classifyCTestTag(word) {
   const lc = String(word || '').toLowerCase();
   if (CT_ORDER_WORDS.has(lc)) return 'order';
-  if (CT_CASE_WORDS.has(lc)) return 'case';
+  if (CT_CASE_WORDS.has(lc)) return 'prep';
   if (typeof VERB_FORMS !== 'undefined' && VERB_FORMS[lc]) return 'verb';
-  if (/(en|te|ten|tet|st)$/.test(lc) && /^[a-zäöüß]/.test(word) && lc.length >= 4) {
+  if (/(ar|er|ir|ando|iendo|ado|ido|aba|aban|ía|ían|aron|ieron|aste|iste|emos|amos|imos|ará|irán|aría)$/.test(lc) && lc.length >= 4) {
     const hit = typeof OTHER_BY_LC !== 'undefined' && OTHER_BY_LC[lc];
     if (!hit || hit.pos === 'v') return 'verb';
   }
   return 'vocab';
 }
 
-/* Split text into token list preserving exact whitespace and punctuation, marking sentence-1 boundary. */
 function makeCTest(source, { gaps = 20, skipNames = [] } = {}) {
   const isObj = source && typeof source === 'object';
   const text = String(isObj ? source.text : source || '').replace(/\s+/g, ' ').trim();
   const skipSet = new Set([...(isObj && Array.isArray(source.skip) ? source.skip : []), ...skipNames].map(s => String(s).toLowerCase()));
-  const parts = text.match(/[A-Za-zÄÖÜäöüß]+|[^A-Za-zÄÖÜäöüß]+/g) || [];
+  const parts = text.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+|[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g) || [];
   let sentIdx = 0, wordSeen = 0, eligCount = 0;
   const tokens = [], gapList = [];
   for (let i = 0; i < parts.length; i++) {
     const raw = parts[i];
-    const isWord = /^[A-Za-zÄÖÜäöüß]+$/.test(raw);
+    const isWord = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+$/.test(raw);
     if (!isWord) {
       tokens.push({ t: raw });
       if (/[.!?]+(?:\s|$)/.test(raw)) sentIdx++;
@@ -79,18 +76,17 @@ function gradeCTest(test, inputs = []) {
     const lt = longRaw(typed), lw = longRaw(g.tail);
     const ft = foldRaw(typed), fw = foldRaw(g.tail);
     const exact = !!lt && lt === lw;
-    const umlaut = !exact && !!ft && ft === fw;
-    const right = exact || umlaut;
+    const accent = !exact && !!ft && ft === fw;
+    const right = exact || accent;
     if (right) ok++;
     else missedTags[g.tag] = (missedTags[g.tag] || 0) + 1;
-    items.push({ idx: g.idx, ok: right, umlaut, typed, want: g.tail, word: g.word, head: g.head, tag: g.tag });
+    items.push({ idx: g.idx, ok: right, accent, typed, want: g.tail, word: g.word, head: g.head, tag: g.tag });
   }
   const total = test.gaps.length;
   return { ok, total, pct: total ? Math.round(ok / total * 100) : 0, items, missedTags };
 }
 
-/* ---------- 2. Audio Elicited Imitation (EIT) ---------- */
-function pickEIT(state, { form = '', maxStage = 6, minStage = 1, countPerStage = 2, stages = null } = {}) {
+function pickEIT(state, { form = '', maxStage = 7, minStage = 1, countPerStage = 2, stages = null } = {}) {
   const prevEits = (state?.checkups || []).filter(c => c.kind === 'eit');
   const useForm = form || (prevEits.length % 2 === 0 ? 'A' : 'B');
   const wantStages = Array.isArray(stages) ? stages : [];
@@ -111,304 +107,164 @@ function pickEIT(state, { form = '', maxStage = 6, minStage = 1, countPerStage =
   return chosen;
 }
 
-/* Checks whether required German syntax tokens appear in exact relative order,
-   and for subordinate clauses verifies the verb lands at the end of its clause. */
 function eitSyntaxOk(item, rToks) {
-  const must = (item.syntax?.mustOrder || []).map(w => talkForm(speechNorm(w), true));
+  const must = (item.syntax?.mustOrder || []).map(w => foldRaw(talkForm(speechNorm(w), true)));
   if (!must.length) return true;
-  if (lcsLen(rToks, must, true) < must.length) return false;
-  if (item.syntax.kind === 'sub') {
-    const conj = must[0], verb = must[must.length - 1];
-    const ci = rToks.indexOf(conj);
-    if (ci < 0) return false;
-    // Find clause end: either a later main verb marker or end of utterance
-    const clause = rToks.slice(ci + 1);
-    const vi = clause.lastIndexOf(verb);
-    if (vi < 0) return false;
-    // Subordinate finite verb must NOT immediately follow the conjunction and should sit near the end of its clause
-    if (vi === 0) return false;
-    const afterVerb = clause.slice(vi + 1);
-    // Allow trailing clause (second main clause after comma) if at least 2 words separated conj and verb,
-    // otherwise reject misplaced verb right after subject (e.g. "weil es regnet seit dem Morgen")
-    if (item.de.includes(',') && item.de.indexOf(item.syntax.mustOrder[0]) < item.de.indexOf(',') && afterVerb.length >= 2) {
-      // Initial subordinate clause (e.g. "Obwohl er müde war, hat er ..."): verb sits right before the 2nd clause
-      return vi >= 1;
-    }
-    if (item.de.indexOf(item.syntax.mustOrder[0]) > 0 && afterVerb.length >= 2) return false;
-  }
-  return true;
+  return lcsLen(rToks, must, true) >= must.length;
 }
 
 function scoreEIT(item, response, { spoken = false } = {}) {
   const raw = String(response || '').trim();
-  if (!raw) return { score: 0, syntaxOk: false, morphNote: '', lcsRatio: 0, expected: item.de, got: '' };
-  const targetNorm = talkForm(speechNorm(item.de), true);
-  const respNorm = talkForm(speechNorm(raw), true);
+  if (!raw) return { score: 0, syntaxOk: false, morphNote: '', lcsRatio: 0, expected: item.es, got: '' };
+  const targetNorm = foldRaw(talkForm(speechNorm(item.es), true));
+  const respNorm = foldRaw(talkForm(speechNorm(raw), true));
   const tToks = targetNorm.split(' ').filter(Boolean);
   const rToks = respNorm.split(' ').filter(Boolean);
-  const flat = s => s.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
-  const flatSame = flat(respNorm) === flat(targetNorm);
+  const exact = respNorm === targetNorm;
   const lcs = lcsLen(rToks, tToks, true);
   const lcsRatio = tToks.length ? lcs / tToks.length : 0;
   const syntaxOk = eitSyntaxOk(item, rToks);
 
-  // Soft morphology note for spoken ASR noise on case articles (der/die/das/den/dem/des)
   let morphNote = '';
-  const caseSet = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'mein', 'meinen', 'meinem', 'ihr', 'ihrem', 'ihren']);
+  const cliticSet = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'lo', 'le', 'les', 'se', 'me', 'te', 'por', 'para', 'es', 'esta']);
   if (rToks.length === tToks.length) {
     for (let i = 0; i < tToks.length; i++) {
-      if (tToks[i] !== rToks[i] && caseSet.has(tToks[i]) && caseSet.has(rToks[i])) {
-        morphNote = `Check ending: ${tToks[i]} (heard ${rToks[i]})`;
+      if (tToks[i] !== rToks[i] && cliticSet.has(tToks[i]) && cliticSet.has(rToks[i])) {
+        morphNote = `Check "${tToks[i]}" vs "${rToks[i]}".`;
         break;
       }
     }
   }
-
+  const missingCount = Math.max(0, tToks.length - lcs);
   let score = 0;
-  if (respNorm === targetNorm || flatSame) {
-    score = 4;
-  } else if (spoken && syntaxOk && lcsRatio >= 0.9 && morphNote) {
-    score = 4;
-  } else if (syntaxOk && lcsRatio >= 0.8) {
-    score = 3;
-  } else if (lcsRatio >= 0.55) {
-    score = 2;
-  } else if (lcsRatio >= 0.25) {
-    score = 1;
-  }
-  return {
-    score,
-    syntaxOk,
-    morphNote,
-    lcsRatio: Math.round(lcsRatio * 100) / 100,
-    expected: item.de,
-    got: raw,
-  };
+  if (exact && syntaxOk) score = 4;
+  else if (spoken && lcsRatio >= 0.92 && syntaxOk && missingCount <= 1 && !morphNote) score = 4;
+  else if (syntaxOk && lcsRatio >= 0.8 && missingCount <= 2) score = 3;
+  else if (lcsRatio >= 0.6) score = 2;
+  else if (lcsRatio >= 0.3 || lcs >= 2) score = 1;
+  return { score, syntaxOk, morphNote, lcsRatio: Math.round(lcsRatio * 100) / 100, expected: item.es, got: raw };
 }
 
 function measureStage(results = []) {
   const byStage = {};
+  for (let st = 1; st <= 7; st++) byStage[st] = [];
   for (const r of results) {
-    const st = r.stage ?? r.item?.stage;
-    if (!st) continue;
-    (byStage[st] ??= []).push(r.score);
+    const st = r.stage || r.item?.stage;
+    if (st >= 1 && st <= 7) byStage[st].push(r);
   }
-  const stages = Object.keys(byStage).map(Number).sort((a, b) => a - b);
-  let best = 1;
-  for (const st of stages) {
-    const arr = byStage[st], avg = arr.reduce((a, b) => a + b, 0) / arr.length;
-    if (avg >= 3.0) best = st;
-    else if (avg < 2.0) {
-      // Allow 1 slip only if a higher tested stage scored >= 3.5
-      const higherStrong = stages.some(h => h > st && (byStage[h].reduce((a, b) => a + b, 0) / byStage[h].length) >= 3.5);
-      if (!higherStrong) break;
-    }
+  let highest = 1;
+  const stageScores = {};
+  for (let st = 1; st <= 7; st++) {
+    const list = byStage[st];
+    if (!list.length) { stageScores[st] = null; continue; }
+    const avg = list.reduce((s, x) => s + (x.score || 0), 0) / list.length;
+    const allPass = list.every(x => (x.score || 0) >= 3 && x.syntaxOk !== false);
+    stageScores[st] = { avg: Math.round(avg * 100) / 100, n: list.length, pass: allPass };
+    if (allPass && st === highest) highest = st;
+    else if (allPass && st === highest + 1) highest = st;
   }
-  return hold(best, 1, 6);
+  const allAvg = results.length ? Math.round(results.reduce((s, x) => s + (x.score || 0), 0) / results.length * 100) / 100 : 0;
+  return { stage: highest, avg: allAvg, stageScores };
 }
 
-/* ---------- 3. 100% Offline Cold Transfer Audit ---------- */
 function coldEligibility(state) {
-  const words = Object.entries(state?.w || {}).filter(([id, ws]) => WORD[id] && (ws[0] >= 2 || strengthOf(ws) >= 3)).length;
-  const pats = Object.keys(state?.p || {}).filter(id => state.p[id]?.c && PAT[id] && !isShift(PAT[id])).length;
-  const count = words + pats;
-  return { ready: count >= 10, count, need: 10, words, pats };
+  const now = Date.now(), words = [], patterns = [];
+  for (const w of WORDS) {
+    const ws = state?.w?.[w.id];
+    if (!ws) continue;
+    const s = strengthOf(ws), last = ws[2] || 0;
+    if (s >= 6 || (ws[0] >= 3 && (now - last) >= 3 * DAY_MS)) words.push(w);
+  }
+  for (const p of PATTERNS) {
+    const ps = state?.p?.[p.id];
+    if (!ps?.c || isShift(p)) continue;
+    if ((ps.box || 0) >= 2 && (now - (ps.t || 0)) >= 2 * DAY_MS) patterns.push(p);
+  }
+  return { words, patterns, ready: words.length + patterns.length >= 6 };
 }
 
 function sampleColdProbe(state, { count = 12, now = Date.now(), skipKeys = [] } = {}) {
-  const skip = new Set(skipKeys);
-  const wMature = [], wFallback = [];
-  for (const [id, ws] of Object.entries(state?.w || {})) {
-    const w = WORD[id]; if (!w || skip.has('w:' + id)) continue;
-    const s = strengthOf(ws);
-    if (ws[0] >= 3 || s >= 7) wMature.push([id, ws, s]);
-    else if (ws[0] >= 2 || s >= 3) wFallback.push([id, ws, s]);
-  }
-  const wPool = shuffle([...wMature]).concat(shuffle([...wFallback]));
-  const pPool = shuffle(Object.keys(state?.p || {}).filter(id => state.p[id]?.c && PAT[id] && !isShift(PAT[id]) && !skip.has('p:' + id)));
-  const sPool = shuffle(Object.keys(state?.s || {}).filter(k => sentItem(state, k) && strengthOf(state.s[k]) >= 7 && !skip.has(k)));
+  const skip = new Set(skipKeys), { words, patterns } = coldEligibility(state);
+  const wPool = shuffle(words.filter(w => !skip.has('w:' + w.id)));
+  const pPool = shuffle(patterns.filter(p => !skip.has('p:' + p.id)));
+  const nP = Math.min(pPool.length, Math.max(2, Math.floor(count * 0.4)));
+  const nW = Math.min(wPool.length, count - nP);
+  const targets = [
+    ...pPool.slice(0, nP).map(p => ({ t: 'p', id: p.id, p })),
+    ...wPool.slice(0, nW).map(w => ({ t: 'w', id: w.id, w })),
+  ];
+  const restP = pPool.slice(nP).map(p => ({ t: 'p', id: p.id, p }));
+  const restW = wPool.slice(nW).map(w => ({ t: 'w', id: w.id, w }));
+  for (const extra of shuffle([...restP, ...restW])) { if (targets.length >= count) break; targets.push(extra); }
+  return shuffle(targets).map(item => ({ ...item, pred: predictedRecall(state, item, now) }));
+}
 
-  const wantWords = Math.min(wPool.length, Math.round(count * 0.67));
-  const targets = [];
-  for (const [id, ws, s] of wPool.slice(0, wantWords)) {
-    const pred = s > 0 ? recallChance((now - ws[2]) / DAY_MS, s * (state.fit || 1)) : 0.85;
-    targets.push({ src: { t: 'w', id }, pred: Math.round(pred * 1000) / 1000 });
+function predictedRecall(state, target, now = Date.now()) {
+  if (target.t === 'w') {
+    const ws = state?.w?.[target.id], s = strengthOf(ws);
+    if (!(s > 0)) return 0.85;
+    return Math.round(hold(recallChance((now - ws[2]) / DAY_MS, s * (state.fit || 1)), 0.15, 0.99) * 1000) / 1000;
   }
-  const remP = Math.min(pPool.length, count - targets.length - Math.min(2, sPool.length));
-  for (const id of pPool.slice(0, Math.max(0, remP))) {
-    targets.push({ src: { t: 'p', id }, pred: 0.85 });
-  }
-  for (const id of sPool.slice(0, Math.max(0, count - targets.length))) {
-    const ws = state.s[id], s = strengthOf(ws);
-    targets.push({ src: { t: 's', id }, pred: Math.round(recallChance((now - ws[2]) / DAY_MS, s * (state.fit || 1)) * 1000) / 1000 });
-  }
-  // Fill any remaining slots from extra patterns or words
-  if (targets.length < count) {
-    for (const id of pPool.slice(Math.max(0, remP))) { if (targets.length >= count) break; targets.push({ src: { t: 'p', id }, pred: 0.85 }); }
-    for (const [id, ws, s] of wPool.slice(wantWords)) { if (targets.length >= count) break; targets.push({ src: { t: 'w', id }, pred: Math.round(recallChance((now - ws[2]) / DAY_MS, s * (state.fit || 1)) * 1000) / 1000 }); }
-  }
-  return shuffle(targets);
+  const ps = state?.p?.[target.id];
+  if (!ps?.c) return 0.8;
+  const h = String(ps.h || '');
+  return Math.round(hold((hits(h) + 3) / (h.length + 4), 0.3, 0.97) * 1000) / 1000;
 }
 
 function coldProbeCard(state, target) {
-  let c = null;
-  if (target.src.t === 'w') {
-    const w = WORD[target.src.id];
-    if (!w) return null;
-    const exs = typeof getWordExamples === 'function' ? getWordExamples(w) : [getWordExample(w)].filter(Boolean);
-    const isNoun = !!ART[w.g];
-    const open = w.de.includes('...');
-    const phrase = w.pos === 'p';
-    const nWords = w.de.replace(/^sich /, '').split(' ').length;
-    if (exs.length >= 2 && !phrase) {
-      // Never reuse exs[0] (the sentence where the word was first met)
-      const ex = exs[1 + rnd(exs.length - 1)];
-      const inflected = cleanText(ex.match) !== cleanText(w.de);
-      const syms = (BY_POS[w.pos] || []).filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
-      c = {
-        key: 'cold:w:' + w.id, src: target.src, kind: 'type', mode: 'cloze',
-        ask: 'Use it in the sentence', q: ex.q,
-        sub: esc(ex.en) + (inflected ? ` · (${esc(withArt(w))})` : ''),
-        a: uniq([ex.match, ...(inflected ? [] : [w.de, ...syms])]),
-        full: ex.marked, ev: `${withArt(w)} = ${w.en}`, say: ex.de, en: w.en, g: w.g, sent: true,
-      };
-    } else if (isNoun && !open) {
-      const same = (BY_POS[w.pos] || []).filter(x => x !== w && ART[x.g] && glosses(x).some(g => glosses(w).includes(g)));
-      c = {
-        key: 'cold:w:' + w.id, src: target.src, kind: 'type', mode: 'type',
-        ask: 'Type it in German', dir: 'en-de', q: w.en, needArt: true,
-        sub: 'with der, die or das',
-        a: uniq([withArt(w), ...same.map(withArt)]),
-        full: withArt(w) + (w.pl && w.pl !== '-' ? `, die ${w.pl}` : ''),
-        ev: `${withArt(w)} = ${w.en}`, say: sayOf(w), en: w.en, g: w.g,
-      };
-    } else if (w.pos === 'v' && !open && !w.de.includes(' ') && (SPECIAL_VERBS[w.de] || REG.some(v => v[0] === w.de) || STEM.some(v => v[0] === w.de) || STRONG.some(v => v.inf === w.de))) {
-      const cf = conjugateFull(w.de), idx = rnd(3) === 0 ? 1 : 2, pron = PRON[idx];
-      c = {
-        key: 'cold:w:' + w.id, src: target.src, kind: 'type', mode: 'type',
-        ask: 'Fill the gap', q: `${pron} ___`, sub: `${esc(w.de)}, ${esc(w.en)}`,
-        a: [cf.present[idx]], full: `${pron} *${cf.present[idx]}*`,
-        ev: `${w.de}: ${pron} ${cf.present[idx]}`, say: `${pron} ${cf.present[idx]}`, en: w.en, g: '',
-      };
-    } else if (!open && !w.long && nWords <= 3 && w.de.length <= 28) {
-      const same = (BY_POS[w.pos] || []).filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
-      c = {
-        key: 'cold:w:' + w.id, src: target.src, kind: 'type', mode: 'type',
-        ask: 'Type it in German', dir: 'en-de', q: w.en,
-        sub: phrase ? esc(`${nWords > 1 ? nWords + ' words, ' : ''}starts with “${w.de[0]}”`) : '',
-        a: uniq([w.de, ...same]),
-        full: w.de, ev: `${w.de} = ${w.en}`, say: sayOf(w), en: w.en, g: '',
-      };
-    } else {
-      c = wordCard(w, 4, { type: true, typeMore: true, audio: false, speak: false, forceMode: exs[0] && !phrase ? 'cloze' : 'en' });
-      c.key = 'cold:w:' + w.id;
-    }
-  } else if (target.src.t === 'p') {
-    const p = PAT[target.src.id];
-    if (!p) return null;
-    c = patternCard(p, -1, true, false, { hideGender: true, allowSpeak: false, spare: true });
-    c.sub = ''; // strip any extra hint
-    c.key = 'cold:' + c.key;
-  } else if (target.src.t === 's') {
-    c = sentCard(state, target.src.id, { type: true, typeMore: true, audio: false, speak: false });
-    if (!c) return null;
-    c.from = null; // no ancestor sentence to lean on
-    c.key = 'cold:' + c.key;
+  let c;
+  if (target.t === 'w') {
+    const w = target.w || WORD[target.id], exs = getWordExamples(w);
+    const mode = exs.length >= 2 ? 'cloze' : (w.pos === 'p' ? 'es' : 'type');
+    c = wordCard(w, Math.max(3, state?.w?.[w.id]?.[0] || 3), { type: true, audio: false, speak: false, forceMode: mode, exIdx: exs.length >= 2 ? 1 : -1, cold: true });
+    c.sub = '';
+  } else {
+    const p = target.p || PAT[target.id];
+    c = patternCard(p, -1, true, false, { hideGender: true, spare: true });
+    c.sub = '';
   }
-  if (!c) return null;
-  c.cold = true;
-  c.blind = true;
-  c.pred = target.pred ?? 0.85;
+  c.cold = true; c.clues = null; c.pred = target.pred ?? predictedRecall(state, target);
   return c;
 }
 
 function pickSilentDailyProbe(state, recentKeys = [], now = Date.now()) {
-  const targets = sampleColdProbe(state, { count: 4, now, skipKeys: recentKeys });
-  for (const t of targets) {
-    const c = coldProbeCard(state, t);
-    if (c && !recentKeys.includes(c.key)) return c;
-  }
-  return null;
+  const { ready } = coldEligibility(state);
+  if (!ready) return null;
+  const pick = sampleColdProbe(state, { count: 1, now, skipKeys: recentKeys })[0];
+  return pick ? coldProbeCard(state, pick) : null;
 }
 
-/* ---------- 4. Adaptive Placement & CEFR Boss Exams ---------- */
 function scoreAdaptivePlacement(ctResults = [], eitResults = []) {
-  const byLv = {};
-  for (const r of ctResults) {
-    const lv = r.level || 'A2';
-    byLv[lv] ??= { ok: 0, n: 0 };
-    byLv[lv].ok += r.ok; byLv[lv].n += r.total;
-  }
-  const pct = lv => byLv[lv]?.n ? byLv[lv].ok / byLv[lv].n : 0;
-  const stage = eitResults.length ? measureStage(eitResults) : 1;
-  // Combine C-Test comprehension level with EIT active production stage
-  let lvIdx = 0;
-  for (let i = 0; i < LEVEL_ORDER.length; i++) {
-    const lv = LEVEL_ORDER[i];
-    if (byLv[lv] && pct(lv) >= 0.7) lvIdx = Math.max(lvIdx, Math.min(LEVEL_ORDER.length - 1, i + 1));
-    else if (byLv[lv] && pct(lv) >= 0.45) lvIdx = Math.max(lvIdx, i);
-  }
-  const stageMaxLv = stage >= 6 ? 4 : stage >= 5 ? 3 : stage >= 4 ? 2 : stage >= 3 ? 1 : 0;
-  // Don't drop below stageMaxLv if EIT was solid, nor jump more than 1 level above active syntax stage
-  lvIdx = hold(Math.min(lvIdx, stageMaxLv + 1), 0, LEVEL_ORDER.length - 1);
-  if (eitResults.length && stage >= 4 && lvIdx < 2) lvIdx = 2;
-
-  const best = LEVEL_ORDER[lvIdx];
-  const preCrackIds = PATTERNS.filter(p => LEVEL_IDX[p.level] < lvIdx).map(p => p.id);
-  const preWordIds = WORDS.filter(w => LEVEL_IDX[w.level] < lvIdx).map(w => w.id);
-  const firstOpen = ROUTE.findIndex(id => !preCrackIds.includes(id));
+  const passCT = ctResults.filter(r => r.pct >= 55).map(r => LEVEL_IDX[r.level] ?? 0);
+  const ctLvIdx = passCT.length ? Math.max(...passCT) : 0;
+  const m = measureStage(eitResults);
+  const stageLvMap = { 1: 'A0', 2: 'A1', 3: 'A2', 4: 'B1', 5: 'B1', 6: 'B2', 7: 'C1' };
+  const eitLvIdx = LEVEL_IDX[stageLvMap[m.stage]] ?? 1;
+  const bestIdx = Math.min(ctResults.length && eitResults.length ? Math.round((ctLvIdx + eitLvIdx) / 2) : (ctResults.length ? ctLvIdx : eitLvIdx), LEVEL_ORDER.length - 2);
   return {
-    level: best,
-    levelIdx: lvIdx,
-    stage,
-    routeIndex: firstOpen < 0 ? 0 : firstOpen,
-    preCrackIds,
-    preWordIds,
-    summary: best === 'A1'
-      ? `Starting at A1 (syntax stage S${stage}). You’ll build fast wins on core words and verb placement.`
-      : `Placed at ${best} (syntax stage S${stage}). Earlier levels are fast-forwarded with light check-in reviews.`,
+    level: LEVEL_ORDER[Math.max(0, bestIdx)],
+    stage: m.stage,
+    eitAvg: m.avg,
+    ctestPct: ctResults.length ? Math.round(ctResults.reduce((s, r) => s + r.pct, 0) / ctResults.length) : 0,
   };
 }
 
 function buildBossExam(state, level) {
-  const lv = LEVEL_ORDER.includes(level) ? level : 'A1';
-  const passagePool = CTEST_PASSAGES.filter(p => p.level === lv);
-  const passage = any(passagePool.length ? passagePool : CTEST_PASSAGES);
+  const lv = LEVEL_ORDER.includes(level) && level !== 'A0' ? level : 'A1';
+  const passage = CTEST_PASSAGES.find(p => p.level === lv) || CTEST_PASSAGES[0];
   const ctest = makeCTest(passage, { gaps: 20 });
-
-  const stageMap = { A1: [1, 2], A2: [2, 3, 4], B1: [4, 5], B2: [5, 6], C1: [6] };
-  const stages = stageMap[lv] || [1, 2];
-  const eit = pickEIT(state, { stages, countPerStage: lv === 'C1' ? 6 : lv === 'A2' ? 2 : 3 }).slice(0, 6);
-
-  // 6 blinded production items drawn specifically from target level's patterns & words
-  const lvPats = shuffle(PATTERNS.filter(p => p.level === lv && !isShift(p))).slice(0, 3);
-  const lvWords = shuffle(WORDS.filter(w => w.level === lv && !w.casual)).slice(0, 3);
-  const probes = [
-    ...lvPats.map(p => coldProbeCard(state, { src: { t: 'p', id: p.id }, pred: 0.8 })),
-    ...lvWords.map(w => coldProbeCard(state, { src: { t: 'w', id: w.id }, pred: 0.8 })),
-  ].filter(Boolean);
-
-  return { level: lv, ctest, eit, probes, writeTask: `Write 4–6 sentences in German at ${lv} level about your week, a plan, or an opinion.` };
+  const stageMap = { A1: [1, 2], A2: [2, 3, 4], B1: [4, 5], B2: [5, 6], C1: [6, 7], C2: [7] };
+  const eitItems = pickEIT(state, { stages: stageMap[lv] || [1, 2], countPerStage: lv === 'C2' ? 3 : 2 });
+  const probes = sampleColdProbe(state, { count: 8 });
+  const prompt = FLUENCY_PROMPTS.find(p => p.level === lv) || FLUENCY_PROMPTS[0];
+  return { level: lv, ctest, eitItems, probes, prompt };
 }
 
 function scoreBossExam(level, { ctestPct = 0, eitAvg = 0, probePct = 0, missedTags = {}, stage = 1 } = {}) {
-  const eitPct = Math.round(hold(eitAvg / 4, 0, 1) * 100);
-  const weighted = Math.round(ctestPct * 0.4 + eitPct * 0.35 + probePct * 0.25);
-  const floorOk = ctestPct >= 55 && eitPct >= 55 && probePct >= 55;
-  const passed = weighted >= 75 && floorOk;
-  const nextIdx = Math.min(LEVEL_ORDER.length - 1, (LEVEL_IDX[level] ?? 0) + (passed ? 1 : 0));
-  return {
-    level,
-    nextLevel: LEVEL_ORDER[nextIdx],
-    passed,
-    weighted,
-    sections: { ctestPct, eitPct, probePct },
-    stage,
-    missedTags,
-    reason: passed
-      ? `Passed ${level} (${weighted}%)! Next tier (${LEVEL_ORDER[nextIdx]}) is unlocked.`
-      : !floorOk
-        ? `Scored ${weighted}%, but one section fell below 55% — strengthen your weak tag and retry.`
-        : `Scored ${weighted}% (need 75% to pass). Keep drilling and try again soon.`,
-  };
+  const minCT = { A1: 50, A2: 55, B1: 60, B2: 65, C1: 70, C2: 75 }[level] || 60;
+  const minEIT = { A1: 2.0, A2: 2.4, B1: 2.7, B2: 3.0, C1: 3.2, C2: 3.5 }[level] || 2.5;
+  const minProbe = 65;
+  const passed = ctestPct >= minCT && eitAvg >= minEIT && (probePct >= minProbe || probePct === -1);
+  const weak = Object.entries(missedTags).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  return { level, passed, ctestPct, eitAvg, probePct, stage, minCT, minEIT, minProbe, weak };
 }

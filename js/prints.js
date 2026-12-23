@@ -1,4 +1,4 @@
-// Eight German landscapes, each cut into 20 blocks of ink. DOM-free, so test/check.js can run it in Node.
+// Eight Latin American landscapes, each cut into 20 blocks of ink. DOM-free, so test/check.js can run it in Node.
 // A block you have not earned yet is drawn in the print's own dark ink; a right answer prints it in colour.
 // Scenes run from x -420 to 820, so the same drawing works as a tall poster (0..400) and as a wide strip.
 const { PRINTS, TOTAL_EDITIONS, getPrintMeta, printById, renderPrintSvg, blockColours, stripBox, printShot } = (() => {
@@ -9,386 +9,424 @@ const path = (d, fill, more = '') => `<path d="${d}" fill="${fill}"${more}/>`;
 const line = (d, c, w, more = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${more}/>`;
 const full = fill => `<rect x="${X0}" y="-40" width="${X1 - X0}" height="580" fill="${fill}"/>`;
 const grad = (id, stops, body, y1 = 0, y2 = 1) => `<linearGradient id="${id}" x1="0" x2="0" y1="${y1}" y2="${y2}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>${body(`url(#${id})`)}`;
-
-/* Land: rolling hills and broken ridges, with the height at any x so things can stand on them */
-function land(seed, y, amp, step, jag = false) {
-  const r = rand(seed), pts = []; for (let x = X0 - step; x <= X1 + step; x += step) pts.push([x + (r() - .5) * step * .5, y - r() * amp]);
-  let d = `M${f1(pts[0][0])} 560V${f1(pts[0][1])}`;
-  if (jag) pts.slice(1).forEach(p => d += `L${f1(p[0])} ${f1(p[1])}`);
-  else for (let i = 1; i < pts.length - 1; i++) d += `Q${f1(pts[i][0])} ${f1(pts[i][1])} ${f1((pts[i][0] + pts[i + 1][0]) / 2)} ${f1((pts[i][1] + pts[i + 1][1]) / 2)}`;
-  const at = x => { let i = 1; while (i < pts.length - 1 && pts[i][0] < x) i++; const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))); };
-  return { d: d + 'V560z', at, pts };
-}
-function pine(x, y, h, w = h * .44) {
-  const n = h < 26 ? 3 : h < 70 ? 5 : 7, R = [], L = [];
-  for (let i = 1; i <= n; i++) { const yy = y - h + h * .93 * i / n, o = w / 2 * (i / n) ** .85; R.push(`L${f1(x + o)} ${f1(yy)}L${f1(x + o * .42)} ${f1(yy - h * .025)}`); L.unshift(`L${f1(x - o * .42)} ${f1(yy - h * .025)}L${f1(x - o)} ${f1(yy)}`); }
-  return `M${f1(x)} ${f1(y - h)}${R.join('')}L${f1(x + w * .05)} ${f1(y)}H${f1(x - w * .05)}${L.join('')}z`;
-}
-function forest(seed, at, step, lo, hi, a = X0, b = X1, skip = null) {
-  const r = rand(seed); let d = ''; for (let x = a; x < b; x += step * (.6 + r() * .8)) { const h = lo + r() * (hi - lo); if (!skip || !skip(x)) d += pine(x, at(x) + 4, h); } return d;
-}
-const puff = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z`;
-function leafy(seed, at, step, lo, hi, a = X0, b = X1) {
-  const r = rand(seed); let d = ''; for (let x = a; x < b; x += step * (.6 + r() * .8)) { const s = lo + r() * (hi - lo), y = at(x); d += puff(x, y - s * .5, f1(s)) + puff(x - s * .7, y, f1(s * .75)) + puff(x + s * .75, y + 1, f1(s * .7)); } return d;
-}
-/* Clouds and water are cut as long bars, the way a gouge leaves them */
-const bar = (x, y, w, h) => `M${x} ${y}h${w}a${h / 2} ${h / 2} 0 0 1 0 ${h}h${-w}a${h / 2} ${h / 2} 0 0 1 0 ${-h}z`;
-const cloud = (x, y, s = 1) => bar(f1(x + 22 * s), y, f1(62 * s), f1(9 * s)) + bar(x, f1(y + 9 * s), f1(120 * s), f1(10 * s)) + bar(f1(x + 34 * s), f1(y + 19 * s), f1(70 * s), f1(7 * s));
-function ripples(seed, y1, y2, n, lo, hi, a = X0, b = X1) {
-  const r = rand(seed); let d = ''; for (let i = 0; i < n; i++) { const x = a + r() * (b - a), k = r(); d += `M${f1(x)} ${f1(y1 + k * (y2 - y1))}h${f1(lo + k * r() * (hi - lo))}`; } return d;
-}
-const birds = list => list.map(([x, y, s]) => `M${x} ${y}q${5 * s} ${-6 * s} ${9 * s} 0q${4 * s} ${-6 * s} ${9 * s} 0`).join('');
-const sky = (...k) => (p, id) => grad(id, k.map(([o, c]) => [o, p[c]]), full, 0, .68);
-
-/* Extra tones are mixed from a print's own inks, so every edition and the unprinted state get them too. Never mix `beam`. */
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const hex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const blend = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
 const circle = (x, y, r, fill, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"${more}/>`;
-/* Clouds with a shaded underside. list: [x, y, size] */
-const clouds = (list, c, under) => path(list.map(a => cloud(...a)).join(''), c) + path(list.map(([x, y, k = 1]) => bar(f1(x + 34 * k), f1(y + 19 * k), f1(70 * k), f1(7 * k)) + bar(f1(x + 62 * k), f1(y + 13.5 * k), f1(44 * k), f1(3.6 * k)) + bar(f1(x + 8 * k), f1(y + 14 * k), f1(18 * k), f1(3 * k))).join(''), under);
-/* Light cuts on the side of a pine that faces the sun. side: -1 left, 1 right */
-function needles(x, y, h, w = h * .44, side = -1) {
-  const n = h < 26 ? 3 : h < 70 ? 5 : 7; let d = '';
-  for (let i = 1; i <= n; i++) { const yy = y - h + h * .93 * i / n, o = w / 2 * (i / n) ** .85; d += `M${f1(x + side * o * .16)} ${f1(yy - h * .1)}l${f1(side * o * .56)} ${f1(h * .066)}`; if (i > 2) d += `M${f1(x + side * o * .1)} ${f1(yy - h * .055)}l${f1(side * o * .36)} ${f1(h * .04)}`; }
+const box = (x, y, w, h) => `M${f1(x)} ${f1(y)}h${f1(w)}v${f1(h)}h${f1(-w)}z`;
+const puff = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z`;
+const bar = (x, y, w, h) => `M${f1(x)} ${f1(y)}h${f1(w)}a${f1(h / 2)} ${f1(h / 2)} 0 0 1 0 ${f1(h)}h${f1(-w)}a${f1(h / 2)} ${f1(h / 2)} 0 0 1 0 ${f1(-h)}z`;
+const cloud = (x, y, s = 1) => bar(x + 22 * s, y, 62 * s, 9 * s) + bar(x, y + 9 * s, 120 * s, 10 * s) + bar(x + 34 * s, y + 19 * s, 70 * s, 7 * s);
+const clouds = (list, c, under) => path(list.map(a => cloud(...a)).join(''), c) + path(list.map(([x, y, k = 1]) => bar(x + 34 * k, y + 19 * k, 70 * k, 7 * k) + bar(x + 62 * k, y + 13.5 * k, 44 * k, 3.6 * k)).join(''), under);
+const sky = (...k) => (p, id) => grad(id, k.map(([o, c]) => [o, p[c]]), full, 0, .72);
+const birds = list => list.map(([x, y, s]) => `M${f1(x)} ${f1(y)}q${f1(5 * s)} ${f1(-6 * s)} ${f1(10 * s)} 0q${f1(5 * s)} ${f1(-6 * s)} ${f1(10 * s)} 0`).join('');
+const star = (x, y, r) => 'M' + [...Array(10)].map((_, i) => { const t = Math.PI * (i / 5 - .5), q = i % 2 ? r * .42 : r; return `${f1(x + q * Math.cos(t))} ${f1(y + q * Math.sin(t))}`; }).join('L') + 'z';
+
+function land(seed, y, amp, step, jag = false) {
+  const r = rand(seed), pts = [];
+  for (let x = X0 - step; x <= X1 + step; x += step) pts.push([x + (r() - .5) * step * .45, y - r() * amp]);
+  let d = `M${f1(pts[0][0])} 560V${f1(pts[0][1])}`;
+  if (jag) pts.slice(1).forEach(p => { d += `L${f1(p[0])} ${f1(p[1])}`; });
+  else for (let i = 1; i < pts.length - 1; i++) d += `Q${f1(pts[i][0])} ${f1(pts[i][1])} ${f1((pts[i][0] + pts[i + 1][0]) / 2)} ${f1((pts[i][1] + pts[i + 1][1]) / 2)}`;
+  const at = x => { let i = 1; while (i < pts.length - 1 && pts[i][0] < x) i++; const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))); };
+  return { d: d + 'V560z', at, pts };
+}
+const flanks = (l, side = -1, deep = 48) => l.pts.map((p, i) => { const a = l.pts[i + side]; return a && a[1] > p[1] + 8 ? `M${f1(p[0])} ${f1(p[1])}L${f1(a[0])} ${f1(a[1])}L${f1(a[0] - side * 12)} ${f1(a[1] + deep * .7)}L${f1(p[0] - side * 10)} ${f1(p[1] + deep)}z` : ''; }).join('');
+function ripples(seed, y1, y2, n, lo, hi, a = X0, b = X1) {
+  const r = rand(seed); let d = '';
+  for (let i = 0; i < n; i++) { const x = a + r() * (b - a), k = r(); d += `M${f1(x)} ${f1(y1 + k * (y2 - y1))}h${f1(lo + k * r() * (hi - lo))}`; }
   return d;
 }
-const pines = (list, c, light, side = -1, w = 2) => path(list.map(a => pine(...a)).join(''), c) + line(list.map(([x, y, h, b]) => needles(x, y, h, b, side)).join(''), light, w);
-/* The sunny flank of every peak in a broken ridge */
-const flanks = (l, side = -1, deep = 44) => l.pts.map((p, i) => { const a = l.pts[i + side]; return a && a[1] > p[1] + 8 ? `M${f1(p[0])} ${f1(p[1])}L${f1(a[0])} ${f1(a[1])}L${f1(a[0] - side * 10)} ${f1(a[1] + deep * .7)}L${f1(p[0] - side * 9)} ${f1(p[1] + deep)}L${f1(p[0] - side * 2)} ${f1(p[1] + deep * .5)}z` : ''; }).join('');
-const onion = (x, y, w, h) => `M${f1(x - w * .3)} ${y}C${f1(x - w * .78)} ${f1(y - h * .26)} ${f1(x - w * .5)} ${f1(y - h * .5)} ${f1(x - w * .07)} ${f1(y - h * .68)}L${x} ${f1(y - h)}L${f1(x + w * .07)} ${f1(y - h * .68)}C${f1(x + w * .5)} ${f1(y - h * .5)} ${f1(x + w * .78)} ${f1(y - h * .26)} ${f1(x + w * .3)} ${y}z`;
-const cross = (x, y, s = 1) => `M${x} ${y}v${f1(-9 * s)}M${f1(x - 2.8 * s)} ${f1(y - 6 * s)}h${f1(5.6 * s)}`;
-const box = (x, y, w, h) => `M${f1(x)} ${f1(y)}h${f1(w)}v${f1(h)}h${f1(-w)}z`;
-/* Curved light cuts on the sunny side of round crowns: arc(x, y, r) on one ball, leafyLit() with the numbers of a leafy() row */
-const arc = (x, y, r, side = 1) => `M${f1(x + side * r * .1)} ${f1(y - r * .72)}q${f1(side * r * .52)} ${f1(r * .06)} ${f1(side * r * .64)} ${f1(r * .6)}`;
-function leafyLit(seed, at, step, lo, hi, a = X0, b = X1, side = 1) {
-  const r = rand(seed); let d = ''; for (let x = a; x < b; x += step * (.6 + r() * .8)) { const s = lo + r() * (hi - lo), y = at(x); d += arc(x, y - s * .5, s, side) + arc(x + side * s * .72, y, s * .72, side); } return d;
+function palm(x, y, h, lean = 14) {
+  const tx = x + lean, ty = y - h, r = h * .28;
+  const trunk = `M${f1(x - 3)} ${f1(y)}Q${f1(x + lean * .45)} ${f1(y - h * .5)} ${f1(tx - 1.5)} ${f1(ty)}L${f1(tx + 2)} ${f1(ty)}Q${f1(x + lean * .45 + 4)} ${f1(y - h * .5)} ${f1(x + 4)} ${f1(y)}z`;
+  const fronds = [[-1.05, -.38], [-1.25, .15], [-.72, -.85], [.08, -.92], [.72, -.72], [1.18, -.16], [1.05, .36]]
+    .map(([dx, dy]) => `M${f1(tx)} ${f1(ty)}Q${f1(tx + dx * r * .7)} ${f1(ty + dy * r - 8)} ${f1(tx + dx * r)} ${f1(ty + dy * r + 14)}Q${f1(tx + dx * r * .62)} ${f1(ty + dy * r + 2)} ${f1(tx)} ${f1(ty + 3)}z`).join('');
+  return { trunk, fronds, tx, ty };
 }
-/* Snow on every real peak of a broken ridge: it follows both slopes and ends in a ragged edge */
-const caps = (l, part = .36) => l.pts.map((p, i) => { const a = l.pts[i - 1], b = l.pts[i + 1]; if (!a || !b || a[1] < p[1] + 12 || b[1] < p[1] + 12) return ''; const at = (q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], L = at(a, part), R = at(b, part), w = R[0] - L[0], h = Math.max(L[1], R[1]) - p[1]; return `M${f1(p[0])} ${f1(p[1])}L${f1(R[0])} ${f1(R[1])}L${f1(R[0] - w * .16)} ${f1(R[1] - h * .16)}L${f1(R[0] - w * .32)} ${f1(p[1] + h * 1.18)}L${f1(R[0] - w * .5)} ${f1(p[1] + h * .66)}L${f1(L[0] + w * .3)} ${f1(p[1] + h * 1.06)}L${f1(L[0] + w * .15)} ${f1(L[1] - h * .14)}L${f1(L[0])} ${f1(L[1])}z`; }).join('');
-const star = (x, y, r) => 'M' + [...Array(10)].map((_, i) => { const t = Math.PI * (i / 5 - .5), q = i % 2 ? r * .42 : r; return `${f1(x + q * Math.cos(t))} ${f1(y + q * Math.sin(t))}`; }).join('L') + 'z';
-const heart = (x, y, s = 1) => `M${f1(x)} ${f1(y)}c${-3.5 * s} ${-4.5 * s} ${-8 * s} ${0} ${-4.6 * s} ${4 * s}l${4.6 * s} ${4.8 * s} ${4.6 * s} ${-4.8 * s}c${3.4 * s} ${-4 * s} ${-1.1 * s} ${-8.5 * s} ${-4.6 * s} ${-4 * s}z`;
+function agave(x, y, s = 1) {
+  const blades = [[-30, -14], [-24, -30], [-14, -44], [-5, -52], [4, -52], [13, -44], [24, -30], [30, -14]];
+  return blades.map(([dx, dy]) => `M${f1(x - 3 * s)} ${f1(y)}Q${f1(x + dx * .5 * s)} ${f1(y + dy * .7 * s)} ${f1(x + dx * s)} ${f1(y + dy * s)}Q${f1(x + dx * .4 * s + 3 * s)} ${f1(y + dy * .5 * s)} ${f1(x + 3 * s)} ${f1(y)}z`).join('');
+}
+function leafy(seed, at, step, lo, hi, a = X0, b = X1) {
+  const r = rand(seed); let d = '';
+  for (let x = a; x < b; x += step * (.6 + r() * .8)) {
+    const s = lo + r() * (hi - lo), y = at(x);
+    d += puff(x, y - s * .5, f1(s)) + puff(x - s * .7, y, f1(s * .75)) + puff(x + s * .75, y + 1, f1(s * .7));
+  }
+  return d;
+}
+function dome(x, y, w, h) {
+  return `M${f1(x)} ${f1(y)}C${f1(x)} ${f1(y - h * .95)} ${f1(x + w)} ${f1(y - h * .95)} ${f1(x + w)} ${f1(y)}z`;
+}
+function condor(x, y, s = 1) {
+  return `M${f1(x)} ${f1(y)}q${f1(-16 * s)} ${f1(-9 * s)} ${f1(-30 * s)} ${f1(-1 * s)}l${f1(-5 * s)} ${f1(-3 * s)}q${f1(12 * s)} ${f1(8 * s)} ${f1(28 * s)} ${f1(5 * s)}l${f1(7 * s)} ${f1(4 * s)} ${f1(7 * s)} ${f1(-4 * s)}q${f1(16 * s)} ${f1(3 * s)} ${f1(28 * s)} ${f1(-5 * s)}l${f1(-5 * s)} ${f1(3 * s)}q${f1(-14 * s)} ${f1(-8 * s)} ${f1(-30 * s)} ${f1(1 * s)}z`;
+}
 
-/* ---------- Die Alpen: the Watzmann and St. Bartholomä. The sun is on the left. ---------- */
-const alpen = (() => {
-  const back = land(11, 292, 120, 46, true), side = land(5, 322, 96, 62, true), slope = land(8, 336, 20, 90), shore = land(21, 470, 26, 110);
-  const gap = x => x > 96 && x < 352;
-  const front = [[22, 520, 250, 112], [84, 530, 168, 80], [388, 525, 214, 98], [336, 530, 132, 66], [-70, 525, 200, 92], [470, 525, 180, 88], [-190, 525, 150, 74], [600, 525, 170, 80]];
-  const apse = (x, y, w, h) => `M${x} 350V${y}h${w}V350z`, dome = (x, y, w, h) => `M${x - 1.5} ${y}q0-${h} ${w / 2 + 1.5}-${h}t${w / 2 + 1.5} ${h}z`;
+/* ---------- 1. Machu Picchu (Valle Sagrado, Perú) ---------- */
+const andes = (() => {
+  const far = land(101, 270, 120, 56, true), mid = land(103, 302, 102, 48, true), leftSlope = land(109, 340, 28, 70);
+  const terraced = 'M-420 520V370q220-26 420 12t440-18t380 8V520z';
   return [
-    sky([0, 'skyA'], [1, 'skyB']),
-    p => circle(84, 142, 82, p.sun, ' opacity=".14"') + circle(84, 142, 64, p.sun, ' opacity=".3"') + circle(84, 142, 44, p.sun),
-    p => clouds([[262, 52, 1.1], [-250, 92, 1.3], [520, 84, 1.4], [-40, 36, .8], [330, 112, .55], [700, 40, .8], [-120, 130, .6]], p.cloud, blend(p.cloud, p.skyA, .28)),
-    p => path(back.d, p.far) + path(flanks(back), blend(p.far, p.cloud, .34)),
-    p => path(side.d, p.mid) + path(flanks(side), blend(p.mid, p.lit, .42)) + line(side.pts.map(([x, y]) => `M${f1(x + 6)} ${f1(y + 26)}l10 16-4 18`).join(''), p.shade, 2, ' opacity=".5"'),
-    p => path('M12 352 92 232 114 246 138 202 158 218 204 106 218 126 230 118 256 180 270 172 300 236 318 222 404 352z', p.shade) +
-      line('M216 206l34 10M222 236l24 6M220 268l50 12M262 222l30 14M286 254l34 14M232 304l56 10M296 292l44 16M340 300l26 12M240 330l40 6M150 262l12 5M154 296l12 4M102 270l12 5', blend(p.shade, p.snowS, .32), 2),
-    p => path('M12 352 92 232 98 266 88 296 108 352zM114 246 138 202 142 242 130 276 152 352H116L122 296zM158 218 204 106 206 152 190 192 212 242 192 290 210 352H160L172 286zM256 180 270 172 276 214 262 254 266 212zM300 236 318 222 322 262 311 300 320 352H302L307 290z', p.lit) +
-      line('M176 206l18 7M168 234l30 10M171 262l28 8M168 300l24 6M166 328l34 6M58 302l28 8M42 324l44 8M72 276l18 6M122 262l12 5M120 306l16 5M122 332l20 5M308 264l8 4M306 306l6 3', blend(p.lit, p.shade, .5), 2) +
-      line('M180 190l10 4M174 220l14 5M178 248l20 7M172 284l16 4M66 290l20 6M50 314l24 5M124 282l8 3', blend(p.lit, p.snow, .5), 2),
-    p => path('M92 232 74.400 258.400 84 255 88 270 96 256 105 268 110 253 114 246zM138 202 123.600 228.400 131 224 135 240 142 226 149 238 153 222 158 218zM204 106 182.800 157.500 188 168 195 158 201 184 209 154 217 178 225 148 233 168 237 146 244.300 152.100 230 118 218 126zM270 172 256 180 262 184 266 196 272 186 279 191zM318 222 300 236 306 240 310 254 317 242 325 256 330 246 336.900 250.600z', p.snow),
-    p => path('M92 232 114 246 110 253 105 268 96 256 95 244zM138 202 158 218 153 222 149 238 142 226 141 214zM204 106 218 126 225 142 230 118 244.300 152.100 237 146 233 168 225 148 217 178 209 154 207 132zM270 172 279 191 272 186 271 180zM318 222 336.900 250.600 330 246 325 256 317 242 320 234z', p.snowS) +
-      path('M238 186l9 36-13 34 15 44-24-40 9-34zM282 226l13 40-7 38-11-40zM262 260l7 30-12 36-5-32zM330 268l14 30-3 26-12-28z', p.snowS, ' opacity=".8"') + line('M200 122l-8 22M198 134l-5 16M88 242l-6 10M133 214l-4 8', blend(p.snow, p.lit, .35), 1.6),
-    p => path(slope.d, p.wood) + path(forest(3, slope.at, 13, 18, 40, X0, X1, x => x > 226 && x < 336), p.wood) + line(forest(3, slope.at, 13, 18, 40, X0, X1, x => x > 226 && x < 336).split('z').filter(Boolean).map(d => { const [x, y] = d.slice(1).split('L')[0].split(' ').map(Number); return `M${f1(x - 1)} ${f1(y + 7)}l-3 5M${f1(x - 1.5)} ${f1(y + 14)}l-4 5`; }).join(''), blend(p.wood, p.lit, .3), 1.4),
-    (p, id) => grad(id, [[0, p.lakeA], [1, p.lakeB]], u => `<rect x="${X0}" y="344" width="${X1 - X0}" height="200" fill="${u}"/>`) + path(`M${X0} 344H${X1}v5H${X0}z`, blend(p.lakeB, p.wood, .5)) + path([...Array(42)].map((_, i) => bar(X0 + i * 30, 350 + i * 7 % 4 * 2.4, 16 + i * 5 % 13, 2.6)).join(''), blend(p.lakeB, p.wood, .45), ' opacity=".7"'),
-    p => path([[352, 158, 40], [359, 142, 58], [366, 160, 46], [374, 150, 62], [383, 166, 42], [392, 158, 40], [404, 172, 24], [416, 178, 14]].map(([y, x, w]) => bar(x, y, w, 4)).join(''), p.lit, ' opacity=".75"') + path([[356, 66, 40], [365, 58, 52], [375, 70, 34], [386, 64, 40]].map(([y, x, w]) => bar(x, y, w, 3.4)).join(''), p.sun, ' opacity=".7"'),
-    p => line(ripples(4, 356, 456, 60, 14, 60).split('M').filter(Boolean).filter(m => { const [x, y] = m.split('h')[0].split(' ').map(Number); return !(x > 160 && x < 390 && y < 372); }).map(m => 'M' + m).join(''), p.glint, 2, ' opacity=".7"'),
-    p => path(pine(232, 350, 44) + pine(222, 352, 30) + pine(346, 352, 46) + pine(360, 353, 32) + pine(372, 354, 22), p.wood) + path('M204 353q30-12 80-12t96 13q-40 9-92 8t-84-9z', p.meadow) + line('M210 355q34 9 78 9t86-9', blend(p.meadow, p.white, .55), 2.4) + line('M226 349l5-3M240 352l6-3M330 351l6-3M352 354l6-3', blend(p.meadow, p.night, .35), 1.6),
-    // three round apses in front, the nave behind them, a tower at each end
-    p => path(apse(262, 322, 64) + apse(244, 331, 19) + apse(262, 327, 26) + apse(287, 331, 19) + apse(318, 298, 13) + box(270.5, 298, 9, 12), p.white) + path('M257 331h6v19h-6zM280 327h8v23h-8zM300 331h6v19h-6zM306 322h12v28h-12zM326 298h5v52h-5zM276 298h3.500v12h-3.500z', blend(p.white, p.shade, .3)),
-    p => path('M258 322l12-15h50v15z' + dome(244, 331, 19, 13) + dome(262, 327, 26, 18) + dome(287, 331, 19, 13), p.red) + path(onion(275, 299, 13, 22) + onion(324.5, 299, 17, 30), p.red) + path('M280 311q7 4 8 16h-6q0-10-5-17zM257 320q5 3 6 11h-4zM301 320q5 3 6 11h-4zM300 307h20v15h-10z', blend(p.red, p.night, .3)) + line('M275 278v-5M273.200 275.200h3.600M324.500 270v-6M322.500 266.500h4', p.sun, 1.3),
-    p => path('M250 337h4v8h-4zM270 334h4.500v10H270zM292 337h4v8h-4zM322 304h4v6h-4zM322 318h4v6h-4zM310 330h4v7h-4zM322 339h5v11h-5z', p.night) + path([[367, 250, 78], [373, 262, 60], [380, 270, 44]].map(([y, x, w]) => bar(x, y, w, 2.6)).join(''), p.white, ' opacity=".75"') + path([[370, 256, 26], [377, 318, 14], [385, 276, 22]].map(([y, x, w]) => bar(x, y, w, 2.4)).join(''), p.red, ' opacity=".6"'),
-    p => line('M151 397l24 16M139 397l-22 15', p.white, 1.8) + path('M137 406v-9q0-9 8-9t8 9v9zM137.500 382.500h15l-3-2.500-1-5h-7l-1 5z', p.night) + circle(145, 384.500, 4.200, blend(p.lit, p.cloud, .5)) + path('M140.600 383h8.800l-1-4.500h-6.800z', p.night) + path('M112 402q8 3 32 3t36-4q-3 13-12 15h-44q-9-2-12-14z', p.red) + path('M112 402q8 3 32 3t36-4l-1.200 4q-10 3.500-34.800 3.500t-31-3z', blend(p.red, p.white, .55)) + line('M100 421h92M116 427h56M172 414l8 1M112 413l-8 1', p.glint, 2),
-    p => path(shore.d, p.wood) + path(forest(17, x => shore.at(x) + 6, 24, 34, 74, X0, X1, gap), p.wood) + line([...Array(56)].map((_, i) => { const x = X0 + i * 22 + i * 7 % 9, y = shore.at(x) + 5 + i * 5 % 12; return `M${f1(x)} ${f1(y)}l-2-6M${f1(x)} ${f1(y)}l1.500-7M${f1(x)} ${f1(y)}l4-5`; }).join(''), blend(p.wood, p.lakeA, .4), 1.5),
-    p => pines(front, p.night, blend(p.night, p.mid, .38)) + path('M-420 486q300-26 560 8t680-14v80H-420z', p.night) + path([[128, 484], [141, 489], [159, 486], [176, 490], [196, 487], [222, 491], [246, 488], [268, 490], [290, 487], [-20, 488], [-120, 484], [520, 486], [700, 488]].map(([x, y]) => puff(x, y, 1.900)).join(''), p.red) + path([[134, 487], [168, 489], [208, 489], [236, 490], [258, 487], [280, 491], [-60, 486], [560, 488], [650, 486]].map(([x, y]) => puff(x, y, 1.700)).join(''), p.cloud),
+    sky([0, 'skyA'], [.58, 'skyM'], [1, 'skyB']),
+    p => circle(92, 138, 86, p.sun, ' opacity=".14"') + circle(92, 138, 62, p.sun, ' opacity=".32"') + circle(92, 138, 42, p.sun),
+    p => clouds([[260, 58, 1.05], [-210, 86, 1.25], [520, 74, 1.3], [-25, 40, .75], [690, 44, .8]], p.cloud, blend(p.cloud, p.skyA, .26)),
+    p => path(far.d, p.far) + path(flanks(far, -1, 44), blend(p.far, p.cloud, .3)),
+    p => path(mid.d, p.mid) + path(flanks(mid, -1, 48), blend(p.mid, p.lit, .42)),
+    p => path('M144 338L182 178L204 128L232 108L258 142L272 204L312 338z', p.shade) + line('M216 176l28 10M218 214l36 12M206 254l44 10M242 292l48 12', blend(p.shade, p.lit, .3), 2),
+    p => path('M144 338L182 178L204 128L232 108L226 178L204 238L216 338z', p.lit) + line('M186 218l20 6M178 260l26 8M166 298l32 8', blend(p.lit, p.sun, .45), 1.8),
+    p => path(leftSlope.d, p.greenD) + path('M-420 356q190-54 360 12v180h-360z', p.greenD),
+    p => path('M-180 398Q90 296 340 318Q520 332 820 368V540H-180z', p.greenA),
+    p => path('M90 362q130-56 260-38t290 26V540H90z', p.greenB),
+    // Misty valley band wrapping behind the peak
+    p => path(bar(44, 248, 178, 16) + bar(146, 266, 210, 14) + bar(-140, 268, 220, 16) + bar(410, 256, 240, 16), p.mist, ' opacity=".7"'),
+    // Terrace walls carved into the ridge
+    p => [0, 1, 2, 3, 4, 5].map(i => path(`M${f1(110 - i * 18)} ${f1(348 + i * 24)}q140-18 280 2t260-4v14q-120 4-260-2t-280 12z`, p.stoneD)).join(''),
+    p => [0, 1, 2, 3, 4, 5].map(i => path(`M${f1(110 - i * 18)} ${f1(344 + i * 24)}q140-18 280 2t260-4v6q-120 4-260-2t-280 12z`, p.greenC)).join(''),
+    // Stone citadel walls and pitched gabled roofs (sunlit left)
+    p => path(box(122, 316, 48, 28) + box(178, 304, 42, 40) + box(232, 312, 54, 32) + box(294, 324, 40, 22) + 'M118 316l28-20 28 20zM174 304l25-22 25 22zM228 312l31-18 31 18zM290 324l24-15 24 15z', p.stone),
+    p => path(box(148, 316, 22, 28) + box(200, 304, 20, 40) + box(260, 312, 26, 32) + box(316, 324, 18, 22) + 'M146 296l28 20h-22zM199 282l25 22h-20zM259 294l31 18h-26z', p.stoneD),
+    p => path(box(130, 324, 6, 11) + box(142, 324, 6, 11) + box(186, 314, 7, 13) + box(198, 314, 7, 13) + box(242, 322, 7, 12) + box(256, 322, 7, 12) + box(302, 330, 6, 9), p.night),
+    // Watchtower on the upper terrace
+    p => path(box(48, 294, 44, 50) + 'M42 294l28-26 28 26z', p.stone) + path(box(72, 294, 20, 50) + 'M70 268l28 26h-22z', p.stoneD) + path(box(58, 304, 8, 15) + box(64, 324, 10, 20), p.night),
+    // Winding stone river glint far below
+    p => path('M-180 492q160-36 320-4t360-26t320 20v16q-160-24-320 2t-360 12t-320 24z', blend(p.skyA, p.cloud, .25), ' opacity=".45"'),
+    // Soaring Andean condor
+    p => path(condor(320, 128, 1.05), p.night) + path(condor(276, 152, .52), p.night, ' opacity=".75"'),
+    // Foreground terraced ridge & stone steps
+    p => path(terraced, p.night) + [0, 1, 2, 3].map(i => path(box(38 + i * 28, 430 + i * 16, 46, 8), blend(p.stone, p.night, .55))).join('') + path(agave(-80, 468, 1.15) + agave(470, 456, 1.05) + agave(390, 492, .85), blend(p.greenD, p.night, .42)),
   ];
 })();
 
-/* ---------- Altstadt: gables on the river. The sun is on the right. ---------- */
-const altstadt = (() => {
-  const r = rand(42), H = []; for (let x = X0; x < X1;) { const w = 50 + r() * 26, h = 78 + r() * 42; H.push({ x, w, h, g: 34 + r() * 18, c: H.length % 4, n: w > 62 ? 3 : 2 }); x += w; }
-  const B = 338, top = h => B - h.h, hill = land(9, 262, 66, 130);
-  const body = c => H.filter(h => h.c === c).map(h => `M${f1(h.x)} ${B}V${f1(top(h))}L${f1(h.x + h.w / 2)} ${f1(top(h) - h.g)}L${f1(h.x + h.w)} ${f1(top(h))}V${B}z`).join('');
-  const dim = c => H.filter(h => h.c === c).map(h => `M${f1(h.x)} ${B}V${f1(top(h))}L${f1(h.x + h.w * .16)} ${f1(top(h) - h.g * .32)}V${B}z`).join('');
-  const house = c => p => path(body(c), p['h' + (c + 1)]) + path(dim(c), blend(p['h' + (c + 1)], p.night, .17)) + path(H.filter(h => h.c === c).map(h => box(h.x, B - 5, h.w, 5)).join(''), blend(p['h' + (c + 1)], p.night, .3));
-  // upper windows hang from the eaves; the ground floor belongs to doors and shops
-  const wins = H.flatMap((h, i) => { const o = []; for (let fl = 0; top(h) + 24 + fl * 29 < B - 33; fl++) for (let k = 0; k < h.n; k++) o.push({ x: f1(h.x + h.w * (k + 1) / (h.n + 1) - 5), y: f1(top(h) + 9 + fl * 29), q: (i * 7 + fl * 3 + k * 5) % 5, c: h.c, fl }); return o; });
-  const shops = H.map((h, i) => ({ ...h, i, k: i % 3, d: i % 3 === 0 ? h.x + h.w * .2 : i % 3 === 1 ? h.x + h.w * .5 - 6.500 : h.x + h.w * .72 }));
-  const tie = H.filter(h => h.c % 2 === 0);
-  const gable = (h, side) => { const c = h.x + h.w / 2, t = top(h), e = side < 0 ? h.x : h.x + h.w; return `M${f1(e)} ${f1(t + 3)}L${f1(c)} ${f1(t - h.g - 5)}V${f1(t - h.g + 3.500)}L${f1(e)} ${f1(t + 11)}z`; };
-  let far = ''; { const q = rand(6); for (let x = X0; x < X1; x += 26) { const t = 268 - q() * 20; far += `M${x} 340V${f1(t)}l13-${f1(12 + q() * 8)} 13 ${f1(13)}V340z`; } }
-  const arch = [-380, -240, -100, 40, 180, 320, 460, 600, 740], lamps = [-260, 30, 330, 640];
-  const swan = (x, y, s) => `M${x} ${y}q${2 * s} ${6 * s} ${12 * s} ${6 * s}q${9 * s} 0 ${12 * s}-${8 * s}q-${5 * s} ${3 * s}-${10 * s} ${1.500 * s}q-${7 * s}-${3 * s}-${14 * s} ${.5 * s}z`;
+/* ---------- 2. Oaxaca (Sierra Madre y agaves, México) ---------- */
+const oaxaca = (() => {
+  const sierra = land(201, 266, 98, 56, true), mesa = land(209, 304, 52, 74);
+  const rows = [
+    [-340, 396, .85], [-210, 404, .9], [-90, 394, .85], [40, 408, .92], [170, 398, .88], [320, 406, .9], [460, 396, .85], [610, 406, .9], [740, 398, .85],
+  ];
+  const frontAgaves = [[-260, 476, 1.35], [-120, 466, 1.25], [26, 480, 1.45], [190, 470, 1.25], [358, 478, 1.5], [530, 468, 1.3], [690, 478, 1.35]];
+  return [
+    sky([0, 'skyA'], [.55, 'skyM'], [1, 'skyB']),
+    p => circle(312, 128, 84, p.sun, ' opacity=".16"') + circle(312, 128, 56, p.sun, ' opacity=".38"') + circle(312, 128, 38, p.sun),
+    p => clouds([[-240, 74, 1.25], [20, 52, 1.0], [450, 86, 1.15], [680, 48, .8]], p.cloud, blend(p.cloud, p.skyM, .28)),
+    p => path(sierra.d, p.far) + path(flanks(sierra, 1, 46), blend(p.far, p.sun, .26)),
+    // Monte Albán stepped plateau
+    p => path(mesa.d, p.mid) + path('M108 262h132l12 22H96zM136 244h76l10 18h-96z', blend(p.mid, p.adobe, .35)),
+    p => path(`M${X0} 320Q180 286 460 318T${X1} 302V540H${X0}z`, p.earthA),
+    p => path(`M${X0} 352Q120 326 360 348T${X1} 336V540H${X0}z`, p.earthB),
+    // Colonial church & dome silhouette on ridge
+    p => path(box(170, 260, 124, 88) + box(156, 224, 28, 124) + box(280, 224, 28, 124), p.adobe),
+    p => path(box(208, 260, 86, 88) + box(170, 224, 14, 124) + box(294, 224, 14, 124), blend(p.adobe, p.terra, .38)),
+    p => path(dome(196, 262, 72, 46) + dome(158, 225, 24, 16) + dome(282, 225, 24, 16), p.terra) + line('M232 216v-16M226 206h12M170 209v-12M166 201h8M294 209v-12M290 201h8', p.gold, 2.2),
+    p => path('M196 262h72v4h-72zM208 242h48v3h-48zM218 228h28v3h-28z', p.gold, ' opacity=".75"') + path('M220 318v-24q12-16 24 0v24zM166 238h8v14h-8zM290 238h8v14h-8z', p.night),
+    // Adobe village buildings along the hill
+    p => path(box(38, 304, 108, 44) + box(308, 300, 96, 48) + box(-110, 312, 118, 42) + box(440, 308, 124, 44), p.wall) + path(box(38, 300, 108, 7) + box(308, 296, 96, 7) + box(-110, 308, 118, 7) + box(440, 304, 124, 7), p.terra),
+    p => path(box(58, 320, 12, 18) + box(96, 320, 12, 18) + box(326, 318, 12, 18) + box(364, 318, 12, 18) + box(-80, 326, 12, 16) + box(476, 322, 14, 18), p.win),
+    // Rolling agave field furrow lines
+    p => path(`M${X0} 388Q200 364 ${X1} 392V540H${X0}z`, p.soil),
+    p => [406, 426, 448, 472].map((y, i) => path(`M${X0} ${y}Q${200 + i * 24} ${y - 16} ${X1} ${y + 6}v4Q${200 + i * 24} ${y - 12} ${X0} ${y + 4}z`, blend(p.soil, p.earthB, .35))).join(''),
+    // Back row of blue-green maguey agaves
+    p => path(rows.map(([x, y, s]) => agave(x, y, s)).join(''), p.agaveA),
+    // Tall organ-pipe cacti accenting horizon
+    p => path('M34 396v-64a5 5 0 0 1 10 0v64zM20 356v-24a4 4 0 0 1 8 0v20h8v8H20zM384 392v-78a5 5 0 0 1 10 0v78zM394 348h10v-22a4 4 0 0 1 8 0v30h-18zM-180 398v-56a4 4 0 0 1 8 0v56z', p.cactus),
+    // Distant birds in warm breeze
+    p => line(birds([[96, 126, .9], [128, 114, .65], [156, 134, .75]]), p.night, 2),
+    // Front row agaves with sunlit blade highlights
+    p => path(frontAgaves.map(([x, y, s]) => agave(x, y, s)).join(''), p.agaveB) + line(frontAgaves.map(([x, y, s]) => `M${f1(x)} ${f1(y - 2)}l${f1(4 * s)} ${f1(-42 * s)}M${f1(x)} ${f1(y - 2)}l${f1(-16 * s)} ${f1(-28 * s)}`).join(''), blend(p.agaveB, p.sun, .35), 1.6),
+    // Deep foreground terrace earth
+    p => path(`M${X0} 488q260-20 560 8t680-12v60H${X0}z`, p.night),
+  ];
+})();
+
+/* ---------- 3. Cartagena (Muralla y mar Caribe, Colombia) ---------- */
+const cartagena = (() => {
+  const houses = [
+    { x: -320, w: 72, h: 122, c: 'h2' }, { x: -248, w: 66, h: 108, c: 'h3' }, { x: -182, w: 78, h: 132, c: 'h1' },
+    { x: -104, w: 70, h: 112, c: 'h4' }, { x: -34, w: 66, h: 126, c: 'h2' }, { x: 32, w: 80, h: 138, c: 'h3' },
+    { x: 112, w: 74, h: 118, c: 'h1' }, { x: 186, w: 68, h: 136, c: 'h4' }, { x: 254, w: 78, h: 114, c: 'h2' },
+    { x: 332, w: 72, h: 132, c: 'h3' }, { x: 404, w: 80, h: 120, c: 'h1' }, { x: 484, w: 74, h: 128, c: 'h4' },
+    { x: 558, w: 82, h: 112, c: 'h2' }, { x: 640, w: 86, h: 130, c: 'h3' },
+  ];
+  const B = 316, p1 = palm(-34, 446, 178, -28), p2 = palm(376, 466, 204, -36), p3 = palm(442, 460, 146, 26);
   return [
     sky([0, 'skyA'], [.6, 'skyM'], [1, 'skyB']),
-    p => circle(302, 104, 70, p.sun, ' opacity=".13"') + circle(302, 104, 55, p.sun, ' opacity=".25"') + circle(302, 104, 40, p.sun),
-    p => clouds([[20, 56, 1.2], [262, 126, .9], [-300, 110, 1.4], [540, 70, 1.3], [96, 116, .45], [-120, 50, .7], [700, 128, .8]], p.cloud, blend(p.cloud, p.skyM, .32)),
-    p => path(hill.d, p.far) + path('M-250 214h14v-12h6v12h30v-26l9-12 9 12v26h26v-18h5v30h-99zM560 210h12v-14h8v14h40v-30l10-14 10 14v30h20v22H560z', p.far) + path(leafy(19, x => hill.at(x) + 5, 17, 4, 9), blend(p.far, p.mid, .55)),
-    p => path(far, p.mid) + line([...Array(48)].map((_, i) => `M${X0 + i * 26} 340V${276 + i % 3 * 4}`).join(''), blend(p.mid, p.night, .22), 1.6),
-    // twin spires with corner pinnacles, and the gable with the rose window between them
-    p => path('M148 340V154l17-92 17 92v186zM202 340V154l17-92 17 92v186zM180 340V180l12-24 12 24v160z', p.tower) + path([148, 182, 202, 236].map(x => `M${x - 3} 172v-17l3-15 3 15v17z`).join(''), p.tower) + path('M165 62l17 92v186h-9V154zM219 62l17 92v186h-9V154z', blend(p.tower, p.skyB, .34)),
-    p => path('M165 62l-17 92v186h7V154zM219 62l-17 92v186h7V154z', p.night, ' opacity=".3"') + line('M165 62v-15M160.500 52h9M219 62v-15M214.500 52h9M192 156v-9M189 150.500h6', p.night, 2.2) + path([157, 167, 211, 221].map(x => `M${x} 204v-20q0-7 3.200-11q3.200 4 3.200 11v20z`).join('') + [161, 215].map(x => `M${x} 140v-9q0-4 4-8q4 4 4 8v9z`).join(''), p.night, ' opacity=".7"') + line('M147 160h36M201 160h36M147 212h36M201 212h36M155 118h20M209 118h20', p.night, 1.8, ' opacity=".45"') + circle(192, 193, 9, p.night) + circle(192, 193, 7.400, p.win) + line('M192 186v14M185 193h14M187 188l10 10M197 188l-10 10', p.night, 1.1),
-    house(0), house(1), house(2), house(3),
-    p => path(wins.map(w => box(w.x - 1.700, w.y - 1.700, 13.400, 17.400)).join(''), blend(p.h1, p.cloud, .4)) + line(tie.map(h => { const t = top(h), c = h.x + h.w / 2, rows = Math.floor((h.h - 33) / 29); let d = `M${f1(h.x + 2)} ${B}V${f1(t)}M${f1(h.x + h.w - 2)} ${B}V${f1(t)}M${f1(h.x + h.w * .2)} ${f1(t - h.g * .36)}H${f1(h.x + h.w * .8)}M${f1(h.x + h.w * .3)} ${f1(t)}L${f1(c)} ${f1(t - h.g * .36)}L${f1(h.x + h.w * .7)} ${f1(t)}`; for (let k = 0; k <= rows; k++) d += `M${f1(h.x + 2)} ${f1(t + k * 29)}h${f1(h.w - 4)}`; d += `M${f1(h.x + 3)} ${f1(t + 28)}l7-26M${f1(h.x + h.w - 3)} ${f1(t + 28)}l-7-26`; if (rows > 1) d += `M${f1(h.x + 3)} ${f1(t + 30)}l7 27M${f1(h.x + h.w - 3)} ${f1(t + 30)}l-7 27`; return d; }).join(''), p.timber, 2.3) + line(H.filter(h => h.c % 2).map(h => `M${f1(h.x + 1)} ${B - 32}h${f1(h.w - 2)}M${f1(h.x + 1)} ${f1(top(h) + 1)}h${f1(h.w - 2)}`).join(''), blend(p.h1, p.cloud, .3), 2),
-    p => path(H.filter((h, i) => i % 2).map(h => box(h.x + h.w * .7, top(h) - h.g * .78, 8, 20)).join(''), blend(p.roof, p.night, .25)) + path(H.map(h => gable(h, -1)).join(''), p.roof) + path(H.map(h => gable(h, 1)).join(''), blend(p.roof, p.h3, .3)),
-    p => path(wins.filter(w => w.q < 2).map(w => box(w.x, w.y, 10, 14)).join('') + shops.map(h => `M${f1(h.d)} ${B}v-17q0-7 6.500-7t6.500 7v17z`).join(''), p.timber) + path(shops.filter(h => h.k !== 1).map(h => box(h.k ? h.x + h.w * .14 : h.x + h.w * .52, B - 24, h.w * .34, 15)).join(''), p.timber) + line(shops.map(h => `M${f1(h.d + 9.500)} ${B - 9}v1`).join(''), p.win, 2),
-    p => path(wins.filter(w => w.q >= 2).map(w => box(w.x, w.y, 10, 14)).join('') + H.map(h => `M${f1(h.x + h.w / 2 - 3.500)} ${f1(top(h) - h.g * .52)}q0-4 3.500-4t3.500 4v7h-7z`).join('') + shops.filter(h => h.k !== 1).map(h => box((h.k ? h.x + h.w * .14 : h.x + h.w * .52) + 1.800, B - 22, h.w * .34 - 3.600, 11.500)).join(''), p.win) +
-      line(wins.map(w => `M${f1(w.x + 5)} ${w.y}v14M${w.x} ${f1(w.y + 5)}h10`).join(''), blend(p.timber, p.h1, .25), 1.1) + path(shops.filter(h => h.k === 2).map(h => { const x = h.x + h.w * .1, w = h.w * .42; return `M${f1(x + 3)} ${B - 31}h${f1(w - 6)}l3 8h-${f1(w)}z`; }).join(''), p.roof) + line(shops.filter(h => h.k === 2).map(h => [1, 2, 3].map(k => `M${f1(h.x + h.w * (.1 + k * .105))} ${B - 30}v6`).join('')).join(''), p.cloud, 2.4) + path(wins.filter(w => w.fl === 0 && w.c % 2).map(w => puff(w.x + 1, w.y + 15.500, 2.300) + puff(w.x + 5, w.y + 15, 2.300) + puff(w.x + 9, w.y + 15.500, 2.300)).join(''), blend(p.h2, p.roof, .4)),
-    (p, id) => path(`M${X0} 336H${X1}v20H${X0}z`, p.quay) + path(`M${X0} 336H${X1}v4H${X0}z`, blend(p.quay, p.cloud, .45)) + line([...Array(84)].map((_, i) => `M${X0 + i * 15 + i % 2 * 4} 346h9M${X0 + i * 15 + 7} 351h8`).join(''), blend(p.quay, p.night, .28), 1.3) + grad(id, [[0, p.riverA], [1, p.riverB]], u => `<rect x="${X0}" y="355" width="${X1 - X0}" height="190" fill="${u}"/>`) + path(`M${X0} 355H${X1}v4H${X0}z`, blend(p.riverB, p.night, .3)),
-    p => path(H.map((h, i) => bar(f1(h.x + 5), 361 + i % 2 * 2, f1(h.w - 14), 3.600) + bar(f1(h.x + 10), 370 + i % 3 * 3, f1(h.w - 28), 3)).filter((_, i) => i % 4 === 1).join(''), p.h2, ' opacity=".55"') + path(H.map((h, i) => bar(f1(h.x + 5), 361 + i % 2 * 2, f1(h.w - 14), 3.600) + bar(f1(h.x + 12), 371 + i % 3 * 3, f1(h.w - 30), 3)).filter((_, i) => i % 4 !== 1).join(''), p.win, ' opacity=".6"') + line(ripples(12, 362, 392, 34, 10, 34), p.cloud, 1.800, ' opacity=".5"') + path(swan(258, 372, 1) + swan(286, 378, .72) + swan(-190, 374, 1) + swan(560, 372, 1), blend(p.cloud, p.h1, .8)) + line([[258, 372, 1], [286, 378, .72], [-190, 374, 1], [560, 372, 1]].map(([x, y, s]) => `M${x + 2 * s} ${y + 2 * s}c-${8 * s}-${2 * s}-${7 * s}-${9 * s}-${3.500 * s}-${12 * s}q${2 * s}-${3 * s}-${1.500 * s}-${4 * s}`).join(''), blend(p.cloud, p.h1, .8), 2.300) + path([[258, 372, 1], [286, 378, .72], [-190, 374, 1], [560, 372, 1]].map(([x, y, s]) => `M${x - 4 * s} ${y - 15.200 * s}l-${4.200 * s} ${2.200 * s} ${4 * s} ${.6 * s}z`).join(''), p.h3),
-    // two people, a cat and the lamps stand behind the parapet
-    p => path('M105 398v-25q0-10 8-11.500h7q8 1.500 8 11.500v25zM127 398v-21q0-8 6.500-9.500h6q7 1.500 7 9.500v21zM110.500 353a6 6 0 1 1 12 0a6 6 0 1 1-12 0zM131 359.500a5.300 5.300 0 1 1 10.600 0a5.300 5.300 0 1 1-10.600 0zM139 353.500a2.900 2.900 0 1 1 5.800 0a2.900 2.900 0 1 1-5.800 0zM114 358h5v5h-5zM134 364h4v5h-4zM109 349h15l-3-1.500-1-5h-7l-1 5z', p.night) + line('M123 372q7 4 14 2', p.night, 4) + line('M112 363.500q4 2 8.500 0', p.h2, 2.600) + path('M243 392q-2-9 4-12q-1.500-5 0-8.500l2.500 2h3l2.500-2q1.500 4 0 8.500q4 4 3 12z', p.night) + line('M257 389q7 1 6-7', p.night, 2.200) + path(lamps.map(x => box(x - 2.400, 324, 4.800, 72) + `M${x - 11} 324l4-20h14l4 20zM${x - 10} 303l10-10 10 10zM${x - 5} 340h10v3h-10z`).join(''), p.night) + lamps.map(x => circle(x, 313, 21, p.win, ' opacity=".22"')).join('') + path(lamps.map(x => `M${x - 7.500} 321.500l3-15h9l3 15z`).join(''), p.win) + line(lamps.map(x => `M${x} 306v16`).join(''), p.night, 1.200),
-    p => path(`M${X0} 390H${X1}v112H${X0}z` + arch.map(x => `M${x} 502v-30a52 50 0 0 1 104 0v30z`).join(''), p.stone, ' fill-rule="evenodd"') + line([...Array(130)].map((_, i) => { const x = X0 + i * 47 % 1240, y = 418 + i * 13 % 72; return arch.some(a => Math.hypot((x + 5 - a - 52) / 66, (Math.min(y, 472) - 472) / 63) < 1) ? '' : `M${x} ${y}h9`; }).join(''), blend(p.stone, p.quay, .4), 1.600) + path(`M${X0} 387H${X1}v7H${X0}z`, blend(p.roof, p.quay, .35)) + path(`M${X0} 406H${X1}v5H${X0}z`, p.roof),
-    p => path(arch.map(x => `M${x - 7} 502v-30a59 57 0 0 1 118 0v30h-7v-30a52 50 0 0 0-104 0v30z`).join(''), p.quay) + line(arch.map(x => [...Array(9)].map((_, k) => { const a = Math.PI * (k + 1) / 10, c = Math.cos(a), s = Math.sin(a); return `M${f1(x + 52 - 53 * c)} ${f1(472 - 51 * s)}L${f1(x + 52 - 58 * c)} ${f1(472 - 56 * s)}`; }).join('')).join(''), blend(p.quay, p.stone, .7), 1.500) + path(arch.map(x => `M${x - 29} 502v-72l11-12 11 12v72z`).join(''), p.quay) + path(arch.map(x => `M${x - 29} 502v-72l11-12v84z`).join(''), blend(p.quay, p.stone, .45)) + line(ripples(31, 462, 498, 30, 14, 40).split('M').filter(Boolean).filter(m => arch.some(a => { const [x, w] = [parseFloat(m), parseFloat(m.split('h')[1])]; return x > a + 6 && x + w < a + 98; })).map(m => 'M' + m).join(''), p.win, 2.400, ' opacity=".6"'),
+    p => circle(328, 108, 72, p.sun, ' opacity=".18"') + circle(328, 108, 46, p.sun, ' opacity=".42"') + circle(328, 108, 30, p.sun),
+    p => clouds([[-210, 62, 1.3], [40, 44, 1.05], [460, 66, 1.15], [-30, 118, .65]], p.cloud, blend(p.cloud, p.skyA, .22)),
+    // Distant Caribbean horizon line & island silhouette
+    p => path(`M${X0} 290Q-80 268 180 284T${X1} 274V360H${X0}z`, blend(p.seaA, p.skyA, .55)),
+    // Colonial house blocks (four vibrant Caribe hues)
+    p => path(houses.filter(h => h.c === 'h1').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h1),
+    p => path(houses.filter(h => h.c === 'h2').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h2),
+    p => path(houses.filter(h => h.c === 'h3').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h3),
+    p => path(houses.filter(h => h.c === 'h4').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h4),
+    // Clay tile roofs & colonial church tower
+    p => path(houses.map(h => `M${f1(h.x - 4)} ${f1(B - h.h)}L${f1(h.x + h.w / 2)} ${f1(B - h.h - 20)}L${f1(h.x + h.w + 4)} ${f1(B - h.h)}z`).join(''), p.roof) + path(box(196, 146, 36, 170) + dome(198, 146, 32, 24), p.h3),
+    // Wooden balconies & warm lit shutters
+    p => path(houses.map(h => box(h.x + 8, B - h.h + 44, h.w - 16, 6) + box(h.x + 14, B - h.h + 18, 14, 24) + box(h.x + h.w - 28, B - h.h + 18, 14, 24)).join(''), p.timber),
+    p => path(houses.map(h => box(h.x + 16, B - h.h + 20, 10, 20) + box(h.x + h.w - 26, B - h.h + 20, 10, 20)).join(''), p.win) + path(box(208, 160, 12, 20), p.win),
+    // Historic stone fortress wall (La Muralla) & garita turret
+    p => path(`M${X0} 302H${X1}V362H${X0}z`, p.stone) + path(box(66, 280, 32, 54) + dome(64, 280, 36, 20), p.stone) + path(box(86, 280, 12, 54) + `M${X0} 342H${X1}V362H${X0}z`, p.stoneD),
+    p => path([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => box(-380 + i * 116, 316, 44, 18)).join(''), blend(p.stone, p.sun, .22), ' opacity=".45"') + path(box(78, 286, 6, 12), p.night),
+    // Turquoise Caribbean sea gradient
+    (p, id) => grad(id, [[0, p.seaA], [.55, p.seaB], [1, p.seaC]], u => `<rect x="${X0}" y="356" width="${X1 - X0}" height="190" fill="${u}"/>`),
+    // Sun shimmer track on the waves
+    p => path([[368, 286, 66], [378, 274, 88], [390, 294, 62], [404, 280, 82], [420, 304, 54], [438, 298, 42]].map(([y, x, w]) => bar(x, y, w, 4)).join(''), p.sun, ' opacity=".78"'),
+    // Sea ripple lines
+    p => line(ripples(307, 364, 488, 72, 16, 64), p.foam, 2, ' opacity=".62"'),
+    // Distant white sailboat drifting past the wall
+    p => path('M146 392h48l-8 10h-32z', p.timber) + path('M169 390v-44l24 44zM167 390v-34l-16 34z', p.cloud),
+    // Gently rocking birds
+    p => line(birds([[40, 118, .9], [84, 106, .75], [148, 96, .8]]), p.night, 2),
+    // Swaying coastal palms
+    p => path(p1.trunk + p2.trunk + p3.trunk, p.timber) + path(p1.fronds + p2.fronds + p3.fronds, p.palm),
+    // Foreground stone promenade & railing
+    p => path(`M${X0} 472q260-14 580 8t660-10v70H${X0}z`, p.night) + line(`M${X0} 464Q200 452 ${X1} 466`, blend(p.stone, p.night, .4), 3),
   ];
 })();
 
-/* ---------- Der Schwarzwald: a mill under the moon. Moonlight comes from the upper right. ---------- */
-const schwarzwald = (() => {
-  const a = land(3, 232, 46, 120), b = land(14, 262, 40, 100), c = land(25, 296, 34, 110), d = land(36, 330, 26, 130), m = land(47, 372, 10, 160);
-  const mist = (y, h) => (p, id) => grad(id, [[0, p.mist + '00'], [.55, p.mist + 'b0'], [1, p.mist + '00']], u => `<rect x="${X0}" y="${y}" width="${X1 - X0}" height="${h}" fill="${u}"/>`);
-  const mist2 = (y, h, bars) => (p, id) => mist(y, h)(p, id) + path(bars.map(t => bar(...t)).join(''), p.mist, ' opacity=".38"');
-  const left = [[82, 392, 118, 56], [48, 404, 150, 70], [-30, 400, 130, 60], [-110, 396, 110, 54], [-200, 402, 140, 64], [-300, 398, 120, 56]], right = [[322, 394, 120, 56], [354, 404, 158, 72], [430, 400, 130, 60], [520, 396, 112, 54], [610, 404, 146, 66], [720, 398, 124, 58]];
-  const front = [[6, 540, 372, 158], [392, 540, 336, 150], [-130, 540, 260, 120], [500, 540, 280, 126], [-280, 540, 220, 110], [640, 540, 240, 112], [770, 540, 200, 100]];
-  const dry = x => x < 108 || x > 246; // grass, but not in the stream
+/* ---------- 4. Torres del Paine (Glaciar y pampa, Chile / Argentina) ---------- */
+const patagonia = (() => {
+  const steppes = land(401, 314, 38, 96), back = land(409, 280, 74, 64, true);
+  const towers = 'M-64 330L12 246L54 272L92 146L116 106L138 148L152 198L178 134L198 78L216 122L236 186L262 128L280 96L304 166L334 242L388 228L462 330z';
+  const towersLit = 'M12 246L54 272L92 146L116 106L110 198L72 288L24 330H-14zM152 198L178 134L198 78L196 178L172 252L152 292zM236 186L262 128L280 96L278 188L252 262L236 312z';
+  const snowCaps = 'M116 106L96 146L110 162L126 146L138 148zM198 78L180 132L194 148L208 130L216 122zM280 96L262 134L278 150L296 132L304 166zM12 246L-12 272L10 282L28 272L54 272z';
   return [
-    sky([0, 'skyA'], [1, 'skyB']),
-    p => circle(256, 132, 104, p.sun, ' opacity=".1"') + circle(256, 132, 82, p.sun, ' opacity=".2"') + circle(256, 132, 58, p.sun) + path(puff(234, 116, 9) + puff(276, 148, 12) + puff(262, 100, 6) + puff(228, 152, 5) + puff(286, 116, 4), blend(p.sun, p.cloud, .7), ' opacity=".55"'),
-    p => path(bar(214, 150, 144, 7) + bar(262, 164, 82, 5) + bar(-260, 80, 170, 9) + bar(-210, 94, 90, 7) + bar(500, 96, 180, 9) + bar(560, 110, 80, 7) + bar(20, 66, 84, 7) + bar(44, 78, 40, 5) + bar(96, 112, 46, 4), p.cloud) + path([[38, 34], [92, 40], [140, 24], [182, 58], [338, 38], [376, 88], [60, 126], [20, 164], [118, 160], [-90, 40], [-160, 130], [-340, 50], [440, 50], [480, 140], [720, 60], [780, 120], [650, 40]].map(([x, y], i) => puff(x, y, 1 + i % 3 * .4)).join(''), p.cloud),
-    p => path(a.d, p.g1) + path(forest(50, a.at, 7, 5, 11), p.g1) + path([...Array(12)].map((_, i) => { const x = X0 + 40 + i * 104; return bar(x, f1(a.at(x) + 22), 60, 3) + bar(x + 26, f1(a.at(x) + 31), 34, 2.400); }).join(''), blend(p.g1, p.mist, .5)),
-    p => path(b.d, p.g2) + path(forest(51, b.at, 9, 10, 20), p.g2),
-    mist2(226, 90, [[-300, 270, 130, 4], [30, 262, 74, 4], [58, 272, 40, 3], [300, 266, 90, 4], [560, 268, 140, 4]]),
-    p => path(c.d, p.g3) + path(forest(52, c.at, 12, 18, 36), p.g3) + line(forest(52, c.at, 12, 18, 36).split('z').filter(Boolean).map(t => { const [x, y] = t.slice(1).split('L')[0].split(' ').map(Number); return `M${f1(x + 1)} ${f1(y + 6)}l3 5M${f1(x + 1.500)} ${f1(y + 13)}l4 6`; }).join(''), blend(p.g3, p.g1, .5), 1.300),
-    mist2(268, 90, [[-360, 318, 110, 4], [22, 312, 60, 4], [300, 306, 96, 4], [330, 316, 50, 3], [600, 316, 120, 4]]),
-    p => path(d.d, p.g4) + path(forest(53, d.at, 17, 34, 64, X0, X1, x => x > 100 && x < 292), p.g4) + line(forest(53, d.at, 17, 34, 64, X0, X1, x => x > 100 && x < 292).split('z').filter(Boolean).map(t => { const [x, y] = t.slice(1).split('L')[0].split(' ').map(Number); return `M${f1(x + 1.500)} ${f1(y + 10)}l4 7M${f1(x + 2)} ${f1(y + 21)}l6 9M${f1(x + 2)} ${f1(y + 33)}l8 10`; }).join(''), blend(p.g4, p.g2, .45), 1.700),
-    p => path(m.d, p.meadow) + path('M190 373h13q2 14-20 24t-54 24-62 44l-40 16v-24q52-20 84-42t60-26q20-6 19-16z', blend(p.meadow, p.mist, .55)) + line([...Array(70)].map((_, i) => { const x = X0 + i * 53 % 1240, y = 386 + i * 17 % 60; return x > 60 && x < 240 ? '' : `M${x} ${y}l2-5M${x + 3} ${y}l1-6`; }).join(''), blend(p.meadow, p.g5, .5), 1.500) + path([[74, 392], [92, 399], [58, 418], [292, 404], [306, 420], [316, 398], [-60, 410], [-190, 420], [470, 410], [600, 420], [700, 412]].map(([x, y]) => puff(x, y, 1.900)).join(''), p.cloud),
-    // stone foot, log walls, balcony with flower boxes, front door
-    p => path('M128 366v-42h132v42z', p.wood) + line('M130 331h128M130 337h128M130 356h52M206 356h52M130 361h52M206 361h52', blend(p.wood, p.timber, .45), 1.200) + path('M126 364h136v9H126z', blend(p.g1, p.timber, .35)) + line('M134 368h12M154 369h14M212 368h10M230 370h14M248 368h9', blend(p.g1, p.timber, .7), 1.300) + path('M187 373v-22q0-3 3-3h12q3 0 3 3v22z', p.timber) + path('M190 371v-19h5.500v19zM196.700 371v-19h5.300v19z', blend(p.wood, p.win, .22)) + path('M122 344h144v4H122z', p.timber),
-    p => path('M104 338l38-58q4-6 11-6h84q7 0 11 6l38 58q-92-12-182 0z', p.roof) + path('M237 274q7 0 11 6l38 58q-17-3-34-4l-26-60z', blend(p.roof, p.sun, .13)) + line('M118 319q77-10 154 0M128 303q67-8 134 0M139 288q56-6 112 0', p.timber, 1.800, ' opacity=".55"') + line([...Array(24)].map((_, i) => { const k = i % 3, y = [310, 295, 281][k], x = 132 + k * 9 + (i - k) / 3 * (17 - k * 2.400); return `M${f1(x)} ${y}l-3 7`; }).join(''), p.timber, 1.300, ' opacity=".5"') + path('M203 277v-22h14v22z', blend(p.g1, p.timber, .5)) + path('M200.500 252h19v5h-19z', p.timber) + line('M104 338q90-12 182 0', blend(p.roof, p.wood, .7), 2.600),
-    p => path('M139 351h15v11h-15zM163 351h15v11h-15zM214 351h15v11h-15zM238 351h15v11h-15zM152 328h12v12h-12zM174 328h12v12h-12zM206 328h12v12h-12zM228 328h12v12h-12z', p.win) + path('M180 311v-9q0-13 14.500-13t14.500 13v9z', p.timber) + path('M184 310v-8q0-9.500 10.500-9.500t10.500 9.500v8z', p.win) + line('M146.500 351v11M170.500 351v11M221.500 351v11M245.500 351v11M158 328v12M180 328v12M212 328v12M234 328v12M194.500 293v17M184 303h21M139 356h15M163 356h15M214 356h15M238 356h15', p.timber, 1.200) + line([...Array(24)].map((_, i) => `M${125 + i * 6.100} 339v7`).join('') + 'M123 338.500h143', p.timber, 1.500) + path([...Array(20)].map((_, i) => puff(f1(128 + i * 7), 338 - i % 2, 2.500)).join(''), blend(p.win, p.red, .8)) + path('M139 362h15v2h-15zM163 362h15v2h-15zM214 362h15v2h-15zM238 362h15v2h-15z', p.timber),
-    p => { const s = (n, h, w, o) => { const a = [], b = []; for (let k = 0; k <= n; k++) { const t = k / n, x = 210 + Math.sin(t * 7.500) * (3 + t * 6) - t * 8, u = .8 + w * Math.sin(Math.PI * Math.pow(t, .55)); a.push(`${f1(x + u)} ${f1(252 - t * h)}`); b.unshift(`${f1(x - u)} ${f1(252 - t * h)}`); } return path('M' + a.concat(b).join('L') + 'z', p.smoke, ` opacity="${o}"`); }; return s(26, 108, 4.600, .8) + path(puff(196, 138, 1.800) + puff(192, 131, 1.200), p.smoke, ' opacity=".45"'); },
-    // the stream comes past the house, turns the wheel and runs to the front
-    p => path('M284 366q12 0 10 10t-26 20-46 26-14 28 34 42 6 48H112q-8-34 14-58t32-38 24-36 50-26 38-18 6-10z', p.stream) + line('M258 396q-16 6-28 14M214 424q-16 8-20 20M190 456q-24 10-34 24M168 486q-14 10-18 20M206 462h20M150 474h16M196 480h28', blend(p.stream, p.g3, .55), 2.200, ' opacity=".75"') + path([[250, 404, 5], [201, 430, 6], [213, 446, 4], [178, 470, 6], [232, 474, 7], [146, 488, 7]].map(([x, y, s]) => `M${x - s} ${y}q0-${s} ${s}-${s}t${s} ${s}z`).join(''), blend(p.g3, p.timber, .35)) + circle(277, 360, 19, 'none', ` stroke="${p.timber}" stroke-width="3.400"`) + circle(277, 360, 12.500, 'none', ` stroke="${p.wood}" stroke-width="2"`) + line([...Array(8)].map((_, i) => { const t = i * Math.PI / 4 + .2, c = Math.cos(t), s = Math.sin(t); return `M277 360L${f1(277 + 19 * c)} ${f1(360 + 19 * s)}M${f1(277 + 17 * c - 4 * s)} ${f1(360 + 17 * s + 4 * c)}L${f1(277 + 22.500 * c + 3 * s)} ${f1(360 + 22.500 * s - 3 * c)}`; }).join(''), p.timber, 2.200) + circle(277, 360, 3, p.wood) + line('M256 341h23', p.timber, 5) + line('M257 340h24', p.stream, 2.400),
-    p => pines(left, p.g5, blend(p.g5, p.g3, .55), 1, 2),
-    p => pines(right, p.g5, blend(p.g5, p.g3, .55), 1, 2),
-    // a stag: four legs, ears, antlers and a short tail
-    p => `<g transform="translate(262 448) scale(1.140)">` + path('M30-17 28.500 0h2.700L34-16zM6-15 2.500-7.500 2 0h2.700L6-7l4-7z', blend(p.night, p.g5, .55)) + path('M1-27C8-31 21-28 29-29.500 34-32 36-38 39-45l3.500-3.500q5 0 7.500 2.500l4 1.800q1.500 1.600-.5 3.200l-7 1q-3.500 2-4 6.500-.8 8-4.800 12.700L36.500 0h-2.800L32-14.500Q22-15 12-16l-1.500 4.500 1.500 4L10 0H7.200L8-7.500 4.500-14Q-2.500-20 1-27z', p.night) + path('M39.500-46l-7-3.500q-.5 4.500 5.500 6zM0-27q-3.500 1-3 6l3-1.500z', p.night) + circle(46.500, -44.300, .8, p.mist) + '</g>' + line('M307 393q-9-8-6-24M303 384q-7-1-9-8M301 376q-6-3-6-9M310 392q3-9 11-15M313 385q8 1 12-4M318 379q-1-5 2-9', p.night, 2.300),
-    p => path('M-420 448q170-26 330 2 148 26 238 12-16 10-22 20-22 24-14 58v20H-420zM209 454q150-24 301-12t310 6v112H248v-20q2-28-6-48-26-26-33-38z', p.g5) + line([...Array(60)].map((_, i) => { const x = X0 + i * 21, k = i * 37 % 11; return dry(x) ? `M${x} 456q${k - 5} -10 ${(k - 5) * 2} ${-14 - k}M${x} 456q${4 - k} -8 ${(4 - k) * 1.600} ${-10 - k}M${x + 4} 456q0-6 ${k - 4} ${-9 - k}` : ''; }).join(''), p.g5, 2.200),
-    p => pines(front, p.night, blend(p.night, p.g4, .55), 1, 2.200) + path('M-420 496q310-24 620 4t620-8v80H-420z', p.night) + path([[80, 493], [97, 495], [268, 497], [286, 494], [-60, 486], [-200, 484], [450, 494], [560, 496], [700, 490]].map(([x, y], i) => `M${x - 5} ${y}q0-7 6-7t6 7z` + box(x - .800, y - 1, 3.600, 7)).join(''), blend(p.roof, p.red, .55)) + path([[78, 489.500], [83, 490], [95, 492], [100, 492.500], [266, 494], [271, 494], [284, 491], [289, 491.500]].map(([x, y]) => puff(x - 1, y - 1, .900)).join(''), p.mist),
+    sky([0, 'skyA'], [.62, 'skyM'], [1, 'skyB']),
+    p => circle(108, 128, 72, p.sun, ' opacity=".18"') + circle(108, 128, 42, p.sun, ' opacity=".4"') + circle(108, 128, 28, p.sun),
+    // Iconic Patagonian lenticular clouds
+    p => path(bar(186, 56, 184, 14) + bar(222, 46, 112, 10) + bar(-160, 82, 170, 14) + bar(500, 74, 190, 14) + bar(40, 176, 120, 10), p.cloud) + path(bar(204, 66, 148, 5) + bar(-140, 91, 130, 5) + bar(520, 83, 150, 5), blend(p.cloud, p.skyA, .24)),
+    p => path(back.d, p.far) + path(flanks(back, -1, 36), blend(p.far, p.cloud, .34)),
+    // Granite spires body
+    p => path(towers, p.rockD) + line('M118 172l12 72M206 142l14 96M286 154l16 88M68 258l22 44', blend(p.rockD, p.ice, .28), 2),
+    // Sunlit granite rock faces
+    p => path(towersLit, p.rockL) + line('M94 186l8 58M182 146l8 68M264 146l10 62', blend(p.rockL, p.snow, .45), 1.8),
+    // Snow caps & crevices
+    p => path(snowCaps, p.snow) + path('M116 106l12 24 10 18-14-4zM198 78l10 28 8 16-12-4zM280 96l12 24 12 46-18-28z', blend(p.snow, p.far, .36)),
+    // Glacier sweeping down the valley
+    p => path(`M${X0} 336Q-160 284 44 304T330 296T${X1} 316V366H${X0}z`, p.ice) + path('M-220 318h200v12h-200zM40 310h160v14H40zM260 312h180v10H260z', p.snow, ' opacity=".7"'),
+    // Turquoise glacial lake (Lago Pehoé)
+    (p, id) => grad(id, [[0, p.lakeA], [.5, p.lakeB], [1, p.lakeC]], u => `<rect x="${X0}" y="330" width="${X1 - X0}" height="210" fill="${u}"/>`),
+    // Soft mirrored spires in the lake
+    p => path('M92 330L116 426L138 330zM178 330L198 448L216 330zM262 330L280 434L304 330z', p.rockL, ' opacity=".24"') + path('M102 330L116 392L126 330zM186 330L198 412L208 330z', p.snow, ' opacity=".22"'),
+    // Floating blue glacial icebergs
+    p => path('M12 372l18-12 22 6 8 10H6zM266 392l26-18 32 8 10 14h-76zM-180 384l32-16 28 18z', p.snow) + path('M18 376l42 0-4 6H20zM276 396l58 0-8 10h-46z', p.ice),
+    // Crisp lake ripple bars
+    p => line(ripples(411, 342, 466, 68, 16, 68), blend(p.lakeA, p.snow, .55), 1.8, ' opacity=".6"'),
+    // Golden Patagonian steppe rolling banks
+    p => path(steppes.d.replace(/314/g, '442'), p.steppe),
+    p => path(`M${X0} 446Q-180 412 -10 448T420 438T${X1} 426V550H${X0}z`, p.steppe),
+    // Wind-sculpted lenga shrubs & grass highlights
+    p => path(leafy(423, x => 448 + Math.sin(x * .01) * 10, 44, 14, 24, -420, 62) + leafy(429, x => 444 + Math.sin(x * .01) * 10, 42, 14, 26, 290, 820), p.wood),
+    p => line([...Array(48)].map((_, i) => { const x = -380 + i * 25; return `M${x} 466l${f1(6 + i % 3 * 2)} -16M${x + 8} 470l5 -12`; }).join(''), blend(p.steppe, p.sun, .45), 1.8),
+    // Wooden boardwalk / trail curve
+    p => path('M176 488q-12-26 6-50t-4-28h12q14 14-2 36t2 42z', blend(p.wood, p.steppe, .3)),
+    // Condor / geese wedge over towers
+    p => line(birds([[344, 168, .8], [362, 178, .65], [380, 186, .55]]), p.night, 2),
+    // Deep foreground steppe & windswept rock
+    p => path(`M${X0} 476q280-20 560 12t680-16v74H${X0}z`, p.night),
+    p => path('M-88 476l26-24 38 4 22 22zM412 480l34-26 30 6 24 22z', blend(p.night, p.rockD, .35)),
   ];
 })();
 
-/* ---------- Nordsee: lighthouse, dunes and a beach chair. The sun is on the left. ---------- */
-const nordsee = (() => {
-  const wave = (y, w, h) => { let d = `M${X0} 560V${y}`; for (let x = X0; x < X1; x += w) d += `q${f1(w * .28)} ${-h} ${f1(w * .62)} ${f1(-h * .1)}q${f1(w * .16)} ${f1(h * .5)} ${f1(w * .38)} ${f1(h * .1)}`; return d + 'V560z'; };
-  const crest = (y, w, h) => { let d = ''; for (let x = X0; x < X1; x += w) d += `M${f1(x + w * .1)} ${f1(y - h * .28 + 5)}q${f1(w * .18)} ${f1(-h * .62)} ${f1(w * .46)} ${f1(h * .12)}`; return d; };
-  const tuft = (x, y, s) => [[-9, -24], [-4, -32], [2, -36], [7, -30], [12, -20]].map(([a, b]) => `M${x} ${y}q${f1(a * .2 * s)} ${f1(b * .6 * s)} ${f1(a * s)} ${f1(b * s)}`).join('');
-  const L = y => 276 - (y - 152) / 28, R = y => 306 + (y - 152) / 28, band = (a, b) => `M${f1(L(a))} ${a}Q291 ${a + 4} ${f1(R(a))} ${a}L${f1(R(b))} ${b}Q291 ${b + 4} ${f1(L(b))} ${b}z`;
-  const cut = (a, t) => { const u = 1 - t; return [0, 1].map(i => u * u * u * a[0][i] + 3 * u * u * t * a[1][i] + 3 * u * t * t * a[2][i] + t * t * t * a[3][i]); };
-  const walkL = [[[287, 375], [294, 398], [326, 408], [320, 440]], [[320, 440], [315, 466], [300, 478], [296, 506]]], walkR = [[[297, 375], [310, 394], [352, 404], [356, 438]], [[356, 438], [359, 464], [348, 480], [350, 506]]];
-  const planks = [...Array(30)].map((_, i) => { const t = Math.pow(i / 29, .8) * 1.999, k = Math.floor(t), a = cut(walkL[k], t - k), b = cut(walkR[k], t - k); return `M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}`; }).join('');
-  const post = (x, y, h) => `M${x - 2.500} ${y}v-${h}q2.500-2 5 0v${h}z`;
+/* ---------- 5. Salar de Uyuni (Espejo del cielo, Bolivia) ---------- */
+const uyuni = (() => {
+  // Hexagonal salt ridge pattern helper in perspective
+  let hexes = '';
+  for (let row = 0; row < 5; row++) {
+    const y = 336 + row * row * 12 + row * 14, s = 24 + row * 24, n = Math.ceil((X1 - X0) / s) + 2;
+    for (let i = 0; i < n; i++) {
+      const cx = X0 + i * s + (row % 2 ? s / 2 : 0), ry = s * .24;
+      hexes += `M${f1(cx)} ${f1(y - ry)}L${f1(cx + s * .5)} ${f1(y)}L${f1(cx + s * .5)} ${f1(y + ry)}L${f1(cx)} ${f1(y + ry * 2)}`;
+    }
+  }
+  const volcano = 'M-80 288L68 258L128 214L172 198L216 206L264 236L348 268L480 288z';
+  const volcanoRef = 'M-80 288L68 318L128 362L172 378L216 370L264 340L348 308L480 288z';
   return [
-    sky([0, 'skyA'], [1, 'skyB']),
-    p => circle(104, 176, 92, p.sun, ' opacity=".14"') + circle(104, 176, 71, p.sun, ' opacity=".26"') + circle(104, 176, 48, p.sun),
-    p => clouds([[214, 40, 1.2], [18, 92, .8], [-280, 70, 1.5], [520, 96, 1.4], [330, 104, .5], [-120, 40, .7], [700, 60, .8]], p.cloud, blend(p.cloud, p.skyA, .3)),
-    p => `<rect x="${X0}" y="262" width="${X1 - X0}" height="280" fill="${p.s1}"/>` + `<rect x="${X0}" y="262" width="${X1 - X0}" height="5" fill="${blend(p.s1, p.s2, .45)}"/>` + line(ripples(51, 272, 296, 40, 10, 40), blend(p.s1, p.s2, .4), 1.600),
-    p => path([[268, 60, 88], [276, 76, 60], [284, 54, 98], [292, 82, 46], [299, 66, 76]].map(([y, x, w]) => bar(x, y, w, 3.600)).join('') + [[272, 40, 12], [280, 156, 16], [288, 36, 10], [296, 150, 14]].map(([y, x, w]) => bar(x, y, w, 2.400)).join(''), p.sun),
-    p => path('M-180 262l2-44 26 44zM-184 262v-36l-18 36zM470 262l2-38 22 38zM466 262v-30l-15 30zM177 261l1-25 15 25zM174 261v-20l-11 20z', p.white) + path('M-206 264h60l-8 8h-44zM448 264h50l-7 7h-36zM158 263h38l-6 6h-27z', p.night) + path('M178.500 250l8.500 0 3 5-11.500 0z', p.red),
-    p => path(wave(304, 62, 9), p.s2) + line(crest(304, 62, 9), blend(p.s2, p.white, .5), 1.800),
-    p => line(ripples(9, 314, 332, 34, 14, 40), p.white, 2.200, ' opacity=".7"') + line(ripples(29, 312, 336, 26, 10, 30), p.s1, 2, ' opacity=".8"'),
-    p => path(wave(344, 88, 14), p.s3) + line(crest(344, 88, 14), blend(p.s3, p.white, .55), 2.400) + line(ripples(19, 358, 406, 34, 18, 54), p.s2, 2.600),
-    // mast, boom, jib and mainsail, and a hull with its bow to the left
-    p => '<g transform="translate(-8 -5)">' + path('M91.500 237q41 45 55 116l-55 2zM85 246q-4 58-1 109l-46 9q32-46 47-118z', p.white) + path('M91.500 237q41 45 55 116l-13 .500q-10-68-42-116.500z', blend(p.white, p.s2, .16)) + path('M91.500 290H126.300Q133.600 303 139.600 319H91.500zM68 300q8-18 12-34l4.500 0q-1.500 18-1.500 34z', p.red) + line('M91.500 270h22M91.500 338h50', blend(p.white, p.s2, .4), 1.200) + line('M88 230v138M88 357h60', p.wood, 3) + path('M88 226l-13 4 13 4z', p.red) + path('M32 366q60 6 130-2-4 20-16 26H64q-20-4-32-24z', p.night) + line('M42 372q56 5 114-1', p.white, 2) + path('M100 366v-6h28l5 5z', p.wood) + path('M147 365q-1-11 5-11t5 10zM148.600 350.500a3.400 3.400 0 1 1 6.800 0a3.400 3.400 0 1 1-6.800 0z', p.red) + line('M52 394h74M66 399h40', blend(p.s3, p.white, .55), 2.200) + '</g>',
-    p => path('M283 128-420-12v238zM299 128 820 50v156z', p.beam, ' opacity=".34"') + path('M346 262v-7h36v7zM352 255v-5h24v5zM560 262v-9h56v9zM570 253v-7h36v7z', p.white) + path('M362 250v-6h6v6zM584 246v-8h9v8z', p.red) + path('M338 260h54l-6 7h-43zM546 260h84l-9 9h-66z', p.night) + line('M350 258.500h28M566 257h44', p.s3, 1.300, ' stroke-dasharray=".2 3.600"'),
-    p => line('M-420 420q120-30 260-6t260-16q74-28 130-36', p.white, 7, ' opacity=".85"') + path('M-420 420q120-30 260-6t260-16 190-50 190-6 340 30v190H-420z', p.sandS) + path([[4, 424, 17], [15, 420, 18], [26, 416, 20], [38, 412, 16], [-9, 428, 14], [-22, 430, 13], [-300, 412, 18], [-286, 408, 16], [-272, 408, 18]].map(a => post(...a)).join(''), p.wood) + path('M17 395q1-7 9-7 2-5 6-4 2 1 1 3l3 1-3 1q-1 7-8 7.500l-8 1.500z', p.white) + line('M18 393q5-1 9-3M25 397v3M27.500 397v3', p.night, 1.300),
-    p => path('M268 376l8-224h30l8 224z', p.white) + line('M270.500 336q20 4 41 0M272.500 280q18 4 37 0M274.500 224q17 3 33 0M275.500 180q15 3 31 0', blend(p.white, p.s2, .3), 1.400),
-    p => path(band(196, 240) + band(284, 328), p.red) + path('M297 152h9l8 224h-13z', p.night, ' opacity=".2"') + path('M288 172q0-4 3-4t3 4v7h-6zM287.500 258q0-4.500 3.500-4.500t3.500 4.500v8h-7zM284 376v-17q0-7 7-7t7 7v17z', p.night) + line('M286 352q5-5 10 0', p.white, 1.600),
-    p => path('M279 142l2-26h20l2 26z', p.night) + path('M282.500 139.500l1.300-20h5.200v20zM299.500 139.500l-1.300-20h-5.200v20z', p.sun) + path('M275 117q16-27 32 0zM270 143h42v9h-42z', p.night) + path('M288.800 98.500a2.200 2.200 0 1 1 4.400 0a2.200 2.200 0 1 1-4.400 0z', p.red) + line('M291 97v-11M269 132h44M270 132v11M276 132v11M306 132v11M312 132v11M273 157h36', p.night, 1.900) + line('M282 113q3-6 8-8', blend(p.night, p.white, .4), 1.800),
-    // the keeper's house and a thatched Frisian house
-    p => path('M214 378v-27h44v27z', p.white) + path('M248 378v-27h10v27z', blend(p.white, p.s2, .28)) + path('M246 336v-13h7v13z', blend(p.red, p.night, .35)) + path('M207 353l12-20h34l12 20z', p.red) + path('M241 333h12l12 20h-13z', blend(p.red, p.night, .2)) + line('M215 346h36M219 340h32', blend(p.red, p.night, .28), 1.200) +
-      path('M322 380v-41h62v41z', p.white) + path('M372 380v-41h12v41z', blend(p.white, p.s2, .28)) + path('M314 342q10-4 14-16 3-7 10-7h30q7 0 10 7 4 12 14 16z', blend(p.sandS, p.wood, .55)) + path('M340 344v-18l13-13 13 13v18z', p.white) + line('M337 328l16-16 16 16', blend(p.sandS, p.wood, .8), 4) + line('M322 336l4-8M330 336l4-11M376 336l-4-11M384 336l-4-8M334 321h8M364 321h8', blend(p.sandS, p.wood, .85), 1.300) + path('M219 359h8v9h-8zM245 359h-8v9h8zM328 349h8v9h-8zM340 349h7v9h-7zM370 349h8v9h-8zM350 324h6v7h-6z', p.night) + path('M229 378v-15q0-3 3.500-3t3.500 3v15zM352 380v-28q0-4 4.500-4t4.500 4v28z', p.s3) + line('M223 359v9M241 359v9M332 349v9M343.500 349v9M374 349v9M353 324v7', p.white, 1),
-    p => path('M-420 462q150-44 300-18t230-10 170-58 190 6 350 40v140H-420z', p.sand) + line('M-330 470q70-18 130-8M112 446q70-12 128-44M20 466q50 4 90-4M392 402q50 2 110 14M480 446q50 0 90 12M-260 490q60-12 110-4M366 420q24 0 44 6', blend(p.sand, p.sandS, .75), 3) + line(ripples(33, 450, 500, 30, 8, 26), blend(p.sand, p.white, .5), 2),
-    // a plank path up to the lighthouse, a fence to hold the sand
-    p => path('M287 375C294 398 326 408 320 440 315 466 300 478 296 506H350C348 480 359 464 356 438 352 404 310 394 297 375z', blend(p.sandS, p.wood, .25)) + line(planks, blend(p.sandS, p.wood, .75), 1.700) + line([[366, 398, 15], [376, 400, 16], [387, 402, 16], [398, 405, 17], [410, 408, 17], [423, 411, 18], [437, 414, 18]].map(([x, y, h]) => `M${x} ${y}v-${h}`).join('') + 'M362 390q36 2 80 15M362 395q36 2 80 15', p.wood, 1.900) + path('M52 478l2.500-18h3v-5h3v3h3v-3h3v3h3v-3h3v5h3l2.500 18zM44 479l2-10h2v-4h2.500v2.500h2.500v-2.500h2.500v4h2l1 10z', blend(p.sandS, p.wood, .15)) + line('M63 455v-13', p.wood, 1.300) + path('M63.500 442l9 3-9 3.500z', p.red) + path('M61 479v-6q0-3 3-3t3 3v6z', blend(p.sandS, p.wood, .6)),
-    // Strandkorb: wicker shell, striped lining cut to the hood, cushions and footrests
-    p => '<g transform="translate(128 10)">' + path('M58 488h100l8 6H50z', p.night, ' opacity=".18"') + path('M61 488V425q0-30 30-30h34q30 0 30 30v63z', blend(p.sandS, p.wood, .45)) + path('M142 401q13 8 13 24v63h-9v-62q0-14-9-20z', blend(p.sandS, p.wood, .7)) + path('M70 458V426q0-21 22-21h32q22 0 22 21v32z', p.white) + path('M78 408.500l8-2.900V458h-8zM95 405h8v53h-8zM113 405h8v53h-8zM130 405.600l8 2.900V458h-8z', p.red) + path('M70 426q0-21 22-21h32q22 0 22 21v5q-3-16-22-16H92q-19 0-22 16z', p.night, ' opacity=".2"') + path('M68 456h80v11H68z', p.s2) + path('M68 456h80v3.500H68z', blend(p.s2, p.white, .4)) + line('M108 457v10', p.s3, 1.500) + path('M58 446h13v24H58zM145 446h13v24h-13z', blend(p.sandS, p.wood, .3)) + path('M56 443h17v5H56zM143 443h17v5h-17z', p.wood) + line('M66 472h84M66 477h84M66 482h84' + [...Array(13)].map((_, i) => `M${69 + i * 6.500} 470v16`).join(''), blend(p.sandS, p.wood, .85), 1.100) + path('M74 476h28v12H74zM114 476h28v12h-28z', p.s3) + path('M74 476h28v4H74zM114 476h28v4h-28z', p.red) + path('M54 487h108v7H54z', p.wood) + path('M102 398.500h12v5h-12z', p.white) + '</g>',
-    p => line([[24, 470, 1], [104, 500, 1.1], [330, 398, .6], [392, 440, 1.1], [-150, 470, 1.2], [-260, 470, 1], [520, 450, 1.1], [640, 456, 1.2], [760, 470, 1.3]].map(t => tuft(...t)).join(''), blend(p.grass, p.sand, .4), 2.400) + line([[8, 502, 1.6], [38, 514, 1.200], [88, 510, 1.5], [132, 512, 1.1], [368, 474, 1.5], [396, 502, 1.9], [-90, 492, 1.7], [-200, 480, 1.4], [-320, 500, 1.8], [470, 470, 1.5], [560, 486, 1.8], [700, 480, 1.6]].map(t => tuft(...t)).join(''), p.grass, 3) + line(birds([[176, 118, 1.3], [206, 100, 1], [150, 92, .9], [-120, 150, 1.3], [560, 160, 1.2], [336, 176, .9], [356, 164, .7]]), p.night, 2.600),
+    sky([0, 'skyA'], [.52, 'skyM'], [1, 'skyB']),
+    p => circle(200, 232, 92, p.sun, ' opacity=".18"') + circle(200, 232, 62, p.sun, ' opacity=".38"') + circle(200, 232, 40, p.sun),
+    // Sweeping altiplano sunset clouds
+    p => clouds([[-180, 70, 1.35], [140, 52, 1.15], [460, 82, 1.25], [-40, 146, .9], [280, 142, .85]], p.cloud, blend(p.cloud, p.skyA, .26)),
+    // Starlight glints in upper sky
+    p => path([[84, 34, 3.2], [296, 28, 3], [362, 56, 2.6], [-48, 42, 3.4], [540, 38, 3], [68, 76, 2]].map(([x, y, r]) => star(x, y, r)).join(''), p.salt, ' opacity=".7"'),
+    // Distant Andean rim
+    p => path(`M${X0} 288L-260 270L-120 280L460 274L640 264L${X1} 288z`, p.far),
+    // Volcano Tunupa body & sunlit flank
+    p => path(volcano, p.volc) + path('M128 214L172 198L192 246L116 288H68z', blend(p.volc, p.skyB, .32)),
+    p => path('M172 198L152 216L176 226L196 218L216 206z', p.salt, ' opacity=".85"'),
+    // Perfect horizon mirror gradient (flipped sky!)
+    (p, id) => grad(id, [[0, p.skyB], [.48, p.skyM], [1, p.skyA]], u => `<rect x="${X0}" y="288" width="${X1 - X0}" height="252" fill="${u}"/>`),
+    // Reflected sun glow spreading over water film
+    p => circle(200, 344, 92, p.sun, ' opacity=".18"') + circle(200, 344, 62, p.sun, ' opacity=".32"') + circle(200, 344, 38, p.sun, ' opacity=".72"'),
+    // Reflected altiplano clouds
+    p => path(bar(-140, 412, 120, 10) + bar(160, 434, 140, 9) + bar(480, 406, 118, 10) + bar(-20, 384, 96, 8) + bar(300, 376, 110, 8), p.cloud, ' opacity=".36"'),
+    // Reflected Tunupa silhouette
+    p => path(volcanoRef, p.volc, ' opacity=".32"'),
+    // Crisp horizon beam
+    p => path(`M${X0} 287H${X1}v2.5H${X0}z`, p.salt, ' opacity=".85"'),
+    // Vast shimmering hexagonal salt crust polygons
+    p => line(hexes, p.salt, 1.7, ' opacity=".52"'),
+    p => line(hexes, blend(p.salt, p.skyB, .45), .9, ' opacity=".35"'),
+    // Gentle flamingo flock flying low across sun
+    p => line(birds([[42, 206, .7], [68, 198, .65], [96, 204, .6], [122, 196, .58]]), p.night, 1.9),
+    // Solitary cactus island (Isla Incahuasi) on far right horizon
+    p => path('M500 288l24-30 34-8 38 14 26 24z', p.volc) + path('M500 288l24 22 34 6 38-10 26-18z', p.volc, ' opacity=".28"') + path('M544 252v-24h4v24zM562 256v-18h4v18z', p.night),
+    // Distant traveler / llama silhouette walking on the mirror
+    p => path('M226 306v-16l6-6 3-10 4 2-1 9h10l4-10 4 2-2 12v17h-3v-10h-22v10z', p.night) + path('M226 306v14l22 0v-14z', p.night, ' opacity=".26"'),
+    // Foreground subtle water ripples
+    p => line(ripples(509, 326, 488, 36, 20, 74), p.salt, 1.4, ' opacity=".42"'),
+    // Deep reflection edge shimmer
+    p => path(`M${X0} 484Q200 472 ${X1} 486V540H${X0}z`, p.night, ' opacity=".55"'),
+    p => path(`M${X0} 500H${X1}V540H${X0}z`, p.night),
   ];
 })();
 
-/* ---------- Der Viadukt: steam over the valley. The sun is on the right, behind the bridge. ---------- */
-const viadukt = (() => {
-  const a = land(61, 322, 34, 130), b = land(62, 352, 46, 120), v = land(67, 402, 26, 100), T = 236;
-  const arches = []; for (let x = -396; x < 800; x += 56) arches.push(x);
-  const field = land(65, 480, 12, 170);
-  const cars = [18, 84, 150];
-  const steam = [[304, 183, 4.500], [298, 175, 7.500], [286, 167, 11], [268, 161, 14], [245, 156, 17], [217, 151, 19], [187, 149, 20], [156, 145, 18], [128, 146, 15], [103, 141, 13], [79, 142, 10], [57, 138, 7.500], [38, 139, 5], [22, 135, 3]];
-  const left = [81, x => x < 200 ? 352 + (x + 200) * .42 : 0, 24, 12, 24, -400, 22], right = [82, x => 440 - (x - 340) * .3, 24, 12, 24, 366, 800], left2 = [83, x => 372 + (x + 200) * .36, 46, 12, 22, -380, 40], right2 = [84, x => 452 - (x - 340) * .28, 46, 12, 22, 362, 800];
-  const bale = (x, y, r) => p => path(`M${x - r} ${y}a${r} ${r} 0 0 1 ${2 * r} 0a${r} ${r} 0 0 1 ${-2 * r} 0z`, blend(p.field, p.sun, .4)) + line(`M${x} ${y}q3-3 0-5t-6 4 5 8 9-7`, blend(p.field, p.valley, .7), 1.300) + path(`M${x - r} ${y}a${r} ${r} 0 0 0 ${r} ${r}h${r * .9}v-1.500a${r} ${r} 0 0 1-${f1(r * 1.300)}-${r * .5}z`, blend(p.field, p.valley, .6));
+/* ---------- 6. Cataratas del Iguazú (Selva misionera, Argentina / Brasil) ---------- */
+const iguazu = (() => {
+  const falls = [[42, 232, 34, 162], [86, 224, 52, 174], [150, 218, 28, 180], [190, 226, 62, 174], [268, 222, 38, 176], [318, 230, 44, 168], [-80, 240, 48, 156], [420, 236, 56, 160]];
+  const pL = palm(18, 492, 216, 48), pR = palm(392, 498, 228, -52);
   return [
-    sky([0, 'skyA'], [1, 'skyB']),
-    p => circle(290, 124, 98, p.sun, ' opacity=".15"') + circle(290, 124, 77, p.sun, ' opacity=".26"') + circle(290, 124, 52, p.sun),
-    p => clouds([[10, 44, 1], [-280, 60, 1.5], [560, 70, 1.3], [150, 82, .5], [-120, 110, .8], [430, 40, .8], [330, 48, .5]], p.cloud, blend(p.cloud, p.skyA, .28)),
-    p => path(a.d, p.far) + path(leafy(73, a.at, 13, 3, 6), p.far) + path([-210, 121, 625].map(x => { const y = f1(a.at(x) + 4); return `M${x} ${y}v-24h3v-3h3v3h3v-3h3v3h2v12h14v12z`; }).join(''), blend(p.far, p.mid, .7)) + line(ripples(74, 304, 340, 34, 14, 50), blend(p.far, p.sun, .4), 1.800),
-    p => path(b.d, p.mid) + path(leafy(71, b.at, 22, 8, 15), p.mid) + line(leafyLit(71, b.at, 22, 8, 15), blend(p.mid, p.sun, .4), 1.600) + path(v.d, p.valley) + path(leafy(72, v.at, 30, 7, 12), p.valley) + line(leafyLit(72, v.at, 30, 7, 12), blend(p.valley, p.mid, .6), 1.600),
-    p => path(steam.map(s => puff(...s)).join(''), blend(p.steam, p.skyA, .32)) + path(steam.map(([x, y, r]) => puff(f1(x + r * .12), f1(y - r * .2), f1(r * .84))).join(''), p.steam),
-    // the train stands on the rail at y 231
-    p => path(cars.map(x => `M${x} 223v-20q0-5 5-5h52q5 0 5 5v20zM${x + 3} 223h56v3H${x + 3}z`).join('') + 'M80 217h5v4h-5zM146 217h5v4h-5zM212 218h4v3h-4zM216 223v-19h26v19zM218 204q5-6 9-4 4-5 8-1 4 0 5 5zM242 219h5v3h-5zM246 223v-30h22v30zM266 219v-16h43q8 0 8 8t-6 8zM264 219h56v4h-56zM301.500 204l1-12h-2v-4h11v4h-2l1 12zM278 204q0-8 5.500-8t5.500 8zM293 204v-5h4v5zM320 218h4v6h-4z', p.night) + path(cars.map(x => `M${x + 2} 198.500q3-3.500 8-3.500h42q5 0 8 3.500z`).join('') + 'M243 194q14-6 28 0v2.500h-28z', p.red) + line(cars.map(x => `M${x + 3} 218h56`).join('') + 'M219 209h20M303 204v14', p.red, 1.500),
-    p => path(cars.map(x => [7, 20, 33, 46].map(k => `M${x + k} 203.500h9v9h-9z`).join('')).join('') + 'M250 199h9v9h-9zM261 199h4v9h-4zM315.500 207a2 2 0 1 1 4 0a2 2 0 1 1-4 0z', p.win) + path(cars.map(x => [9, 18, 44, 53].map(k => puff(x + k, 227.500, 3.500)).join('')).join('') + [222, 236, 253, 313].map(x => puff(x, 227.500, 3.500)).join('') + [269, 283, 297].map(x => puff(x, 224.500, 6.500)).join(''), p.red) + line('M269 226h28', p.steam, 1.800) + path([269, 283, 297].map(x => puff(x, 224.500, 1.500)).join(''), p.night),
-    p => path(`M${X0} ${T}H${X1}V470H${X0}z` + arches.map(x => `M${x} 470V290a21 24 0 0 1 42 0V470z`).join(''), p.brick, ' fill-rule="evenodd"') + line(arches.map((x, i) => `M${x + 44} ${304 + i % 3 * 4}h5M${x + 48} ${318 + i % 2 * 5}h5M${x + 44} ${358 + i % 4 * 3}h6M${x + 47} ${376 + i % 3 * 4}h6M${x + 44} ${412 + i % 2 * 4}h5M${x + 3} 254h7M${x + 34} 251h7M${x + 44} 262h8M${x + 18} 256h6M${x + 47} 274h5`).join(''), blend(p.brick, p.brickD, .5), 1.500),
-    p => path(arches.map(x => `M${x} 470V290A21 24 0 0 1 ${x + 21} 266C${x + 11} 268 ${x + 7} 279 ${x + 7} 292V470z`).join(''), blend(p.brickL, p.sun, .22)) + path(arches.map(x => `M${x - 5} 291a26 30 0 0 1 52 0h-5a21 25 0 0 0-42 0z`).join(''), p.brickL) + line(arches.map(x => [1, 2, 3, 4, 5, 6, 7].map(k => { const t = Math.PI * k / 8, c = Math.cos(t), s = Math.sin(t); return `M${f1(x + 21 - 22 * c)} ${f1(290 - 25 * s)}L${f1(x + 21 - 25 * c)} ${f1(290 - 28.500 * s)}`; }).join('')).join(''), p.brick, 1.100),
-    p => path(`M${X0} ${T - 4}H${X1}v9H${X0}z`, p.brickL) + path(arches.map(x => `M${x + 40} 290h18v5h-18zM${x + 41} 340h16v5h-16zM${x + 41} 396h16v5h-16z`).join('') + `M${X0} ${T + 5}H${X1}v3.500H${X0}z` + [...Array(156)].map((_, i) => box(X0 + i * 8, T + 8, 4, 3.600)).join(''), p.brickD) + line(arches.map(x => `M${x + 41} 340.500h16M${x + 41} 396.500h16`).join(''), p.brickL, 1.500) + line(`M${X0} 231.500H${X1}`, p.night, 1.800),
-    p => path('M-420 560V290q120 10 220 60t250 76q150 18 290-2 60-40 170-74T820 280v280z', p.slope) + line('M-300 330q80 30 130 62M20 436q60 14 120 8M300 452q60-6 90-22M-120 410q60 24 110 30M470 390q70-36 150-50', blend(p.slope, p.sun, .3), 2.400) + line([...Array(46)].map((_, i) => { const x = X0 + i * 27; return x > 70 && x < 130 || x > 250 && x < 356 ? '' : `M${x} ${x < 50 ? f1(372 + (x + 200) * .3 + i % 3 * 9) : f1(446 + i % 3 * 7 - Math.max(0, x - 340) * .3)}l2-5M${x + 4} ${x < 50 ? f1(373 + (x + 200) * .3 + i % 3 * 9) : f1(447 + i % 3 * 7 - Math.max(0, x - 340) * .3)}l1-6`; }).join(''), blend(p.slope, p.night, .3), 1.500),
-    p => path(leafy(...left) + leafy(...right), p.leafA) + line(leafyLit(...left) + leafyLit(...right), blend(p.leafA, p.sun, .5), 2.200),
-    p => path(leafy(...left2) + leafy(...right2), p.leafB) + line(leafyLit(...left2) + leafyLit(...right2), blend(p.leafB, p.leafA, .8), 2.200),
-    p => path('M180 434.500C200 439 226 441 226 448 226 457 148 456 112 492H196C208 470 254 464 248 448 244 438 214 437.500 194 434.500z', p.river) + path('M112 492q36-36 88-38l4 3q-50 6-76 35z', blend(p.river, p.night, .22)),
-    p => line('M206 441h12M224 446h14M196 456h30M164 464h34M150 473h40M184 481h22', p.cloud, 2, ' opacity=".8"') + line('M176 455q-1-6 1-9M181 455q1-5 3-8M146 465q-2-6 0-10M151 464q1-5 4-7M250 460q0-6 3-9M255 460q2-4 5-6', blend(p.slope, p.night, .35), 1.800),
-    p => path('M254 440v-19h28v19zM290 444v-34h16v34zM306 444v-15h22v15zM332 448v-17h24v17zM110 446v-17h26v17zM82 440v-15h22v15zM60 436v-11h16v11z', p.white) + path('M254 440v-19h7v19zM290 444v-34h5v34zM332 448v-17h6v17zM110 446v-17h6.500v17zM82 440v-15h5.500v15z', p.brickD, ' opacity=".32"') + path('M274 412v-9h5v9zM126 420v-8h5v8z', p.brickD),
-    p => path('M250 422l18-15 18 15zM287.500 411l10.500-37 10.500 37zM304 430l5-9h17l5 9zM328 432l16-14 16 14zM106 430l17-14 17 14zM78.500 426l14.500-12 14.500 12zM57 426l11-9 11 9z', p.red) + path('M268 407l18 15h-10zM298 374l10.500 37h-7zM344 418l16 14h-9zM123 416l17 14h-9zM93 414l14.500 12h-8z', blend(p.red, p.leafA, .45)) + path('M264 426h6v7h-6zM273 440v-12h6v12zM341 437h6v6h-6zM349 448v-11h5v11zM120 434h6v6h-6zM128 446v-10h5v10zM91 429h6v6h-6zM311 433h3.500v7h-3.500zM319 433h3.500v7h-3.500zM296 428q0-3 2.500-3t2.500 3v5h-5z', p.night) + circle(298.500, 417.500, 3.200, p.night) + line('M298.500 415.800v1.800l1.300.8', p.white, .800) + line('M298 374v-7M295.800 369.500h4.400', p.night, 1.300),
-    p => path(field.d, p.field) + line([...Array(60)].map((_, i) => { const x = X0 + i * 21; return `M${x} ${f1(field.at(x) + 3)}q${f1((x - 200) * .02)} 20 ${f1((x - 200) * .09)} 60`; }).join(''), blend(p.field, p.valley, .32), 2) + line([...Array(40)].map((_, i) => { const x = X0 + 8 + i * 31; return `M${x} ${f1(field.at(x) + 8 + i % 3 * 5)}l2-5M${x + 4} ${f1(field.at(x) + 8 + i % 3 * 5)}l1-5`; }).join(''), blend(p.field, p.sun, .4), 1.400) + [[252, 480, 9], [284, 486, 10], [-60, 478, 9], [-250, 482, 10], [470, 476, 9], [620, 480, 10]].map(q => bale(...q)(p)).join(''),
-    p => path(leafy(95, () => 532, 58, 30, 50, X0, 60) + leafy(96, () => 532, 58, 30, 50, 372, X1) + 'M-420 522q300-14 620 4t620-8v60H-420z', p.night) + line(leafyLit(95, () => 532, 58, 30, 50, X0, 60) + leafyLit(96, () => 532, 58, 30, 50, 372, X1), blend(p.night, p.leafB, .32), 2.600) + line(birds([[96, 98, 1.3], [128, 82, 1], [70, 78, .9], [-160, 160, 1.2], [520, 180, 1.2], [560, 168, .9]]), p.night, 2.600) + path('M163 494v-9q-1-10 5-11 6 1 5 11v9h-3v-8h-3.500v8zM164.400 469.500a3.600 3.600 0 1 1 7.200 0a3.600 3.600 0 1 1-7.200 0zM184 494v-6h-1l-3-4 5-3 2 3h8q2 1 3-3l1 1q0 5-2 6v6h-2v-5h-7v5z', p.night) + line('M171 477l6-9 1-5', p.night, 2.400),
+    sky([0, 'skyA'], [.62, 'skyM'], [1, 'skyB']),
+    p => circle(204, 102, 76, p.sun, ' opacity=".18"') + circle(204, 102, 48, p.sun, ' opacity=".4"') + circle(204, 102, 30, p.sun),
+    p => clouds([[-190, 48, 1.35], [220, 42, 1.15], [520, 62, 1.2]], p.cloud, blend(p.cloud, p.skyA, .22)),
+    // Misty distant jungle ridges
+    p => path(`M${X0} 230Q-120 162 120 198T520 184T${X1} 214V340H${X0}z`, p.far),
+    // Upper canopy ridge above the falls
+    p => path(`M${X0} 248H${X1}V224Q520 206 200 220T${X0} 232z`, p.g2) + path(leafy(601, () => 222, 28, 12, 20), p.g2),
+    // Dark basalt horseshoe cliff wall
+    p => path(`M${X0} 226H${X1}V402H${X0}z`, p.rock) + line([-320, -140, -10, 144, 256, 376, 520, 680].map(x => `M${x} 232v150`).join(''), blend(p.rock, p.night, .35), 3),
+    // Deep emerald water falling back layer
+    p => path(falls.map(([x, y, w, h]) => box(x, y, w, h)).join(''), p.water),
+    // Plunging frothy white cascade sheets
+    p => path(falls.map(([x, y, w, h]) => box(x + 4, y + 8, w * .45, h - 8) + box(x + w * .6, y + 20, w * .28, h - 20)).join(''), p.foam) + line(falls.map(([x, y, w, h]) => `M${f1(x + w * .28)} ${y}v${h}M${f1(x + w * .72)} ${y + 10}v${h - 10}`).join(''), p.foam, 2.2),
+    // Upper foaming lip over basalt rock
+    p => path(falls.map(([x, y, w]) => bar(x - 2, y - 4, w + 4, 11)).join(''), p.foam),
+    // Plunge pool turquoise river
+    (p, id) => grad(id, [[0, p.poolA], [1, p.poolB]], u => `<rect x="${X0}" y="392" width="${X1 - X0}" height="150" fill="${u}"/>`),
+    // Billowing mist clouds rising at base of falls
+    p => path(puff(62, 396, 34) + puff(124, 386, 44) + puff(196, 392, 48) + puff(262, 384, 38) + puff(326, 396, 36) + puff(440, 398, 42) + puff(-62, 398, 38), p.mist, ' opacity=".88"'),
+    // Soft triple-band rainbow curving through spray
+    p => line('M74 398q126-146 254-8', p.coral, 5, ' opacity=".48"') + line('M84 402q116-132 234-6', p.gold, 5, ' opacity=".5"') + line('M94 406q106-118 214-4', p.poolA, 5, ' opacity=".52"'),
+    // Gentle foreground river ripples
+    p => line(ripples(607, 418, 494, 48, 18, 68), p.foam, 2, ' opacity=".5"'),
+    // Mid jungle riverbank foliage left & right
+    p => path(leafy(613, x => 360 + Math.abs(x - 200) * -.12, 32, 22, 38, -420, 44) + leafy(617, x => 362 + Math.abs(x - 200) * -.12, 32, 22, 38, 358, 820), p.g1),
+    // Soaring jungle swifts (vencejos) across spray
+    p => line(birds([[126, 290, .8], [164, 272, .7], [228, 286, .85], [274, 266, .65]]), p.night, 2.2),
+    // Warm golden light shafts
+    p => path('M186 112l-136 286h58L206 112zM218 112l62 286h46L234 112z', p.sun, ' opacity=".1"'),
+    // Framing jungle palms on left and right
+    p => path(pL.trunk + pR.trunk, p.rock) + path(pL.fronds + pR.fronds, p.g3),
+    // Foreground dark tropical leaves & canopy silhouette
+    p => path(`M${X0} 492q160-48 290-10t330 22t380-28t340 26V550H${X0}z`, p.night),
+    p => path(leafy(623, () => 494, 38, 18, 34, -420, 120) + leafy(629, () => 492, 38, 18, 34, 282, 820), p.night),
+    // Little hibiscus/ceibo blossoms dotted in the foliage
+    p => path([[-22, 464], [14, 478], [46, 486], [358, 476], [388, 484], [430, 472]].map(([x, y]) => puff(x, y, 4.2)).join(''), p.coral),
   ];
 })();
 
-/* ---------- Berlin at night. The moon is on the left. ---------- */
-const berlin = (() => {
-  const r = rand(90), blocks = (n, lo, hi, w0, w1, s) => { const q = rand(s), o = []; for (let x = X0; x < X1;) { const w = w0 + q() * (w1 - w0), h = lo + q() * (hi - lo); o.push([f1(x), f1(w), f1(h)]); x += w + q() * n; } return o; };
-  const far = blocks(2, 34, 92, 22, 46, 4), near = blocks(8, 46, 104, 40, 70, 15).filter(([x, w]) => x + w < 40 || x > 344);
-  const lit = (list, base, gx, gy, w, h, s, odds) => { const q = rand(s); let d = ''; for (const [x, bw, bh] of list) for (let a = x + 6; a + w < x + bw - 3; a += gx) for (let b = base - bh + 8; b < base - 14; b += gy) if (q() < odds) d += `M${f1(a)} ${f1(b)}h${w}v${h}h-${w}z`; return d; };
-  // no star shines through the moon or in front of the tower
-  const stars = [...Array(70)].map(() => [f1(X0 + r() * (X1 - X0)), f1(8 + r() * 170), f1(.8 + r() * 1.5)]).filter(([x, y]) => Math.hypot(x - 101, y - 92) > 42 && Math.abs(x - 200) > (y > 90 && y < 154 ? 34 : 9));
-  const cars = [-392, -262, -132, -2, 128, 258, 388, 518, 648], arch = []; for (let x = -410; x < 800; x += 82) arch.push(x);
-  const lamps = [-340, -180, -20, 60, 340, 480, 640], X = 200;
-  const horse = (x, s) => `M${x - 2.600} 248v-6.500q-.4-3 .8-5.500l${f1(s * 1.200 - .800)}-3.500 1.600-2.200 1.600 1.400 ${f1(1.200 - s * .600)} 4.300q1.200 2.500.6 5.500v6.500h-1.700v-5h-1.700v5z`;
+/* ---------- 7. El Malecón (La Habana, Cuba) — unlocked at 8 patterns ---------- */
+const habana = (() => {
+  const bldgs = [
+    { x: -320, w: 72, h: 120, c: 'h1' }, { x: -248, w: 68, h: 142, c: 'h2' }, { x: -180, w: 74, h: 112, c: 'h3' },
+    { x: -106, w: 72, h: 150, c: 'h1' }, { x: -34, w: 66, h: 128, c: 'h2' }, { x: 32, w: 72, h: 156, c: 'h3' },
+    { x: 104, w: 70, h: 124, c: 'h1' }, { x: 174, w: 68, h: 144, c: 'h2' },
+  ];
+  const B = 326;
   return [
-    sky([0, 'skyA'], [.55, 'skyM'], [1, 'skyB']),
-    p => circle(98, 92, 52, p.sun, ' opacity=".07"') + circle(98, 92, 40, p.sun, ' opacity=".1"') + path('M92 62a31 31 0 1 0 22 44a27 27 0 1 1-22-44z', p.sun),
-    p => path(stars.map(([x, y, s]) => puff(x, y, s)).join(''), p.white) + line('M262 40v8M258 44h8M44 40v6M41 43h6M352 86v6M349 89h6M-140 60v8M-144 64h8M560 50v8M556 54h8', p.white, 1),
-    p => clouds([[256, 146, 1.1], [20, 182, .9], [-260, 170, 1.4], [540, 150, 1.4], [330, 196, .6], [-90, 120, .7]], p.cloud, blend(p.cloud, p.skyM, .5)),
-    p => path(far.map(([x, w, h]) => `M${x} 350V${330 - h}h${w}V350z`).join('') + far.filter((_, i) => i % 3 === 0).map(([x, w, h]) => box(x + w * .3, 330 - h - 5, w * .3, 6)).join('') + far.filter((_, i) => i % 4 === 1).map(([x, w, h]) => box(x + w * .5, 330 - h - 13, 1.400, 14)).join(''), p.b1) + path(far.map(([x, w, h]) => `M${f1(x + w * .8)} 350V${330 - h}h${f1(w * .2)}V350z`).join(''), blend(p.b1, p.b2, .4)),
-    p => path(lit(far, 330, 8, 11, 3, 4.5, 2, .5), p.win),
-    // the cathedral: big dome with lantern and cross, two corner towers, a lit front
-    p => path('M250 350v-52h90v52zM246 350v-66h15v66zM329 350v-66h15v66zM274 300v-20h42v20zM268 300h54v6h-54z', p.b2) + path('M271 281q-1-36 24-40 25 4 24 40zM244.500 285q-1-13 9-16 10 3 9 16zM327.500 285q-1-13 9-16 10 3 9 16zM290.500 242v-9h9v9zM289 234q1-6 6-7 5 1 6 7z', blend(p.teal, p.b2, .5)) + path('M271 281q-1-36 24-40-12 10-14 40z', blend(p.teal, p.b2, .2)) + line('M288 280q1-26 7-38M303 280q-1-26-8-38M272 281h46', blend(p.teal, p.b3, .75), 1.400) + line(cross(295, 226, .9) + 'M253.500 268v-5M336.500 268v-5', p.win, 1.700) + path('M279 297v-8q0-3 2.500-3t2.500 3v8zM292.500 297v-8q0-3 2.500-3t2.500 3v8zM306 297v-8q0-3 2.500-3t2.500 3v8zM251 300v-7q0-2.500 2.500-2.500t2.500 2.500v7zM334 300v-7q0-2.500 2.500-2.500t2.500 2.500v7z', p.win),
-    p => path(`M184 350q8-14 9.500-32L${X - 3} 148h6l3.500 170q1.500 18 9.500 32zM197.500 98h5V50h-5z`, p.b3) + path('M193.500 318L197 148h1.800l-1.500 170-1.300 32h-5q2-14 2.500-32z', blend(p.b3, p.cloud, .45)) + path('M199 50h2V14h-2zM196.500 72h7v3h-7zM196.500 86h7v3h-7z', p.white) + path('M199 24h2v8h-2zM199 40h2v8h-2z', p.red),
-    p => circle(200, 122, 27, p.white) + path('M200 95a27 27 0 0 1 0 54q14-27 0-54z', p.b2, ' opacity=".45"') + line('M180 104q20 5 40 0M175 112q25 6 50 0M175 132q25 6 50 0M180 140q20 5 40 0M200 95q-19 27 0 54M200 95q-36 27 0 54M200 95q19 27 0 54M200 95q36 27 0 54', p.b2, 1, ' opacity=".32"') + path('M193 148h14l-2 7h-10zM194 89h12l2 7h-16z', p.b3),
-    p => path('M172.800 117q27 5 54.400 0v10q-27 5-54.400 0z', p.red) + path([177, 184.500, 192, 199.500, 207, 214.500].map((x, i) => box(x, 121 - Math.abs(i - 2.500) * .5, 4.600, 4)).join(''), p.win) + path('M190 101q-10 5-12 12h6q2-6 8-10z', blend(p.sun, p.white, .4)) + circle(200, 13, 5, p.red, ' opacity=".3"') + circle(200, 13, 1.900, p.red),
-    p => path(near.map(([x, w, h]) => `M${x} 352V${336 - h}h${w}V352z`).join('') + near.filter((_, i) => i % 2).map(([x, w, h]) => box(x + w * .2, 336 - h - 7, w * .34, 8)).join(''), p.b3) + path(near.map(([x, w, h]) => box(x, 336 - h, 4, h + 16)).join(''), blend(p.b3, p.cloud, .28)),
-    p => path(lit(near, 336, 13, 16, 7, 8, 5, .58), p.win),
-    p => path('M62 350v-74h-4v-9h104v9h-4v74zM74 267v-15h72v15zM71 250h78v3.500H71z', p.gate) + path('M52 350v-44h12v44zM156 350v-44h12v44zM48 307l10-6.500 6 4v2.500zM172 307l-10-6.500-6 4v2.500z', blend(p.gate, p.b3, .18)) + path('M152 276h6v74h-6zM138 253.500h8V267h-8z', blend(p.gate, p.b2, .3)) + line('M60 271.500h100M80 260h12M97 260h26M128 260h12', blend(p.gate, p.b2, .4), 1.500),
-    // six columns, and Victoria with her four horses
-    p => path('M68 350v-70h11v70zM85 350v-70h11v70zM104 350v-70h12v70zM124 350v-70h11v70zM141 350v-70h11v70z', p.b3) + path('M68 350v-32h11v32zM85 350v-32h11v32zM104 350v-32h12v32zM124 350v-32h11v32zM141 350v-32h11v32z', p.win, ' opacity=".35"') + line('M65 281v66M82 281v66M100 281v66M120 281v66M138 281v66M66 278h88', blend(p.gate, p.white, .4), 1.400) + path('M92 250v-2.500h36v2.500z' + horse(98, -1) + horse(104.500, -.4) + horse(115.500, .4) + horse(122, 1) + 'M106.500 247l1.800-14q.2-3 1.700-3t1.700 3l1.800 14zM107.900 227.500a2.100 2.100 0 1 1 4.200 0a2.100 2.100 0 1 1-4.200 0zM108.500 234q-7-1.500-10-9 .5 9.500 9.500 13zM111.500 234q7-1.500 10-9-.5 9.500-9.500 13z', p.teal) + line('M112 236l3.500-2M115.500 246v-26', p.teal, 1.500) + circle(115.500, 218, 2.600, 'none', ` stroke="${p.teal}" stroke-width="1.300"`),
-    p => path(arch.map(x => box(x - 2, 360, 64, 38)).join(''), blend(p.b3, p.night, .45)) + path(arch.map((x, i) => i % 3 === 1 ? box(x + 8, 380, 18, 18) + box(x + 32, 380, 20, 11) : i % 3 === 2 ? box(x + 12, 382, 36, 9) : box(x + 25, 378, 10, 20)).join(''), p.win) + line(arch.map((x, i) => i % 3 === 1 ? `M${x + 17} 380v18M${x + 42} 380v11` : i % 3 === 2 ? `M${x + 24} 382v9M${x + 36} 382v9` : '').join(''), blend(p.b3, p.night, .45), 1.600) + path(`M${X0} 352H${X1}v46H${X0}z` + arch.map(x => `M${x} 398v-10a30 24 0 0 1 60 0v10z`).join(''), p.b2, ' fill-rule="evenodd"') + line(arch.map(x => `M${x - 2} 397v-9a32 26 0 0 1 64 0v9`).join(''), blend(p.b2, p.b1, .55), 2.600) + line(arch.map((x, i) => `M${x + 66} ${366 + i % 2 * 3}h8M${x + 69} ${378 + i % 3 * 2}h8M${x + 66} 390h7M${x - 8} 360h8M${x + 58} 361h9`).join(''), blend(p.b2, p.b3, .5), 1.500) + path(`M${X0} 348H${X1}v7H${X0}z`, p.b1),
-    // S-Bahn: yellow above, red below, with doors and bogies
-    p => path(cars.map(x => `M${x + 14} 343h26v6H${x + 14}zM${x + 84} 343h26v6H${x + 84}zM${x + 123} 318h8v24h-8z`).join(''), p.night) + path(cars.map(x => `M${x} 344v-26q0-7 7-7h110q7 0 7 7v26z`).join(''), p.sbahn) + path(cars.map(x => `M${x} 334h124v10h-124z`).join(''), p.red) + path(cars.map(x => `M${x + 5} 311.500q2-2.500 6-2.500h102q4 0 6 2.500z`).join(''), blend(p.sbahn, p.night, .5)) + path(cars.map(x => box(x + 32, 315, 15, 29) + box(x + 77, 315, 15, 29)).join(''), blend(p.red, p.sbahn, .3)),
-    p => path(cars.map(x => box(x + 5, 316, 24, 14) + box(x + 50, 316, 24, 14) + box(x + 95, 316, 24, 14) + box(x + 33.500, 317, 5.500, 14) + box(x + 40, 317, 5.500, 14) + box(x + 78.500, 317, 5.500, 14) + box(x + 85, 317, 5.500, 14)).join(''), p.night) + path(cars.map(x => [6.500, 51.500, 96.500].map(k => box(x + k, 317.500, 10, 11) + box(x + k + 11, 317.500, 10, 11)).join('') + [34.500, 41, 79.500, 86].map(k => box(x + k, 318, 3.500, 12)).join('')).join(''), blend(p.win, p.white, .6)) + path(cars.map((x, i) => [11, 24, 56, 101, 113].filter((_, j) => (i * 2 + j) % 3).map(k => puff(x + k, 322.500, 2.300) + `M${x + k - 3.800} 328.500q0-4 3.800-4t3.800 4z`).join('')).join(''), p.b3) + line(cars.map(x => `M${x + 39.500} 315v29M${x + 84.500} 315v29`).join(''), blend(p.red, p.night, .4), 1),
-    (p, id) => grad(id, [[0, p.riverA], [1, p.riverB]], u => `<rect x="${X0}" y="397" width="${X1 - X0}" height="150" fill="${u}"/>`) + path(`M${X0} 396H${X1}v5H${X0}z`, blend(p.b3, p.night, .35)),
-    p => path([[404, 10], [411, 20], [418, 24], [425, 25], [432, 20], [439, 12], [447, 7], [455, 9], [463, 6]].map(([y, w]) => bar(200 - w, y, w * 2, 3.400)).join(''), p.white, ' opacity=".8"') + path(bar(186, 421.500, 28, 3.400), p.red) + path(arch.map((x, i) => bar(x + 6, 406 + i % 3 * 5, 36, 3.400) + bar(x + 16, 424 + i % 2 * 7, 22, 3.400) + bar(x - 6, 446 + i % 4 * 4, 30, 3.400)).filter((_, i) => i !== 7).join(''), p.win, ' opacity=".75"') + line(ripples(7, 404, 458, 34, 10, 40), p.skyB, 2.200, ' opacity=".6"') +
-      path('M82 424h82l-7 11H92z', p.night) + path('M94 424v-11h52l6 11zM104 413v-6h30v6z', p.white) + path('M98 415.500h8v5h-8zM109 415.500h8v5h-8zM120 415.500h8v5h-8zM131 415.500h8v5h-8zM108 408.500h22v3h-22z', p.win) + line('M86 428h72', p.red, 1.800) + line('M140 413v-9', p.night, 1.500) + path('M140.500 404l8 2.200-8 2.300z', p.red) + path(bar(96, 438, 50, 2.600) + bar(106, 443, 28, 2.400), p.win, ' opacity=".7"'),
-    // the promenade: railing, lamps, two people and their dog
-    p => lamps.map(x => circle(x, 407, 20, p.win, ' opacity=".16"') + circle(x, 407, 12, p.win, ' opacity=".22"')).join('') + path('M-420 478H820v80H-420z', p.night) + line(`M${X0} 462H${X1}` + [...Array(104)].map((_, i) => `M${X0 + i * 12} 462v17`).join(''), p.night, 1.800) + path(lamps.map(x => `M${x - 2} 480v-62h4v62zM${x - 5} 480l2-10h6l2 10zM${x - 6} 418h12l1.500-3h-15zM${x - 9} 400l9-7 9 7zM${x - 1.200} 390h2.400v5h-2.400z`).join(''), p.night) + path(lamps.map(x => `M${x - 5.500} 415l-1.500-14h14l-1.500 14z`).join(''), p.win) + line(lamps.map(x => `M${x} 401v14`).join(''), p.night, 1.200) +
-      path('M251 480v-1h2v-14l-1.500-1 1-11q.8-7 6.500-7.500 5.700.500 6.500 7.500l1 11-1.500 1v14h2v1h-7v-14h-1.500v14zM272 465q1.500-7 1.500-12 .5-6 5.500-6.500 5 .5 5.500 6.500 0 5 1.500 12zM256.800 441h4.400v6h-4.400zM277 442h4v6h-4zM253.800 438.500a5.200 5.200 0 1 1 10.400 0a5.200 5.200 0 1 1-10.400 0zM274.200 440.500a4.800 4.800 0 1 1 9.600 0a4.800 4.800 0 1 1-9.600 0zM282 436.500a2.600 2.600 0 1 1 5.200 0a2.600 2.600 0 1 1-5.200 0zM303 480v-6q-2-2-1-5l-3-4 1.600-.6 3.500 4h8q1-5 3-6l1-2 1.300 2 4.200 1.700-.7 2-4 .600-1.400 5.500v7.800h-2v-6h-6.500v6z', p.night) + line('M276.500 465v14M281.500 465v14M265 453l5 9 4-7M284.500 455l6 8 20-1', p.night, 2) + line('M255 446.500q4 2.500 8 0', p.red, 2.200),
+    sky([0, 'skyA'], [.52, 'skyM'], [1, 'skyB']),
+    p => circle(328, 188, 92, p.sun, ' opacity=".18"') + circle(328, 188, 60, p.sun, ' opacity=".38"') + circle(328, 188, 38, p.sun),
+    p => clouds([[20, 68, 1.3], [360, 82, 1.2], [-220, 94, 1.1], [620, 56, .95]], p.cloud, blend(p.cloud, p.skyA, .25)),
+    // Far fortress headland across the bay (El Morro)
+    p => path(`M240 278L310 258L416 254L492 268L572 280V326H240z`, p.far),
+    // Historic El Morro lighthouse & glowing beacon beam
+    p => path('M388 256l6-64h16l6 64z', p.white) + path(box(390, 184, 20, 8) + dome(390, 184, 20, 12), p.red) + path(box(394, 185, 12, 7), p.gold) + (p.beam !== 'none' ? path('M392 188L140 128v44zM408 188L680 128v44z', p.beam, ' opacity=".22"') : ''),
+    // Straits of Florida sunset sea
+    (p, id) => grad(id, [[0, p.seaA], [.55, p.seaB], [1, p.seaC]], u => `<rect x="${X0}" y="276" width="${X1 - X0}" height="150" fill="${u}"/>`),
+    // Shimmering sun reflection across water
+    p => path([[288, 286, 86], [298, 274, 112], [312, 294, 80], [328, 280, 96], [344, 302, 62]].map(([y, x, w]) => bar(x, y, w, 4.5)).join(''), p.sun, ' opacity=".8"'),
+    p => line(ripples(709, 288, 366, 56, 14, 56), p.foam, 1.8, ' opacity=".52"'),
+    // Iconic pastel Havana seafront buildings
+    p => path(bldgs.filter(h => h.c === 'h1').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h1),
+    p => path(bldgs.filter(h => h.c === 'h2').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h2),
+    p => path(bldgs.filter(h => h.c === 'h3').map(h => box(h.x, B - h.h, h.w, h.h)).join(''), p.h3),
+    // Ground-floor colonial arches & Art Deco parapets
+    p => path(bldgs.map(h => box(h.x - 2, B - h.h - 6, h.w + 4, 8) + `M${f1(h.x + 14)} ${B}v-26q${f1(h.w / 2 - 14)} -16 ${f1(h.w - 28)} 0v26z`).join(''), blend(p.stone, p.night, .25)),
+    // Warm lit window shutters
+    p => path(bldgs.flatMap(h => [0, 1].flatMap(r => [16, h.w - 28].map(dx => box(h.x + dx, B - h.h + 24 + r * 36, 11, 20)))).join(''), p.win),
+    // Curving Malecón stone seawall
+    p => path(`M${X0} 326H256Q396 326 488 378T${X1} 418V540H${X0}z`, p.stone),
+    p => path(`M${X0} 326H256Q396 326 488 378T${X1} 418v14Q620 420 484 392T252 340H${X0}z`, p.stoneL),
+    // Dramatic white sea spray bursting over the seawall!
+    p => path(puff(348, 326, 22) + puff(366, 308, 16) + puff(388, 328, 24) + puff(422, 342, 18) + puff(314, 332, 12) + puff(342, 294, 8), p.foam, ' opacity=".9"'),
+    // Warm vintage streetlamps curving along the Malecón
+    p => [[-140, 326], [-18, 326], [108, 326], [234, 328], [338, 340], [428, 366]].map(([x, y]) => line(`M${x} ${y + 38}v-62`, p.night, 3) + circle(x, y - 26, 14, p.gold, ' opacity=".25"') + circle(x, y - 26, 5.5, p.gold)).join(''),
+    // Classic 1950s Havana convertible cruising the promenade
+    p => path('M102 426h136l-10-18h-30l-12-16h-48l-14 16H110z', p.red) + path('M124 408l12-13h44l10 13z', p.skyB) + circle(132, 428, 12, p.night) + circle(132, 428, 5, p.white) + circle(208, 428, 12, p.night) + circle(208, 428, 5, p.white) + path(box(234, 412, 6, 8), p.gold),
+    // Distant birds
+    p => line(birds([[120, 128, .8], [164, 114, .7], [220, 134, .65]]), p.night, 2),
+    // Deep asphalt foreground promenade
+    p => path(`M${X0} 446q260-18 560 12t680-10v94H${X0}z`, p.night),
   ];
 })();
 
-/* ---------- Weihnachtsmarkt: Nuremberg's Frauenkirche in the snow ---------- */
-const markt = (() => {
-  const B = 356, CX = 196, step = [...Array(6)].map((_, k) => [56 - k * 10, 236 - k * 19]); // half width and top of each gable step
-  const r = rand(23), H = []; for (let x = X0; x < X1;) { const w = 46 + r() * 20; if (x < 142 && x + w > 142 || x < 142 && 142 - x - w < 30) { H.push({ x, w: 142 - x }); x = 250; continue; } H.push({ x, w }); x += w; }
-  H.forEach((h, i) => { h.h = 66 + r() * 32; h.g = 34 + r() * 14; h.c = i % 3; h.k = i % 2; h.n = h.w > 58 ? 3 : 2; });
-  const top = h => B - h.h;
-  const wall = c => H.filter(h => h.c === c).map(h => h.k ? `M${f1(h.x)} ${B}V${f1(top(h))}L${f1(h.x + h.w / 2)} ${f1(top(h) - h.g)}L${f1(h.x + h.w)} ${f1(top(h))}V${B}z` : box(h.x, top(h), h.w, h.h)).join('');
-  const side = c => H.filter(h => h.c === c).map(h => box(h.x + h.w - 7, top(h), 7, h.h)).join('');
-  const wins = H.flatMap((h, i) => { const o = []; for (let fl = 0; top(h) + 26 + fl * 27 < B - 20; fl++) for (let k = 0; k < h.n; k++) o.push([f1(h.x + h.w * (k + 1) / (h.n + 1) - 4.500), f1(top(h) + 10 + fl * 27), (i * 5 + fl * 3 + k * 4) % 7]); return o; });
-  const far = land(29, 246, 40, 110);
-  const stalls = [[2, 430, 98, 0], [114, 402, 76, 1], [338, 444, 100, 2], [-122, 414, 88, 1], [-250, 436, 100, 2], [-384, 416, 96, 0], [470, 414, 90, 0], [590, 438, 100, 1], [716, 416, 92, 2]];
-  const cut = s => { const [x, y, w] = s, n = Math.round(w / 12) | 1, a = (w - 12) / n, b = (w + 16) / n; return [...Array(n)].map((_, k) => [k, `M${f1(x + 6 + k * a)} ${y - 86}h${f1(a)}L${f1(x - 8 + (k + 1) * b)} ${y - 62}a${f1(b / 2)} 5 0 0 1 ${f1(-b)} 0z`]); };
-  const tier = (t, f) => { const w = 53 * Math.pow(t, .85) * .82; return [f1(318 + f * w), f1(172 + 218 * t + (1 - f * f) * 6 * t)]; };
-  const balls = [.2, .34, .48, .62, .76, .9].flatMap((t, i) => { const n = i + 2; return [...Array(n)].map((_, k) => [...tier(t, n === 1 ? 0 : k / (n - 1) * 1.700 - .850), (i + k) % 3]); });
-  const man = (x, y, s, f = 1) => `M${f1(x - 8.500 * s)} ${f1(y - 7 * s)}q${f1(2.800 * s)} ${f1(-9 * s)} ${f1(2.600 * s)} ${f1(-18 * s)}q${f1(-.2 * s)} ${f1(-9 * s)} ${f1(5.900 * s)} ${f1(-10.500 * s)}q${f1(6.100 * s)} ${f1(1.500 * s)} ${f1(5.900 * s)} ${f1(10.500 * s)}q${f1(-.2 * s)} ${f1(9 * s)} ${f1(2.600 * s)} ${f1(18 * s)}z` + box(x - 5 * s, y - 8 * s, 3.600 * s, 8 * s) + box(x + 1.400 * s, y - 8 * s, 3.600 * s, 8 * s) + box(x - 5 * s + (f < 0 ? -1.600 * s : 0), y - 2 * s, 5.200 * s, 2 * s) + box(x + 1.400 * s + (f < 0 ? -1.600 * s : 0), y - 2 * s, 5.200 * s, 2 * s) + puff(x + .6 * f * s, y - 40.500 * s, f1(4.900 * s)) + box(x - 1.900 * s, y - 38 * s, 3.800 * s, 5 * s);
+/* ---------- 8. Ciudad de México (Volcanes y jacarandas) — unlocked at 14 patterns ---------- */
+const cdmx = (() => {
+  const bBack = [[-360, 74, 108], [-276, 62, 134], [-186, 78, 116], [-108, 60, 152], [-42, 54, 132], [28, 68, 126], [108, 52, 160], [222, 58, 144], [308, 66, 178], [388, 60, 128], [468, 76, 154], [568, 68, 138], [664, 72, 148]];
+  const bFront = [[-320, 58, 86], [-210, 54, 98], [-82, 48, 108], [64, 52, 112], [250, 54, 106], [358, 62, 100], [500, 60, 96], [620, 70, 92]];
+  const r = rand(809);
+  const wins = bBack.flatMap(([x, w, h]) => {
+    const out = [];
+    for (let ry = 358 - h + 12; ry < 350; ry += 14) for (let rx = x + 8; rx < x + w - 10; rx += 12) if (r() > .34) out.push(box(rx, ry, 6, 8));
+    return out;
+  }).join('');
   return [
-    sky([0, 'skyA'], [.55, 'skyM'], [1, 'skyB']),
-    p => circle(76, 92, 56, p.sun, ' opacity=".1"') + circle(76, 92, 43, p.sun, ' opacity=".18"') + circle(76, 92, 28, p.sun) + path(puff(66, 86, 5) + puff(84, 100, 6.500) + puff(82, 80, 3), blend(p.sun, p.skyM, .18)),
-    p => path([[24, 36], [140, 30], [168, 74], [250, 44], [300, 92], [352, 38], [386, 128], [272, 140], [20, 150], [122, 130], [-60, 40], [-140, 110], [-260, 60], [-350, 120], [450, 60], [540, 110], [620, 40], [720, 90], [790, 50]].map(([x, y], i) => puff(x, y, .900 + i % 3 * .5)).join('') + star(226, 100, 4) + star(344, 66, 4.500) + star(-200, 80, 5) + star(580, 74, 5), p.white),
-    p => clouds([[262, 108, 1], [-20, 126, .8], [-300, 90, 1.3], [500, 80, 1.3], [118, 52, .5]], p.cloud, blend(p.cloud, p.skyM, .5)),
-    // the imperial castle on its hill
-    p => path(far.d + leafy(41, far.at, 16, 4, 8), p.far) + path('M-6 236v-34h22v-10l9-14 9 14v10h12v-46h-2v-6h17v6h-2v46h18v10h14v24zM44 150l8.500-20 8.500 20zM-240 220v-40h20v-10l8-12 8 12v10h40v40zM560 226v-44h14v-8l8-12 8 12v8h36v44z', p.far) + path('M16 192l9-15 9 15zM43 151l9.500-22 9.500 22zM-6 203h22v-3H-6zM34 203h12v-3H34zM62 203h18v-3H62zM-220 170l8-13 8 13zM574 174l8-13 8 13z', blend(p.far, p.snow, .5)) + path('M50 160h3v5h-3zM51 178h3v5h-3zM4 212h3v5H4zM24 208h3v5h-3zM70 212h3v5h-3z', p.win),
-    // Frauenkirche: a stepped gable with a small turret, porch and clock
-    p => path(step.map(([w, y]) => box(CX - w, y, w * 2, B - y)).join(''), p.church) + path(step.map(([w, y]) => box(CX + w - 6, y, 6, 19)).join('') + box(CX + 50, 236, 6, B - 236), blend(p.church, p.night, .3)) + path(step.map(([w, y]) => [-1, 1].map(s => `M${f1(CX + s * (w - 3) - 2)} ${y}v-6l2-6 2 6v6z`).join('')).join('') + `M${CX - 7} 141v-26h14v26z`, blend(p.church, p.sun, .22)),
-    p => path(step.slice(0, 5).map(([w, y], i) => { const n = 9 - i * 2 + 1, a = (w * 2 - 8) / n; return [...Array(n)].map((_, k) => `M${f1(CX - w + 4 + k * a + 1.200)} ${y + 17}v-9q0-2.500 ${f1(a / 2 - 1.200)}-3.500q${f1(a / 2 - 1.200)} 1 ${f1(a / 2 - 1.200)} 3.500v9z`).join(''); }).join(''), blend(p.church, p.night, .34)) + line(step.slice(0, 5).map(([w, y]) => `M${CX - w} ${y + 19}h${w * 2}`).join('') + `M${CX - 56} 262h112`, blend(p.church, p.sun, .3), 1.600) + path(`M${CX - 26} ${B}v-58h52v58z`, blend(p.church, p.sun, .14)) + path(`M${CX - 15} 298v-24l15-13 15 13v24z`, blend(p.church, p.sun, .26)) + line([...Array(9)].map((_, k) => `M${CX - 24 + k * 6} 290v7`).join('') + `M${CX - 26} 290h52`, blend(p.church, p.night, .3), 1.500),
-    p => path(`M${CX - 48} 316v-32q0-7 7-10 7 3 7 10v32zM${CX + 34} 316v-32q0-7 7-10 7 3 7 10v32zM${CX - 10} ${B}v-30q0-9 10-13 10 4 10 13v30zM${CX - 3.500} 136v-12q0-3 3.500-4 3.500 1 3.500 4v12zM${CX - 22} 322v-10q0-3 4-4 4 1 4 4v10zM${CX + 14} 322v-10q0-3 4-4 4 1 4 4v10z`, p.win) + line(`M${CX - 41} 275v41M${CX + 41} 275v41M${CX - 48} 296h14M${CX + 34} 296h14M${CX} 315v41`, blend(p.church, p.night, .4), 1.300) + circle(CX, 281, 6.500, p.night) + circle(CX, 281, 5.200, p.gold) + line(`M${CX} 277.500v3.500l2.500 1.500`, p.night, 1.200),
-    p => path(wall(0), p.h1) + path(side(0), blend(p.h1, p.night, .3)) + path(wall(1), p.h2) + path(side(1), blend(p.h2, p.night, .3)),
-    p => path(wall(2), p.h3) + path(side(2), blend(p.h3, p.night, .3)) + line(H.filter(h => h.c !== 2).map(h => { const t = top(h), x = h.x, w = h.w; return `M${f1(x + 1.500)} ${B}V${f1(t)}M${f1(x + w - 1.500)} ${B}V${f1(t)}M${f1(x + 2)} ${f1(t + 1)}h${f1(w - 4)}M${f1(x + 2)} ${f1(t + 29)}h${f1(w - 4)}M${f1(x + 2)} ${f1(t + 28)}l7-26M${f1(x + w - 2)} ${f1(t + 28)}l-7-26` + (h.k ? `M${f1(x + w * .22)} ${f1(t - h.g * .42)}h${f1(w * .56)}M${f1(x + w / 2)} ${f1(t - h.g * .42)}V${f1(t)}` : ''); }).join(''), p.timber, 2.100),
-    // snow lies on the roofs, the steps and the turret
-    p => path(H.map(h => { const t = top(h), a = f1(h.x - 3), b = f1(h.x + h.w + 3), c = f1(h.x + h.w / 2); return h.k ? `M${a} ${f1(t + 4)}L${c} ${f1(t - h.g - 6)}L${b} ${f1(t + 4)}q-3 4-5-.5L${c} ${f1(t - h.g + 5)}L${f1(h.x + 2)} ${f1(t + 3.500)}q-2 4.500-5 .5z` : `M${a} ${f1(t + 3)}L${f1(h.x + 8)} ${f1(t - h.g * .82)}H${f1(h.x + h.w - 8)}L${b} ${f1(t + 3)}q-5 5-9 0t-9 0-9 0-9 0H${f1(h.x + 8)}q-6 5-11 0z`; }).join(''), p.snow) + path(H.filter(h => !h.k).map(h => { const t = top(h); return `M${f1(h.x + h.w - 8)} ${f1(t - h.g * .82)}L${f1(h.x + h.w + 3)} ${f1(t + 3)}h-10L${f1(h.x + h.w - 16)} ${f1(t - h.g * .82)}z`; }).join('') + H.filter(h => h.k).map(h => { const t = top(h), c = h.x + h.w / 2; return `M${f1(c)} ${f1(t - h.g - 6)}L${f1(h.x + h.w + 3)} ${f1(t + 4)}q-3 4-5-.5L${f1(c)} ${f1(t - h.g + 5)}z`; }).join(''), p.snowS) + path(H.filter(h => !h.k).map(h => { const c = h.x + h.w * .42, t = top(h) - h.g * .22; return `M${f1(c - 6)} ${f1(t)}v-10l6-7 6 7v10z`; }).join('') , p.h1) + line(H.filter(h => !h.k).map(h => { const c = h.x + h.w * .42, t = top(h) - h.g * .22; return `M${f1(c - 8)} ${f1(t - 8.500)}l8-9 8 9`; }).join(''), p.snow, 3) + path(step.map(([w, y]) => bar(CX - w - 1, y - 2, 10, 3.600) + bar(CX + w - 9, y - 2, 10, 3.600)).join('') + bar(CX - 28, 295.500, 56, 3.200) + `M${CX - 9} 116l9-34 9 34q-3 3-6 0t-6 0-6 0z`, p.snow) + line(cross(CX, 84, 1), p.gold, 1.800),
-    p => path(wins.filter(w => w[2] < 2).map(w => box(w[0], w[1], 9, 12)).join(''), p.timber) + path(wins.filter(w => w[2] >= 2).map(w => box(w[0], w[1], 9, 12)).join('') + H.filter(h => !h.k).map(h => box(h.x + h.w * .42 - 2.500, top(h) - h.g * .22 - 8, 5, 7)).join(''), p.win) + line(wins.map(w => `M${f1(w[0] + 4.500)} ${w[1]}v12M${w[0]} ${f1(w[1] + 4.500)}h9`).join(''), p.timber, 1) + path(wins.map(w => bar(w[0] - 1, f1(w[1] + 12), 11, 2)).join(''), p.snow) +
-      [[-420, 266, -250, 262], [-250, 262, -100, 268], [-100, 268, 30, 272], [30, 272, 141, 252], [251, 252, 400, 268], [400, 268, 560, 262], [560, 262, 700, 268], [700, 268, 820, 264]].map(([a, b, c, d]) => { const q = t => [f1(a + (c - a) * t), f1(b + (d - b) * t + 4 * 17 * t * (1 - t))], n = Math.round((c - a) / 13); return line('M' + [...Array(n + 1)].map((_, i) => q(i / n).join(' ')).join('L'), p.timber, 1.100) + path([...Array(n)].map((_, i) => { const [x, y] = q((i + .5) / n); return puff(x, y + 2.400, 2.100); }).join(''), p.gold); }).join(''),
-    (p, id) => grad(id, [[0, p.snowS], [.5, p.snow], [1, p.snow]], u => `<rect x="${X0}" y="${B - 2}" width="${X1 - X0}" height="200" fill="${u}"/>`) + path(stalls.map(([x, y, w]) => `M${x - 16} ${y + 2}a${w / 2 + 16} 9 0 0 1 ${w + 32} 0a${w / 2 + 16} 9 0 0 1 ${-w - 32} 0z`).join(''), p.win, ' opacity=".4"') + line(ripples(44, 368, 384, 26, 14, 44) + ripples(45, 452, 496, 40, 16, 60), p.snowS, 2.600),
-    p => path('M311 398v-16h14v16z', p.timber) + path(`M296 402q22-8 44 0v5h-44z`, p.snow) + pines([[318, 390, 218, 106]], p.tree, blend(p.tree, p.snow, .45), -1, 2.600),
-    p => line([.27, .41, .55, .69, .83].map(t => { const a = tier(t, -.95), b = tier(t, .95); return `M${a[0]} ${a[1] - 5}Q318 ${f1(a[1] + 16 * t)} ${b[0]} ${b[1] - 9}`; }).join(''), p.gold, 1.700, ' stroke-dasharray=".1 4.600"') + path(balls.filter(b => b[2] === 0).map(([x, y]) => puff(x, y, 3.300)).join(''), p.red) + path(balls.filter(b => b[2] === 1).map(([x, y]) => puff(x, y, 2.900)).join(''), p.gold) + path(balls.filter(b => b[2] === 2).map(([x, y]) => puff(x, y, 2.500)).join(''), p.snow) + circle(318, 168, 19, p.gold, ' opacity=".22"') + path(star(318, 168, 11), p.gold),
-    p => path(stalls.map(([x, y, w]) => box(x, y - 66, w, 46)).join(''), blend(p.win, p.wood, .18)) + path(stalls.map(([x, y, w]) => box(x, y - 66, w, 7)).join(''), blend(p.win, p.wood, .6)) + path(stalls.map(([x, y, w]) => box(x - 4, y - 25, w + 8, 27) + box(x - 1.500, y - 68, 4, 46) + box(x + w - 2.500, y - 68, 4, 46)).join(''), p.wood) + path(stalls.map(([x, y, w]) => box(x - 6, y - 27, w + 12, 4)).join(''), blend(p.wood, p.win, .3)) + line(stalls.map(([x, y, w]) => [...Array(Math.floor(w / 9))].map((_, k) => `M${x + 3 + k * 9} ${y - 20}v19`).join('')).join(''), blend(p.wood, p.night, .4), 1.400),
-    p => path(stalls.map(s => cut(s).filter(c => c[0] % 2).map(c => c[1]).join('')).join(''), p.white) + path(stalls.map(s => cut(s).filter(c => c[0] % 2 === 0).map(c => c[1]).join('')).join(''), p.red) + path(stalls.map(([x, y, w]) => `M${x + 1} ${y - 82}q1-10 12-10h${w - 26}q11 0 12 10-4 6-9 1-5 7-11 0-7 5-12 0H${x + 32}q-6 7-12 0-5 5-10 1-5 4-9-1z`).join(''), p.snow) + path(stalls.map(([x, y, w]) => `M${x + 5} ${y - 82}q8 3 14 0h${w - 38}q8 3 14 0-2 5-6 2-5 6-11 0-7 5-12 0H${x + 32}q-6 7-12 0-5 5-10 1-3 2-5-3z`).join(''), p.snowS),
-    // hearts, stars, mugs and candles; a keeper in every stall
-    p => path(stalls.map(([x, y, w]) => { const c = x + w * .5; return `M${f1(c - 9)} ${y - 27}v-9q0-7 9-8 9 1 9 8v9z` + puff(c, y - 48.500, 5) + `M${f1(c - 5.500)} ${y - 50}q0-6 5.500-6t5.500 6z`; }).join(''), p.night) + path(stalls.map(([x, y, w]) => bar(f1(x + w * .5 - 4.500), y - 44.500, 9, 2.600)).join(''), p.red) + line(stalls.map(([x, y, w]) => [.12, .26, .74, .88].map(t => `M${f1(x + w * t)} ${y - 62}v11`).join('')).join(''), p.wood, 1) + path(stalls.map(([x, y, w, k]) => [.12, .26, .74, .88].map((t, i) => k === 0 ? heart(x + w * t, y - 50, .85) : k === 1 ? star(x + w * t, y - 47, 4.600) : puff(x + w * t, y - 47.500, 3.400)).join('')).join(''), blend(p.red, p.wood, .25)) + path(stalls.map(([x, y, w, k]) => [.08, .17, .26, .7, .8, .9].map((t, i) => (i + k) % 3 === 0 ? box(x + w * t - 2.500, y - 34, 5, 7) + box(x + w * t + 2, y - 32.500, 2, 3.500) : (i + k) % 3 === 1 ? puff(x + w * t, y - 30, 3) : box(x + w * t - 1.300, y - 37, 2.600, 10)).join('')).join(''), p.tree) + path(stalls.map(([x, y, w, k]) => [.08, .17, .26, .7, .8, .9].map((t, i) => (i + k) % 3 === 2 ? puff(x + w * t, y - 39.500, 1.700) : '').join('') + [...Array(Math.floor(w / 9))].map((_, i) => puff(x + 5 + i * 9, y - 53.500 - i % 2, 1.500)).join('')).join(''), p.white),
-    // two friends at a table with mulled wine, a child with a sledge, a snowman
-    p => path(man(218, 478, 1.180) + man(276, 480, 1.080, -1) + man(150, 474, .720, -1) + man(-60, 478, 1.100) + man(-36, 480, 1, -1) + man(556, 482, 1.100) + man(580, 480, .7) + 'M212 429q0-8 6.700-8.500t6.700 8.500zM209.500 428h18v2.600h-18zM271 435q-.5-7.500 4.600-7.500t5 7.500zM144.800 446q.5-6 4.700-6t4.700 6zM229 446h38v3.200h-38zM246.500 448h3v30h-3zM239 480l8-5h2l8 5z', p.night) + line('M224 446l9-5M271 448l-8-5M145 456l-9 8M136 464L112 478', p.night, 3.200) + line('M94 482h24q6 0 7-6M97 476h22M101 476v6M113 476v6', p.wood, 2.600) + path(puff(275.600, 425.500, 2.600) + puff(149.500, 438.500, 2.200) + bar(212, 436, 12, 3.400) + bar(271, 442, 10, 3.200) + bar(146.500, 449, 7, 2.600) + 'M234 446v-7h6v7zM256 446v-7h6v7zM222 438h4v12h-4z', p.red) + line('M237 435q-3-4 0-7t0-7M259 435q3-4 0-7t0-7', p.white, 1.700, ' opacity=".8"') +
-      path(puff(48, 474, 15) + puff(48, 454, 11) + puff(48, 438, 8.500), p.white) + path([[48, 474, 15], [48, 454, 11], [48, 438, 8.500]].map(([x, y, q]) => `M${f1(x + q * .64)} ${f1(y - q * .77)}A${q} ${q} 0 0 1 ${f1(x - q * .5)} ${f1(y + q * .87)}A${f1(q * 1.250)} ${f1(q * 1.250)} 0 0 0 ${f1(x + q * .64)} ${f1(y - q * .77)}z`).join(''), p.snowS) + path('M40 432h16v-2.500h-3v-9H43v9h-3zM' + '44 436.500a1.200 1.200 0 1 1 2.400 0a1.200 1.200 0 1 1-2.400 0zM50 436.500a1.200 1.200 0 1 1 2.400 0a1.200 1.200 0 1 1-2.400 0z' + puff(48, 452, 1.300) + puff(48, 458, 1.300), p.night) + path('M48 438.500l10 2-10 1.500z', p.gold) + path(bar(41, 445, 14, 3.400) + 'M52 447h4l1.500 11h-4z', p.red) + line('M37 452l-11-8M59 452l11-7', p.timber, 2),
-    p => path('M-420 494q160-12 330-2t330 0 300-2 280 4v70H-420z', p.snowS) + path([...Array(190)].map((_, i) => { const q = (i * 97.300) % 1240 + X0, y = (i * 61.700) % 480 + 8; return puff(f1(q), f1(y), f1(.8 + i * 7 % 5 * .32)); }).join(''), p.white, ' opacity=".85"'),
-  ];
-})();
-
-/* ---------- Neuschwanstein on its crag, with the Pöllat gorge and a lake. The sun is on the left. ---------- */
-const schloss = (() => {
-  const far = land(869, 262, 104, 50, true), near = land(98, 318, 92, 66, true), hill = land(12, 338, 26, 110);
-  const cone = (x, y, w, h) => `M${f1(x - w / 2)} ${y}L${x} ${f1(y - h)}L${f1(x + w / 2)} ${y}z`, half = (x, y, w, h) => `M${x} ${f1(y - h)}L${f1(x + w / 2)} ${y}H${f1(x + w * .1)}z`;
-  const cones = [[150, 212, 15, 26], [192, 212, 15, 26], [231, 100, 22, 40], [246, 132, 11, 22], [297, 144, 19, 30], [283.500, 168, 8, 14], [310.500, 168, 8, 14], [268, 238, 11, 20], [334, 262, 14, 20], [372, 262, 14, 20]];
-  const teeth = (x, y, w) => { let d = ''; for (let i = 0; i + 2.400 <= w; i += 4.600) d += box(x + i, y - 3, 2.600, 3.500); return d; };
-  const arch = (x, y, w, h) => `M${f1(x)} ${y}v${-h + w / 2}a${w / 2} ${w / 2} 0 0 1 ${w} 0v${h - w / 2}z`;
-  const back = [[122, 372, 60], [140, 384, 74], [104, 390, 84], [262, 372, 40], [286, 368, 46], [310, 372, 54], [338, 366, 50], [360, 360, 56], [384, 366, 70]];
-  const front = [[92, 440, 104], [122, 446, 86], [36, 436, 90], [6, 442, 110], [164, 448, 66], [334, 444, 82], [362, 448, 104], [392, 440, 92], [306, 450, 60]];
-  const trees = [[186, 398, 10, 1], [228, 394, 11, 0], [274, 398, 10, 1], [312, 402, 10, 2], [146, 408, 12, 0], [168, 418, 13, 2], [206, 412, 14, 0], [248, 410, 13, 2], [292, 414, 14, 0], [330, 420, 12, 1], [190, 428, 11, 1], [230, 427, 12, 1], [268, 428, 12, 0], [48, 420, 12, 1], [-60, 420, 16, 0], [-90, 424, 13, 1], [-190, 420, 17, 2], [-220, 424, 13, 1], [440, 418, 16, 0], [470, 422, 13, 1], [520, 420, 17, 2], [660, 420, 16, 0], [690, 424, 13, 1]];
-  const swan = (x, y, s, f = 1) => [`M${x} ${y}q${-3 * f * s} ${7 * s} ${9 * f * s} ${7.500 * s}h${10 * f * s}q${9 * f * s} ${-1 * s} ${11 * f * s}-${10 * s}q${-6 * f * s} ${3 * s} ${-11 * f * s} ${.5 * s}q${-9 * f * s} ${-5 * s} ${-19 * f * s} ${2 * s}z`, `M${x + 3 * f * s} ${y + 3 * s}c${-9 * f * s} ${-3 * s} ${-7 * f * s} ${-10 * s} ${-3 * f * s} ${-13 * s}q${3 * f * s} ${-4 * s} ${-2 * f * s} ${-5 * s}`, `M${x - 3 * f * s} ${y - 16.500 * s}l${-5.500 * f * s} ${3 * s} ${5.500 * f * s} ${.8 * s}z`];
-  const swans = [swan(214, 466, 1), swan(262, 474, .8), swan(-160, 468, 1), swan(560, 470, 1)];
-  return [
-    sky([0, 'skyA'], [1, 'skyB']),
-    p => circle(78, 116, 76, p.sun, ' opacity=".18"') + circle(78, 116, 58, p.sun, ' opacity=".3"') + circle(78, 116, 38, p.sun),
-    p => clouds([[262, 40, 1.100], [6, 56, .7], [318, 100, .7], [-280, 70, 1.4], [500, 60, 1.4], [120, 28, .5], [-110, 120, .7]], p.cloud, blend(p.cloud, p.skyA, .32)),
-    p => path(far.d, p.far) + path(flanks(far, -1, 40), blend(p.far, p.cloud, .32)) + path(caps(far, .42), p.snow),
-    p => path(near.d, p.mid) + path(flanks(near, -1, 50), blend(p.mid, p.far, .6)) + path(caps(near, .24), p.snow),
-    p => path(hill.d, p.g1) + path(forest(61, hill.at, 9, 12, 26), p.g1) + path([[-300, 330, 130], [30, 336, 60], [330, 330, 90], [560, 332, 140]].map(([x, y, w]) => bar(x, y, w, 4) + bar(x + 24, y + 9, f1(w * .6), 3)).join(''), blend(p.g1, p.cloud, .5)),
-    // the tall stair tower and the square tower stand behind the great hall
-    p => path('M223 306V122h16v184zM219 124v-10h24v10zM225 114V98h12v16zM242.500 180v-50h7v50zM286 306V174h22v132zM282 176v-10h30v10zM290 166v-24h14v24zM280.500 176v-9h6v9zM307.500 176v-9h6v9z' + teeth(219.500, 114, 24) + teeth(282.500, 166, 30), p.wall) + line('M219 124.500h24M282 176.500h30M223 150h16M286 206h22M286 238h22', blend(p.wall, p.shade, .8), 1.500),
-    p => path('M150 312V216L171 184l21 32v96zM146 312V212h8.500v100zM187.500 312V212h9v100zM196 312V216h72v96zM264 312v-74h8.500v74zM270 312v-50h56v50z', p.wall),
-    p => path('M196.500 312V219h71v93zM233 180V126h6v54zM238 124v-10h5v10zM234 114V98h3v16zM301 262v-86h7v86zM307 176v-10h5v10zM300 166v-24h4v24zM246.500 180v-50h3v50zM152 312v-96h2.500v96zM193 312V212h3.500v100zM272 312v-46h54v46z', p.shade, ' opacity=".6"') + line('M155 236h32M155 262h32M197 238h70M197 264h70M272 284h54', blend(p.wall, p.shade, .75), 1.400) + path([206, 222, 238, 254].map(x => box(x, 268, 3, 44)).join(''), p.wall),
-    p => path('M171 180l25 37h75l-23-37zM146 218l25-39 25 39h-6l-19-29-19 29zM268 263l7-16h48l6 16z', p.roof) + path(cones.map(c => cone(...c)).join(''), p.roof) + path(cones.map(c => half(...c)).join('') + 'M236 180h12l23 37h-16z', blend(p.roof, p.night, .28)) + line('M176 188h72M182 197h72M189 207h74M272 256h52', blend(p.roof, p.wall, .3), 1.200) + line(cones.map(([x, y, , h]) => `M${x} ${y - h}v-6`).join('') + 'M171 180v-7', p.gold, 1.500) + path('M210 208v-9l4-6 4 6v9zM232 208v-9l4-6 4 6v9z', p.wall) + path('M208 200l6-9 6 9zM230 200l6-9 6 9z', p.roof),
-    // the red gatehouse
-    p => path('M336 316v-46h6v-7h5v-6h12v6h5v7h6v46zM327.500 316v-54h13v54zM365.500 316v-54h13v54z', p.brick) + path('M336 316v-54h4.500v54zM374 316v-54h4.500v54zM360 316v-46h5v46z', blend(p.brick, p.night, .25)) + path(teeth(327.500, 262, 13) + teeth(365.500, 262, 13), blend(p.brick, p.wall, .35)) + line('M328 276h12M366 276h12M342 270h22', blend(p.brick, p.wall, .5), 1.400) + path(arch(348, 316, 10, 17), blend(p.brick, p.night, .7)),
-    p => path([158, 167.500, 177].map(x => arch(x, 256, 6.500, 13) + arch(x, 230, 6.500, 12) + arch(x, 284, 6.500, 12)).join('') + arch(168.500, 208, 5, 8) + [201, 211, 226, 242, 258].map(x => arch(x, 258, 5.500, 12) + arch(x, 234, 5.500, 10) + arch(x, 284, 5.500, 11)).join('') + [140, 162, 170].map(y => arch(229, y, 4, 7)).join('') + arch(228.500, 111, 5, 8) + arch(294.500, 160, 5, 11) + [198, 226, 250].map(y => arch(294.500, y, 5, 10)).join('') + [277, 288, 299, 310].map(x => arch(x, 281, 5, 9)).join('') + arch(331.500, 290, 4, 8) + arch(370, 290, 4, 8) + arch(349, 288, 8, 11) + arch(148.500, 226, 3, 7) + arch(190.500, 226, 3, 7), p.night) + path(arch(158, 284, 6.500, 12) + arch(177, 230, 6.500, 12) + arch(226, 258, 5.500, 12) + arch(294.500, 226, 5, 10) + arch(299, 281, 5, 9) + arch(228.500, 111, 5, 8), p.gold) + line('M157 257.500h28M157 285.500h28M200 259.500h64', p.wall, 1.700),
-    // the crag
-    p => path('M-420 560V424q200-30 420-26 54-4 84-30 26-16 38-42l12-22 14 6 20-8 28 8 34-6 40 8 32-7 34 9 28-6 26 10 20 34 30 22 60 14 190 30 160-10v152H-420z', p.rock),
-    p => path('M122 326l12-22 8 4 2 34-14 44-24 10zM168 302l10 3-2 40 10 44-20-12-4-40zM214 306l16-5 4 34-8 40-12-26zM270 308l12-4 6 30-4 36-14-22zM324 308l12-3 6 26-6 36-12-20zM372 304l8 3 4 32-10 18zM84 368l22-18-6 44-20 8z', blend(p.rock, p.cloud, .42)) + path('M142 308l12-6 6 34-6 46-14-36zM188 304l22 5-4 32 6 40-16-32zM240 305l24 6-6 32 4 34-16-28zM296 305l20 6-2 26 4 32-14-24zM350 310l16-5 2 28-6 26z', blend(p.rock, p.night, .3)) + line('M150 330l-4 18M198 330l4 20M250 332l-2 20M306 330l2 16M176 356l8 14M228 350l-4 18M284 346l6 16', blend(p.rock, p.night, .5), 1.600),
-    // Marienbrücke above the waterfall
-    p => path('M58 340h22q2 34-3 58l-3 60H54l2-60q4-28 2-58z', blend(p.rock, p.night, .45)) + path('M64 356q6-4 11 0 1 26-3 46l-2 50H57l3-50q5-22 4-46z', p.water) + line('M67 362q1 20-3 40l-2 40M72 366q0 20-3 36l-1 34', p.cloud, 1.800) + path(puff(56, 450, 6) + puff(66, 453, 8) + puff(75, 450, 5), p.cloud) + path('M-20 352q40-6 62-22l18 6-4 60-76 10zM80 334l26 8 6 50-34 6z', p.rock) + path('M42 330l18 6-3 40-12-18zM80 334l10 3-4 34-7 14z', blend(p.rock, p.cloud, .42)) + line('M34 326h64M36 320h60' + [...Array(11)].map((_, i) => `M${37 + i * 5.900} 320v6`).join(''), p.night, 1.500) + line('M42 340q24-20 50 0' + [48, 57, 67, 77, 86].map(x => `M${x} 326v${f1(4 + Math.abs(x - 67) * .32)}`).join(''), p.night, 1.700) + path(puff(60, 313.500, 1.800) + puff(66, 313, 1.800) + 'M58 320v-4q2-2 4 0v4zM64 320v-4.500q2-2 4 0v4.500z', p.brick),
-    p => pines(back, p.g2, blend(p.g2, p.g1, .6), -1, 1.800) + path(forest(62, () => 432, 19, 40, 80, X0, -20) + forest(63, () => 432, 19, 40, 80, 410, X1), p.g2),
-    p => { const c = blend(p.leafA, p.brick, .5), balls = trees.map(([x, y, s, k]) => [[x, y - s * .8, s, k], [x - s * .8, y - s * .1, s * .74, k], [x + s * .84, y, s * .7, k], [x + s * .4, y - s * 1.350, s * .62, k], [x - s * .46, y - s * 1.250, s * .56, k]]).flat(); return line(trees.map(([x, y, s]) => `M${x} ${y}v${f1(s * 1.200)}`).join(''), p.night, 2.400) + trees.map(([x, y, s, k], i) => path(balls.slice(i * 5, i * 5 + 5).map(q => puff(q[0], q[1], f1(q[2]))).join(''), [p.leafA, p.leafB, c][k]) + line(balls.slice(i * 5, i * 5 + 5).filter((_, j) => j !== 2).map(q => arc(q[0], q[1], q[2], -1)).join(''), blend([p.leafA, p.leafB, c][k], p.sun, .5), 1.700)).join(''); },
-    (p, id) => pines(front, p.g3, blend(p.g3, p.g1, .5), -1, 2.200) + path(forest(64, () => 446, 27, 60, 104, X0, -20) + forest(65, () => 446, 27, 60, 104, 420, X1), p.g3) + path(`M${X0} 438H${X1}v12H${X0}z`, p.g3) + grad(id, [[0, p.lakeA], [1, p.lakeB]], u => `<rect x="${X0}" y="446" width="${X1 - X0}" height="100" fill="${u}"/>`),
-    p => path(bar(150, 452, 122, 3) + bar(176, 458, 96, 3) + bar(196, 480, 60, 3) + bar(212, 487, 50, 2.600) + bar(280, 453, 44, 2.600) + bar(222, 493, 26, 2.400), p.wall, ' opacity=".6"') + path(bar(54, 452, 26, 2.800) + bar(48, 458, 36, 2.800), p.cloud, ' opacity=".8"') + line(ripples(68, 452, 496, 46, 14, 50), blend(p.lakeA, p.cloud, .5), 1.900, ' opacity=".8"') + path(swans.map(s => s[0]).join(''), p.wall) + line(swans.map(s => s[1]).join(''), p.wall, 2.800) + path(swans.map(s => s[2]).join(''), p.leafB),
-    p => path('M-420 492q90-16 190-10t190 0q60-2 92 8t72 14h170q40-6 72-18t100-8 160 4 194-6v84H-420z', p.night) + line([[18, 496], [32, 498], [46, 500], [4, 494], [330, 494], [346, 490], [362, 488], [380, 486], [-90, 484], [-240, 484], [470, 484], [600, 486], [720, 484]].map(([x, y], i) => `M${x} ${y}q1-14 ${i % 2 ? 4 : -3}-${24 + i % 3 * 5}M${x + 3} ${y}q0-10 5-17M${x - 2} ${y}q-1-9-6-15`).join(''), p.night, 1.900) + path([[18, 496], [32, 498], [46, 500], [4, 494], [330, 494], [346, 490], [362, 488], [380, 486], [-90, 484], [-240, 484], [470, 484], [600, 486], [720, 484]].map(([x, y], i) => { const a = x + (i % 2 ? 4 : -3), b = y - 24 - i % 3 * 5; return `M${a - 1.800} ${b + 3}v-9q1.800-2.500 3.600 0v9q-1.800 2-3.600 0z`; }).join(''), blend(p.night, p.leafB, .5)) + line(birds([[120, 150, 1.2], [148, 138, .9], [98, 168, .8], [-160, 140, 1.2], [520, 150, 1.2]]), p.night, 2.400),
+    sky([0, 'skyA'], [.52, 'skyM'], [1, 'skyB']),
+    p => circle(280, 148, 88, p.sun, ' opacity=".18"') + circle(280, 148, 56, p.sun, ' opacity=".4"') + circle(280, 148, 34, p.sun),
+    p => clouds([[-200, 54, 1.35], [160, 46, 1.15], [490, 70, 1.2]], p.cloud, blend(p.cloud, p.skyA, .26)),
+    // Starlight in twilight sky
+    p => path([[68, 28, 3], [148, 52, 2.4], [382, 34, 3.2], [-96, 40, 2.8], [520, 38, 2.6], [28, 86, 2]].map(([x, y, s]) => star(x, y, s)).join(''), p.white, ' opacity=".75"'),
+    // Twin volcanoes: Popocatépetl (left cone with smoke wisp!) & Iztaccíhuatl
+    p => path('M-110 278L52 198L128 112L148 112L218 194L330 278z', p.volc) + path('M138 110Q154 78 214 66Q264 56 308 72Q252 68 206 86Q166 102 146 112z', p.cloud, ' opacity=".65"'),
+    p => path('M128 112L148 112L186 156L164 152L150 172L134 150L114 166L98 148z', p.snow),
+    p => path(`M260 278L356 216L412 186L474 198L524 188L582 222L668 278z`, blend(p.volc, p.far, .42)),
+    p => path('M412 186L458 196L524 188L546 212L494 218L442 214L394 212z', p.snow, ' opacity=".85"'),
+    // Back skyline silhouette layer
+    p => path(bBack.map(([x, w, h]) => box(x, 360 - h, w, h)).join(''), p.b1),
+    // Iconic Torre Latinoamericana spire rising in center-left
+    p => path(box(12, 166, 40, 194) + box(20, 134, 24, 34) + box(28, 102, 8, 34) + 'M31 72h2v32h-2z', p.b1) + path(box(16, 174, 32, 4) + box(16, 190, 32, 4) + box(16, 206, 32, 4) + box(24, 142, 16, 3), p.gold, ' opacity=".85"'),
+    // Golden city window matrix
+    p => path(wins, p.win, ' opacity=".88"'),
+    // Closer skyline silhouette layer
+    p => path(bFront.map(([x, w, h]) => box(x, 378 - h, w, h)).join(''), p.b2),
+    // Ángel de la Independencia golden victory monument centered along Reforma
+    p => path(box(186, 308, 28, 70) + box(194, 212, 12, 96), p.white) + path(box(196, 190, 8, 22) + 'M192 184l8-10 14 14-8 6-6-6-10 6z', p.gold),
+    // Paseo de la Reforma glowing avenue stretching into perspective
+    p => path('M176 378h48l168 162H8z', p.b3) + path('M196 378h8l16 162h-40z', blend(p.b3, p.jac, .25)),
+    // Flowing traffic headlight/taillight ribbons
+    p => line('M186 388l-56 144M178 388l-98 144', p.gold, 3, ' opacity=".8"') + line('M214 388l56 144M222 388l98 144', p.red, 3, ' opacity=".8"'),
+    // Lush purple jacaranda tree canopies flanking Reforma!
+    p => path(leafy(811, x => 378 + (x + 200) * .04, 34, 26, 44, -420, 126) + leafy(817, x => 378 + (400 - x) * .04, 34, 26, 44, 276, 820), p.jac),
+    p => path(leafy(821, () => 390, 38, 18, 30, -420, 118) + leafy(823, () => 390, 38, 18, 30, 284, 820), p.jacL),
+    // Falling jacaranda petals drifting across the street
+    p => path([[140, 412], [164, 442], [238, 424], [262, 464], [116, 468], [296, 488], [190, 496], [220, 472]].map(([x, y]) => puff(x, y, 2.8)).join(''), p.jacL),
+    // Dark silhouetted tree trunks
+    p => path([[-280, 492], [-140, 496], [42, 490], [358, 492], [510, 496], [640, 490]].map(([x, y]) => `M${x - 6} ${y}l4-86h6l4 86z`).join(''), p.night),
+    // Foreground boulevard silhouette
+    p => path(`M${X0} 488q260-16 560 8t680-12v58H${X0}z`, p.night),
   ];
 })();
 
 const PRINTS = [
-  { id: 'alpen', accent: '#ffb497', y: 170,  title: 'Die Alpen', subtitle: 'Königssee, Bayern', layers: alpen, inks: { night: '#1c1a3b', skyA: '#5a68b8', skyB: '#ffc9a8', sun: '#ffe1a6', cloud: '#ffe9dc', far: '#a596cf', mid: '#7a6db5', shade: '#4d4190', lit: '#f5846b', snow: '#fff4ea', snowS: '#b9b0e4', wood: '#2c2a5e', lakeA: '#8f8fd2', lakeB: '#45468f', glint: '#ffd8c0', meadow: '#4f7f72', white: '#fff6ee', red: '#d8402f' } },
-  { id: 'altstadt', accent: '#ffd9a0', y: 142,  title: 'Altstadt', subtitle: 'Fachwerk am Fluss', layers: altstadt, inks: { night: '#2a1430', skyA: '#3d5a9c', skyM: '#b77fb0', skyB: '#ffc28c', sun: '#fff0c4', cloud: '#ffd9c2', far: '#a3719f', mid: '#84548a', tower: '#6b3f78', h1: '#f7e3cc', h2: '#df6a4c', h3: '#f2ae4e', h4: '#5d93a6', timber: '#4a2340', roof: '#8c2f3f', win: '#ffd970', quay: '#b98a93', riverA: '#5b6fae', riverB: '#33336f', stone: '#714263' } },
-  { id: 'schwarzwald', accent: '#e6ee9c', y: 174,  title: 'Schwarzwald', subtitle: 'Mond und Nebel', layers: schwarzwald, inks: { night: '#0c2623', skyA: '#1f5f63', skyB: '#b9e0c3', sun: '#fff0b8', cloud: '#d9f0d6', g1: '#8cc9b0', g2: '#62ab97', g3: '#3d8a7c', g4: '#266a61', g5: '#154742', mist: '#d4f0dc', meadow: '#7db567', wood: '#8a4a2e', timber: '#3a1d18', roof: '#5f2f28', win: '#ffd45c', smoke: '#e6f5e4', stream: '#c4ebdf', red: '#d8322c' } },
-  { id: 'nordsee', accent: '#9fe8e2', y: 110,  title: 'Nordsee', subtitle: 'Leuchtturm hinter den Dünen', layers: nordsee, inks: { night: '#0c2f47', beam: 'none', skyA: '#58bcc9', skyB: '#fff0cc', sun: '#ffd35c', cloud: '#fffaf0', s1: '#5fb8c2', s2: '#2d8ea6', s3: '#176a8c', white: '#fffaf0', red: '#e2452f', sand: '#f6d28f', sandS: '#dfa962', wood: '#8c5230', grass: '#4d7a3e' } },
-  { id: 'viadukt', accent: '#ffc98a', y: 130, tone: '#c4708a',  title: 'Der Viadukt', subtitle: 'Dampf über dem Tal', layers: viadukt, inks: { night: '#35122b', skyA: '#6fb3bd', skyB: '#ffe6b0', sun: '#fff3cf', cloud: '#fff6e2', far: '#c5b98a', mid: '#d9a24c', valley: '#b5652f', steam: '#ffffff', win: '#ffe08a', brick: '#a8452f', brickL: '#e07a4c', brickD: '#6e2430', slope: '#7d8a4a', leafA: '#f0912c', leafB: '#d13f2c', river: '#4f9fb3', white: '#fff3df', red: '#cf3a2b', field: '#d8a23c' } },
-  { id: 'berlin', accent: '#cdb8ff', y: 188,  title: 'Berliner Nacht', subtitle: 'Die letzte S-Bahn', layers: berlin, inks: { night: '#15103a', skyA: '#1d1a5c', skyM: '#6a3aa0', skyB: '#ff8fa6', sun: '#ffe9b0', cloud: '#b45fb0', b1: '#8a4fae', b2: '#5d3796', b3: '#37257a', win: '#ffd75e', white: '#fff2f4', red: '#e83f4c', gate: '#f0b27c', teal: '#63c2b0', sbahn: '#ffc233', riverA: '#7a44a4', riverB: '#2b1f6b' } },
-  { id: 'markt', need: 8, accent: '#ffcf70', y: 196, title: 'Weihnachtsmarkt', subtitle: 'Nürnberg im Schnee', layers: markt, inks: { night: '#170f2e', skyA: '#141d47', skyM: '#38408a', skyB: '#a678b0', sun: '#fff2cc', cloud: '#5d62a6', far: '#40427f', church: '#b0707c', h1: '#a94a42', h2: '#d0924c', h3: '#4b7a8c', timber: '#2f1a36', win: '#ffd25e', gold: '#ffb932', snow: '#eef2ff', snowS: '#aeb8e6', white: '#ffffff', tree: '#1d6650', red: '#d6323c', wood: '#7a452c' } },
-  { id: 'schloss', need: 14, accent: '#ffd0b0', y: 112, title: 'Neuschwanstein', subtitle: 'Das Schloss über dem See', layers: schloss, inks: { night: '#14233d', skyA: '#6fb1dc', skyB: '#ffe0cc', sun: '#fff0bd', cloud: '#fffaf2', far: '#93b2da', mid: '#6d90c2', snow: '#ffffff', g1: '#6aa595', g2: '#38786f', g3: '#1d4f56', wall: '#fff4e4', shade: '#a9b4dc', roof: '#41608f', gold: '#ffc64a', brick: '#c9573f', rock: '#8a93ab', water: '#cdeef2', leafA: '#ec8a3c', leafB: '#f3b740', lakeA: '#4fa9b8', lakeB: '#1f5f80' } },
+  { id: 'andes', accent: '#ffb899', y: 158, title: 'Machu Picchu', subtitle: 'Valle Sagrado, Perú', layers: andes, inks: { night: '#1b1c36', skyA: '#4e63a8', skyM: '#a8789c', skyB: '#ffc9a0', sun: '#ffe4a8', cloud: '#ffede0', far: '#9187bf', mid: '#6d69a6', shade: '#414678', lit: '#d98f6c', mist: '#fff4ec', greenA: '#4c7c66', greenB: '#386854', greenC: '#6c9c6b', greenD: '#244a42', stone: '#e8d7be', stoneD: '#8c7e6f' } },
+  { id: 'oaxaca', accent: '#ffc488', y: 146, title: 'Oaxaca', subtitle: 'Sierra Madre y agaves, México', layers: oaxaca, inks: { night: '#26141d', skyA: '#3d748f', skyM: '#d69074', skyB: '#ffdca6', sun: '#fff1b8', cloud: '#fff2de', far: '#9c788a', mid: '#a86b58', earthA: '#c97e54', earthB: '#a65d3d', soil: '#6e3a2d', adobe: '#f0cfa6', wall: '#f6e4c8', terra: '#b84632', gold: '#ffcb57', win: '#ffe484', agaveA: '#3d7a78', agaveB: '#26595b', cactus: '#1e423d' } },
+  { id: 'cartagena', accent: '#9ff0e8', y: 128, title: 'Cartagena', subtitle: 'Muralla y Caribe, Colombia', layers: cartagena, inks: { night: '#0f2538', skyA: '#3d9fb8', skyM: '#89d4cf', skyB: '#fff0c8', sun: '#ffd966', cloud: '#fffaf0', h1: '#f06e5d', h2: '#f7c24a', h3: '#faf0dc', h4: '#5c9ec4', roof: '#9e3b2e', timber: '#4a291e', win: '#ffe182', stone: '#c7aa82', stoneD: '#8c6d4f', seaA: '#329eb0', seaB: '#1c7896', seaC: '#114d6e', foam: '#eefcfa', palm: '#2b6b4d' } },
+  { id: 'patagonia', accent: '#b8e8ff', y: 118, title: 'Torres del Paine', subtitle: 'Glaciar y pampa, Chile y Argentina', layers: patagonia, inks: { night: '#111e33', skyA: '#386399', skyM: '#8ea8d4', skyB: '#ffd9c2', sun: '#fff0cf', cloud: '#fff8f2', far: '#7f9ac4', rockD: '#3b4e73', rockL: '#cf917c', snow: '#ffffff', ice: '#a6d8f2', lakeA: '#4ba3b8', lakeB: '#267896', lakeC: '#144c6e', steppe: '#b89452', wood: '#2f453d' } },
+  { id: 'uyuni', accent: '#ffd0b8', y: 118, title: 'Salar de Uyuni', subtitle: 'Espejo del cielo, Bolivia', layers: uyuni, inks: { night: '#1d1430', skyA: '#3e3d80', skyM: '#c97899', skyB: '#ffcca8', sun: '#fff0bd', cloud: '#ffe8e0', far: '#786299', volc: '#4a366b', salt: '#fff5f0' } },
+  { id: 'iguazu', accent: '#a8f0c8', y: 150, title: 'Iguazú', subtitle: 'Selva misionera, Argentina y Brasil', layers: iguazu, inks: { night: '#0c241d', skyA: '#4d9eb5', skyM: '#a8d9cc', skyB: '#fff0cc', sun: '#ffe699', cloud: '#f5fff8', far: '#4d8a7c', g1: '#438f60', g2: '#2c704c', g3: '#184a36', rock: '#403436', water: '#7ec9d4', foam: '#f5ffff', mist: '#e3faf5', poolA: '#3ba3a3', poolB: '#16616e', coral: '#f06856', gold: '#ffd257' } },
+  { id: 'habana', need: 8, accent: '#ffcb88', y: 156, title: 'El Malecón', subtitle: 'La Habana, Cuba', layers: habana, inks: { night: '#1a1230', beam: '#ffe88a', skyA: '#3d3f85', skyM: '#c46f8e', skyB: '#ffbe8a', sun: '#fff0b3', cloud: '#ffd4c4', far: '#6b4f78', white: '#fff6ee', red: '#e04248', gold: '#ffd052', seaA: '#5f5b99', seaB: '#353875', seaC: '#1c2052', foam: '#fff0eb', h1: '#6bc2b4', h2: '#f29e74', h3: '#f5d47a', stone: '#7a6678', stoneL: '#b89ca8', win: '#ffe17a' } },
+  { id: 'cdmx', need: 14, accent: '#dfc4ff', y: 146, title: 'Ciudad de México', subtitle: 'Volcanes y jacarandas', layers: cdmx, inks: { night: '#140f2e', skyA: '#231d59', skyM: '#7a4999', skyB: '#ff9eb0', sun: '#ffe8b8', cloud: '#d48ac4', far: '#6e5a99', volc: '#423675', snow: '#fff2f7', b1: '#593d8c', b2: '#352563', b3: '#211845', white: '#fff6fa', win: '#ffd966', gold: '#ffcb47', red: '#eb4256', jac: '#7c5cd6', jacL: '#b894ff' } },
 ];
 
-/* The unprinted state: every ink pulled down to one tone of the print's darkest colour */
 const ghostOf = (inks, tone = inks.skyA) => Object.fromEntries(Object.entries(inks).map(([k, c]) => { const [r, g, b] = rgb(c), l = (r * .3 + g * .59 + b * .11) / 255; return [k, k === 'beam' ? 'none' : k === 'night' ? blend(c, '#000000', .18) : blend(inks.night, blend(tone, '#ffffff', .3), .04 + l * .5)]; }));
 for (const x of PRINTS) x.ghost = ghostOf(x.inks, x.tone);
 
@@ -396,26 +434,27 @@ for (const x of PRINTS) x.ghost = ghostOf(x.inks, x.tone);
 const EDITIONS = [
   null,
   {
-    alpen: { label: 'Winter', accent: '#b8e0ff', inks: { night: '#122238', skyA: '#2f5a87', skyB: '#d8eefc', sun: '#ffffff', cloud: '#edf7ff', far: '#8eb2d1', mid: '#5f87ab', shade: '#315478', lit: '#b5d6f0', snow: '#ffffff', snowS: '#9ab7d4', wood: '#1c334a', lakeA: '#6c9ec4', lakeB: '#284a6e', glint: '#d8f0ff', meadow: '#6e96a3', red: '#c83e32' } },
-    altstadt: { label: 'Herbst', accent: '#f4b183', inks: { night: '#2b1812', skyA: '#5f4b66', skyM: '#b86c52', skyB: '#f5c390', sun: '#ffe3a8', cloud: '#f9dcc2', far: '#9c6e60', mid: '#7d4f43', tower: '#5e3830', h1: '#f0dac0', h2: '#c95636', h3: '#dfa03d', h4: '#808f78', timber: '#3d1f18', roof: '#7c2e22', win: '#ffd666', quay: '#a67b6c', riverA: '#6c687c', riverB: '#382a38', stone: '#683f36' } },
-    schwarzwald: { label: 'Morgennebel', accent: '#f7d6b5', inks: { night: '#1e2430', skyA: '#6b7fa3', skyB: '#f5d2be', sun: '#fff1db', cloud: '#fcece3', g1: '#d9c7c0', g2: '#a89cb0', g3: '#77768f', g4: '#4f556e', g5: '#2d354a', mist: '#f2e4df', meadow: '#8fa382', wood: '#704436', timber: '#36211e', roof: '#5a322d', win: '#ffcb57', smoke: '#f5ece9', stream: '#cad4e3' } },
-    nordsee: { label: 'Sturm', accent: '#ffd3a6', inks: { night: '#16202e', beam: '#ffe27a', skyA: '#3b4f69', skyB: '#d9c2ab', sun: '#ffdfb0', cloud: '#d1d5de', s1: '#59748a', s2: '#375166', s3: '#213647', white: '#eef2f5', red: '#c44233', sand: '#ccb187', sandS: '#a68b65', wood: '#5e3e2c', grass: '#4f664a' } },
-    viadukt: { label: 'Goldene Stunde', accent: '#ffd97d', tone: '#c98842', inks: { night: '#2b1b12', skyA: '#4e6f8c', skyB: '#ffd485', sun: '#fff0b3', cloud: '#ffecc7', far: '#bfa06e', mid: '#c98b3c', valley: '#8f5524', brick: '#9c3e26', brickL: '#de8347', brickD: '#591f1b', slope: '#858040', leafA: '#f2a42c', leafB: '#cc4b24', river: '#47849e', field: '#d49d3b' } },
-    berlin: { label: 'Morgengrauen', accent: '#ffcfab', inks: { night: '#1b1d36', skyA: '#2e416e', skyM: '#a86b88', skyB: '#ffba99', sun: '#fff0cc', cloud: '#f5b8a4', b1: '#7e6b9c', b2: '#564d7d', b3: '#363259', win: '#ffe082', white: '#fff6f0', red: '#d9483b', gate: '#e8b690', teal: '#6bb0ab', sbahn: '#f5bc36', riverA: '#806994', riverB: '#2d335c' } },
-    markt: { label: 'Blaue Stunde', accent: '#ffc9a8', inks: { night: '#1d1634', skyA: '#3c5a96', skyM: '#9a86bc', skyB: '#ffc4a6', sun: '#fff6e0', cloud: '#f3c3c4', far: '#6f74a8', church: '#c98a80', h1: '#b8564a', h2: '#dda05a', h3: '#5b8c9a', timber: '#3a2340', win: '#ffdc7a', gold: '#ffc04a', snow: '#fbf3f6', snowS: '#c3bfe2', tree: '#2a7560', red: '#d63f42', wood: '#865036' } },
-    schloss: { label: 'Winter', accent: '#cfe4ff', inks: { night: '#13213a', skyA: '#5b86b8', skyB: '#f0e6ef', sun: '#fffdf0', cloud: '#fafcff', far: '#aac2dd', mid: '#84a3c8', g1: '#b7ccd9', g2: '#6f93a6', g3: '#34586f', wall: '#fffaf2', shade: '#a6b6da', roof: '#5b7aa8', gold: '#ffcf5e', brick: '#b8574a', rock: '#98a5bb', water: '#e6f6fb', leafA: '#dbe8f1', leafB: '#c2d5e4', lakeA: '#86b4cf', lakeB: '#37648c' } },
+    andes: { label: 'Neblina', accent: '#c9e6dc', inks: { night: '#152429', skyA: '#4a7078', skyM: '#89a8a6', skyB: '#dcebe6', sun: '#f5fff8', cloud: '#eef7f4', far: '#729496', mid: '#527375', shade: '#314f52', lit: '#9eb8b4', mist: '#f2faf7', greenA: '#3f6e62', greenB: '#2d574c', greenC: '#618f7e', greenD: '#1b3b34', stone: '#dce3db', stoneD: '#6c7a76' } },
+    oaxaca: { label: 'Lluvia', accent: '#a8dce8', inks: { night: '#142029', skyA: '#2e5166', skyM: '#5f7f91', skyB: '#c2d8e0', sun: '#eef7fa', cloud: '#dce8ed', far: '#5c7280', mid: '#54636b', earthA: '#6b7d6e', earthB: '#526356', soil: '#363d3b', adobe: '#d4ccc2', wall: '#e0dad1', terra: '#8c4a40', gold: '#f0ca78', win: '#ffe082', agaveA: '#336669', agaveB: '#1f474a', cactus: '#183636' } },
+    cartagena: { label: 'Dorado', accent: '#ffd98a', inks: { night: '#261816', skyA: '#475c82', skyM: '#c98068', skyB: '#ffda96', sun: '#fff0b8', cloud: '#ffe8c8', h1: '#d95c48', h2: '#e8a83e', h3: '#f5e1bf', h4: '#528099', roof: '#853126', timber: '#3d1f18', win: '#ffdc70', stone: '#c49b6c', stoneD: '#805c3e', seaA: '#4f7f96', seaB: '#2d5975', seaC: '#1a354d', foam: '#fff0db', palm: '#2b543a' } },
+    patagonia: { label: 'Invierno', accent: '#d6ebff', inks: { night: '#0f1c2e', skyA: '#2c4f7a', skyM: '#7596bf', skyB: '#dbeaf7', sun: '#ffffff', cloud: '#f2f7fc', far: '#8ea8c7', rockD: '#384b66', rockL: '#9ab3d1', snow: '#ffffff', ice: '#c2e0f7', lakeA: '#5f94b8', lakeB: '#36658a', lakeC: '#1c3e5c', steppe: '#8c99a6', wood: '#263647' } },
+    uyuni: { label: 'Rosa', accent: '#ffc2dc', inks: { night: '#24142b', skyA: '#5c7fa6', skyM: '#e899b8', skyB: '#ffe0ea', sun: '#fff7f0', cloud: '#fff0f5', far: '#9982ab', volc: '#5e4370', salt: '#ffffff' } },
+    iguazu: { label: 'Bruma', accent: '#c4f2e8', inks: { night: '#122426', skyA: '#4d7c8a', skyM: '#91b8bd', skyB: '#e3f2f2', sun: '#f7ffff', cloud: '#edf7f7', far: '#588285', g1: '#498276', g2: '#31635a', g3: '#1b423c', rock: '#333b42', water: '#94ced6', foam: '#ffffff', mist: '#f0fafa', poolA: '#4c9ca1', poolB: '#205763', coral: '#d97e73', gold: '#f2db88' } },
+    habana: { label: 'Brisa', accent: '#a6f0e4', inks: { night: '#102536', beam: '#fff2a6', skyA: '#3d92b5', skyM: '#89ccd4', skyB: '#fff0cf', sun: '#fff8cf', cloud: '#fffaf0', far: '#628a99', white: '#ffffff', red: '#e04f4f', gold: '#ffd65c', seaA: '#3296ad', seaB: '#1d718f', seaC: '#124963', foam: '#f5ffff', h1: '#78ccc0', h2: '#f0a682', h3: '#f7de8d', stone: '#a69c94', stoneL: '#d4c9be', win: '#ffea8a' } },
+    cdmx: { label: 'Noche', accent: '#ffd080', inks: { night: '#0d0c21', skyA: '#0e1438', skyM: '#282c69', skyB: '#7a4b85', sun: '#fff0c4', cloud: '#4a4e8c', far: '#363b70', volc: '#21244d', snow: '#d9e4ff', b1: '#2d285c', b2: '#1b1840', b3: '#110e2e', white: '#f5f0ff', win: '#ffd65e', gold: '#ffc93c', red: '#ff4f5e', jac: '#52409e', jacL: '#8a6fe0' } },
   },
   {
-    alpen: { label: 'Abendrot', accent: '#ff9e8a', inks: { night: '#261429', skyA: '#4a2c5e', skyB: '#ff9d80', sun: '#ffd1a6', cloud: '#ffc4b8', far: '#996488', mid: '#78466e', shade: '#4f284c', lit: '#f57662', snow: '#ffe6dc', snowS: '#b57b94', wood: '#301a30', lakeA: '#8a5d8a', lakeB: '#382047', glint: '#ffbeab', meadow: '#524f54', red: '#cf382b' } },
-    altstadt: { label: 'Mitternacht', accent: '#9fc5ff', inks: { night: '#0d1629', skyA: '#132445', skyM: '#244173', skyB: '#5173a8', sun: '#e6f0ff', cloud: '#8aa4cc', far: '#36507a', mid: '#253c61', tower: '#1b2d4d', h1: '#c4cdd9', h2: '#7a5256', h3: '#a6875c', h4: '#3b6478', timber: '#152036', roof: '#4d2b38', win: '#ffd65c', quay: '#576885', riverA: '#284575', riverB: '#12203b', stone: '#2b3e5e' } },
-    schwarzwald: { label: 'Herbst', accent: '#f2b880', inks: { night: '#241814', skyA: '#4a3d4f', skyB: '#e8b692', sun: '#ffebb8', cloud: '#f2d8c4', g1: '#d99e6c', g2: '#b56e43', g3: '#87482c', g4: '#592e20', g5: '#381e18', mist: '#ebd0bd', meadow: '#9c7c48', wood: '#6e3a23', timber: '#2e1612', roof: '#59231d', win: '#ffcb5c', smoke: '#f2dfd5', stream: '#8ea8bd' } },
-    nordsee: { label: 'Sonnenuntergang', accent: '#ffb085', inks: { night: '#1f1933', beam: '#ffe27a', skyA: '#543b70', skyB: '#ffb385', sun: '#ffdb99', cloud: '#ffc8ad', s1: '#7d6394', s2: '#4d4173', s3: '#2a2852', white: '#fff0e6', red: '#d94532', sand: '#e6ae7a', sandS: '#ba8154', wood: '#6b3a26', grass: '#546640' } },
-    viadukt: { label: 'Winter', accent: '#cbe4ff', tone: '#7d9ec2', inks: { night: '#182436', skyA: '#4d7094', skyB: '#e1effa', sun: '#ffffff', cloud: '#f2f7fc', far: '#a6bed4', mid: '#84a0ba', valley: '#5f7b94', brick: '#8f473f', brickL: '#c26e63', brickD: '#572826', slope: '#8fa3b0', leafA: '#d9e6f0', leafB: '#b0c4d4', river: '#4e80a3', field: '#c7d8e6' } },
-    berlin: { label: 'Smaragd', accent: '#8ef0d0', inks: { night: '#0c2429', skyA: '#133d47', skyM: '#1f6e70', skyB: '#7ad4c2', sun: '#e0fff6', cloud: '#5ab0a6', b1: '#358285', b2: '#235e66', b3: '#153d47', win: '#ffe169', white: '#f0fffc', red: '#e04f58', gate: '#b8e0d2', teal: '#7af0cf', sbahn: '#ffc83d', riverA: '#24757a', riverB: '#10363d' } },
-    markt: { label: 'Nordlicht', accent: '#a9f2cf', inks: { night: '#0b1a26', skyA: '#0c2436', skyM: '#1c6069', skyB: '#74cfa8', sun: '#f0fff2', cloud: '#3f8f8c', far: '#24565f', church: '#7f8f96', h1: '#94504a', h2: '#b8905a', h3: '#3b7480', timber: '#14242e', win: '#ffe07a', gold: '#ffc94a', snow: '#ecfbf6', snowS: '#9ccfc6', tree: '#14594a', red: '#d8433f', wood: '#6a4532' } },
-    schloss: { label: 'Abendrot', accent: '#ffb39a', inks: { night: '#24122e', skyA: '#5a3f80', skyB: '#ffab86', sun: '#ffe2a8', cloud: '#ffc9b4', far: '#a878a4', mid: '#7f558c', snow: '#ffe4d6', g1: '#7a5a78', g2: '#53406a', g3: '#33294f', wall: '#ffe6cf', shade: '#a884b4', roof: '#4c3d74', gold: '#ffd25e', brick: '#c24a3e', rock: '#7d6584', water: '#f4cfd2', leafA: '#e0703c', leafB: '#eda23f', lakeA: '#b06c92', lakeB: '#42306a' } },
+    andes: { label: 'Atardecer', accent: '#ffa388', inks: { night: '#261326', skyA: '#4a2c5e', skyM: '#bf5e78', skyB: '#ffb880', sun: '#ffdca0', cloud: '#ffc9b8', far: '#8c547a', mid: '#6b3e63', shade: '#40264a', lit: '#e8785a', mist: '#ffe6dc', greenA: '#4a544a', greenB: '#33403c', greenC: '#787354', greenD: '#242e30', stone: '#f0c9ad', stoneD: '#7d5b56' } },
+    oaxaca: { label: 'Ocaso', accent: '#ffaa78', inks: { night: '#241122', skyA: '#452652', skyM: '#c2524c', skyB: '#ffba75', sun: '#ffe8a8', cloud: '#ffc8a8', far: '#8c4c63', mid: '#803d42', earthA: '#a64d3b', earthB: '#7d342c', soil: '#4d2224', adobe: '#e8b08a', wall: '#f2c9a6', terra: '#8f2c2a', gold: '#ffd052', win: '#ffe47a', agaveA: '#3b5759', agaveB: '#263d42', cactus: '#1d2d33' } },
+    cartagena: { label: 'Medianoche', accent: '#9cc4ff', inks: { night: '#0b1429', skyA: '#102042', skyM: '#223b6e', skyB: '#4f73a8', sun: '#e8f0ff', cloud: '#7d9ac4', h1: '#995252', h2: '#b89448', h3: '#c7c2b8', h4: '#3b6482', roof: '#592930', timber: '#1a1a2e', win: '#ffd65c', stone: '#6e6a78', stoneD: '#403e52', seaA: '#1e3c6b', seaB: '#12264d', seaC: '#091530', foam: '#adc8eb', palm: '#162d38' } },
+    patagonia: { label: 'Alba', accent: '#ffbaaa', inks: { night: '#21132b', skyA: '#3d2f66', skyM: '#a8648c', skyB: '#ffbfa0', sun: '#ffe6bd', cloud: '#ffd4c8', far: '#826494', rockD: '#382a54', rockL: '#f08978', snow: '#fff0eb', ice: '#c2b0db', lakeA: '#6b6ca3', lakeB: '#3e3d73', lakeC: '#23204d', steppe: '#9e6f56', wood: '#30243d' } },
+    uyuni: { label: 'Noche Estrellada', accent: '#9ed9ff', inks: { night: '#0a1026', skyA: '#0b1636', skyM: '#1c3366', skyB: '#44689c', sun: '#e6f5ff', cloud: '#5e7da6', far: '#2a416e', volc: '#152445', salt: '#d4ecff' } },
+    iguazu: { label: 'Ocaso', accent: '#ffb87d', inks: { night: '#211314', skyA: '#4d3252', skyM: '#bf6558', skyB: '#ffc985', sun: '#fff0ad', cloud: '#ffd8b0', far: '#6e4d5c', g1: '#4d5c40', g2: '#334532', g3: '#1e2e24', rock: '#3b2429', water: '#c48f82', foam: '#fff0e0', mist: '#f2d9c9', poolA: '#6e646e', poolB: '#2b2c40', coral: '#f06246', gold: '#ffd657' } },
+    habana: { label: 'Noche', accent: '#ffd988', inks: { night: '#0c1126', beam: '#fff099', skyA: '#111a42', skyM: '#2b346e', skyB: '#5c528c', sun: '#f5f0cc', cloud: '#626399', far: '#2d325e', white: '#e8ecf7', red: '#c43b48', gold: '#ffd257', seaA: '#222d5c', seaB: '#141c42', seaC: '#0a0f29', foam: '#a8b8db', h1: '#43737a', h2: '#a66858', h3: '#ad9458', stone: '#44465c', stoneL: '#71738c', win: '#ffd966' } },
+    cdmx: { label: 'Amanecer', accent: '#ffcca8', inks: { night: '#1f162e', skyA: '#476ba3', skyM: '#d48da1', skyB: '#ffd8b5', sun: '#fff3c4', cloud: '#ffe5d9', far: '#8c7da8', volc: '#5b4b80', snow: '#fff8f5', b1: '#6e5c8f', b2: '#483b6b', b3: '#2e244a', white: '#fffaf5', win: '#ffe07a', gold: '#ffd052', red: '#eb5460', jac: '#946cd4', jacL: '#cfb0ff' } },
   },
 ];
+
 const TOTAL_EDITIONS = PRINTS.length * EDITIONS.length;
 const editionCache = new Map();
 const getPrintMeta = (seed = 1) => {
@@ -445,14 +484,11 @@ const getPrintMeta = (seed = 1) => {
 };
 const printById = id => PRINTS.findIndex(x => x.id === id) + 1;
 
-/* The colour each block is printed in, for the row of swatches under the picture */
 const blockColours = seed => { const { print } = getPrintMeta(seed); return print.swatches ||= print.layers.map((fn, i) => [...fn(print.inks, 's' + i).matchAll(/(?:fill|stroke|stop-color)="(#[0-9a-f]{6})/g)].map(m => m[1]).find(c => c !== print.inks.night) || print.accent); };
 const stripBox = (seed, w = 1200, h = 200) => `${200 - w / 2} ${getPrintMeta(seed).print.y} ${w} ${h}`;
-/* The same drawing as an image address, so a page can show many of them cheaply */
 const shots = new Map();
 const printShot = (seed, n, box) => { const k = [(Math.max(1, Math.floor(seed)) - 1) % TOTAL_EDITIONS, n, box].join(); if (!shots.has(k)) shots.set(k, 'data:image/svg+xml,' + encodeURIComponent(renderPrintSvg(seed, n, false, 'i', box))); return shots.get(k); };
 
-/* seed: which print. n: blocks inked. fresh: how many of the newest blocks to animate. box: the part of the scene to show. */
 function renderPrintSvg(seed = 1, n = 0, fresh = 0, idPrefix = 'pr', box = '0 0 400 500', fit = 'xMidYMid slice') {
   const { print } = getPrintMeta(seed); n = Math.max(0, Math.min(print.layers.length, n));
   const body = print.layers.map((fn, i) => {

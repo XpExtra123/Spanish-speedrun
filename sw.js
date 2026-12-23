@@ -1,4 +1,4 @@
-const CACHE = 'gsr-v16';
+const CACHE = 'ce-v1';
 const ASSETS = [
   './',
   './index.html',
@@ -14,28 +14,24 @@ const ASSETS = [
   './js/sentences.js',
   './js/literal.js',
   './js/prints.js',
-  './js/engine.js', './js/fixes.js',
+  './js/engine.js',
+  './js/fixes.js',
   './js/learn.js',
   './js/drills.js',
   './js/checkups.js',
   './js/assess.js',
   './js/fluency.js',
   './js/books.js',
-  './books/baeume.json',
-  './books/botschaft.json',
-  './books/brei.json',
-  './books/dorf.json',
-  './books/fabel.json',
-  './books/galerie.json',
-  './books/gesetz.json',
-  './books/grossvater.json',
-  './books/hinausschaun.json',
-  './books/indianer.json',
-  './books/odradek.json',
-  './books/schluessel.json',
-  './books/spaziergang.json',
-  './books/sterntaler.json',
-  './books/verwandlung.json',
+  './books/rosa-blanca.json',
+  './books/hombre-sincero.json',
+  './books/en-paz.json',
+  './books/lo-fatal.json',
+  './books/conejo-coyote.json',
+  './books/llorona-leyenda.json',
+  './books/dorado-leyenda.json',
+  './books/cartagena-cuento.json',
+  './books/patagonia-cuento.json',
+  './books/uyuni-ensayo.json',
   './books/words.json',
   './js/casual.js',
   './js/texting.js',
@@ -48,50 +44,27 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin && url.pathname.startsWith('/api/')) return;
-
   if (url.origin === location.origin) {
     event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then(cache => cache.put(req, copy));
-          }
-          return res;
-        })
+      fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(cache => cache.put(req, copy)); } return res; })
         .catch(() => caches.match(req).then(hit => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
     );
     return;
   }
-
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(
       caches.match(req).then(hit => {
-        const fetched = fetch(req).then(res => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then(cache => cache.put(req, copy));
-          }
-          return res;
-        }).catch(() => hit);
+        const fetched = fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(cache => cache.put(req, copy)); } return res; }).catch(() => hit);
         return hit || fetched;
       })
     );

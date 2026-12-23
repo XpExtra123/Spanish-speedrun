@@ -1,196 +1,223 @@
-/* Data bank for empirical offline testing & fluency training:
-   - CTEST_PASSAGES: 15 unseen German passages (3 per CEFR A1–C1) for authentic C-Tests (20 gaps each).
-   - EIT_BANK: 36 unseen German sentences (6 Pienemann stages × 6 items: 3 Form A + 3 Form B).
-   - BEND_STAGE: maps every BENDS family in js/sentences.js to Pienemann stage 1–6.
-   - FLUENCY_PROMPTS: 15 everyday 4/3/2 speaking/writing prompts (3 per CEFR A1–C1).
-   - NATIVE_AUDIO_LINKS: curated external native German listening resources by level.
-   DOM-free, so test/check.js can verify every passage, sentence, and stage mapping in Node. */
+/* Data bank for empirical offline testing & fluency training — Camino Español (Latin American Spanish, A1–C2):
+   - CTEST_PASSAGES: 18 unseen Latin American Spanish passages (3 per CEFR A1–C2) for authentic C-Tests (20 gaps each).
+   - EIT_BANK: 42 unseen Spanish sentences across 7 Pienemann/SLA Spanish acquisition stages (3 Form A + 3 Form B per stage).
+   - BEND_STAGE: maps every BENDS family in js/sentences.js to stage 1–7.
+   - FLUENCY_PROMPTS: 18 everyday 4/3/2 speaking/writing prompts (3 per CEFR A1–C2).
+   - NATIVE_AUDIO_LINKS: curated Latin American Spanish listening & reading resources by level. */
 
 const CTEST_PASSAGES = [
   /* ---------- A1 (3 passages) ---------- */
   {
-    id: 'ct_a1_1', level: 'A1', title: 'Am Samstagmorgen', topic: 'Weekend routine',
-    skip: ['Bäcker', 'Sonntag', 'Samstag', 'Thomas', 'Küche'],
-    text: 'Am Samstag schlafe ich immer lange und trinke zuerst Kaffee. Danach gehe ich zu Fuß in die kleine Stadt und kaufe frisches Brot bei dem freundlichen Mann im Laden. Mein Freund kommt um elf Uhr vorbei und bringt warme Brötchen für uns beide mit. Wir sitzen zusammen am Tisch, essen Käse und Obst und reden über die ganze Woche. Nach dem Essen räumen wir schnell alles auf und machen einen langen Spaziergang durch den ruhigen Park hinter dem Bahnhof. Dort scheint die Sonne sehr warm und viele Kinder spielen laut auf der grünen Wiese.',
+    id: 'ct_a1_1', level: 'A1', title: 'Sábado en la mañana', topic: 'Weekend routine',
+    skip: ['sábado', 'café', 'Sofía', 'parque', 'Ciudad'],
+    text: 'Los sábados duermo un poco más y preparo un café muy rico en mi cocina. Después camino hasta la panadería de la esquina y compro pan fresco y frutas para el desayuno. Mi amiga llega a las diez de la mañana y trae jugo de naranja para todos. Nos sentamos juntos en la mesa pequeña, comemos despacio y platicamos sobre toda la semana. Luego salimos a caminar por el parque tranquilo que está cerca de nuestra casa. Allí brilla mucho el sol y muchos niños juegan alegres con sus perros.',
   },
   {
-    id: 'ct_a1_2', level: 'A1', title: 'Im Supermarkt', topic: 'Shopping',
-    skip: ['Supermarkt', 'Euro', 'Kasse', 'Anna'],
-    text: 'Heute Nachmittag brauche ich noch Milch, Eier und frisches Gemüse für das Abendessen. Ich nehme meine große Tasche aus dem Flur und laufe schnell zur nächsten Straße. Im Geschäft suche ich zuerst Tomaten, Kartoffeln und einen kleinen Salat aus dem Regal. Dann finde ich guten Käse und eine Flasche Wasser ohne Gas ganz hinten links. Leider ist die Schlange vor dem Bezahlen heute ziemlich lang, aber die junge Frau arbeitet sehr schnell und freundlich. Zu Hause koche ich sofort eine heiße Suppe mit Brot für meine müde Familie.',
+    id: 'ct_a1_2', level: 'A1', title: 'En el mercado', topic: 'Shopping',
+    skip: ['mercado', 'pesos', 'Marta', 'caja'],
+    text: 'Esta tarde necesito comprar verduras frescas, arroz y huevos para preparar la cena en casa. Tomo mi bolsa grande y camino rápido dos cuadras hacia el mercado del barrio. Busco primero tomates rojos, papas, cebollas y un aguacate maduro para hacer una salsa. Después encuentro queso blanco y una botella de agua fría al final del pasillo. La fila para pagar está un poco larga hoy, pero la señora trabaja muy rápido y siempre sonríe. Al llegar preparo una sopa caliente con tortillas para toda mi familia.',
   },
   {
-    id: 'ct_a1_3', level: 'A1', title: 'Meine neue Wohnung', topic: 'Home',
-    skip: ['Berlin', 'Sofa', 'Balkon', 'Lisa'],
-    text: 'Seit einem Monat wohne ich in einer hellen Wohnung im zweiten Stock. Sie hat ein großes Zimmer, eine moderne Küche und ein kleines Bad mit Dusche. Neben dem Fenster steht mein neuer Schreibtisch aus Holz und darauf liegt immer ein blaues Buch. Am Abend mache ich eine kleine Lampe an und höre leise Musik oder schreibe meinen Eltern eine kurze Nachricht. Meine Nachbarn sind sehr nett und helfen mir oft mit den schweren Paketen aus der Post. Deshalb fühle ich mich hier schon nach wenigen Wochen richtig wohl.',
+    id: 'ct_a1_3', level: 'A1', title: 'Mi apartamento nuevo', topic: 'Home',
+    skip: ['Bogotá', 'sofá', 'balcón', 'Diego'],
+    text: 'Desde hace un mes vivo en un apartamento luminoso en el cuarto piso del edificio. Tiene una sala amplia, una cocina limpia y un dormitorio cómodo con una ventana grande. Junto a la ventana está mi escritorio de madera y encima siempre tengo mi computadora y un libro. Por las noches prendo la lámpara pequeña y escucho música tranquila mientras leo un rato. Mis vecinos son muy amables y me saludan siempre cuando me encuentran en el ascensor. Por eso me siento feliz y muy cómodo en mi nuevo hogar.',
   },
 
   /* ---------- A2 (3 passages) ---------- */
   {
-    id: 'ct_a2_1', level: 'A2', title: 'Ein verpasster Zug', topic: 'Travel',
-    skip: ['München', 'Frankfurt', 'Bahnhof', 'Uhr', 'Gleis'],
-    text: 'Gestern wollte ich pünktlich mit dem frühen Zug nach München fahren. Weil mein Wecker leider nicht geklingelt hatte, bin ich zwanzig Minuten zu spät aus dem Haus gerannt. Auf dem Weg zur Haltestelle musste ich noch an einer roten Ampel warten und habe den Bus knapp verpasst. Als ich endlich auf dem Bahnsteig ankam, fuhr der Zug gerade langsam aus dem Bahnhof hinaus. Zum Glück gab es eine Stunde später eine zweite Verbindung ohne Umsteigen nach Süden. In der Zwischenzeit habe ich mir einen heißen Tee gekauft und ruhig gelesen.',
+    id: 'ct_a2_1', level: 'A2', title: 'Perdí el autobús', topic: 'Travel',
+    skip: ['Guadalajara', 'lunes', 'chofer', 'boleto'],
+    text: 'Ayer tenía que salir temprano para llegar puntual a mi cita en el centro de la ciudad. Como mi alarma no sonó a tiempo, salí de casa corriendo casi veinte minutos tarde. En la esquina tuve que esperar mucho en el semáforo rojo y vi pasar el autobús lleno de gente. Cuando finalmente llegué a la estación, el siguiente tren acababa de cerrar sus puertas. Por suerte había otro servicio media hora después y no tuve que cancelar la reunión importante. Mientras esperaba aproveché para tomar un café caliente y leer las noticias en el celular.',
   },
   {
-    id: 'ct_a2_2', level: 'A2', title: 'Beim Arzt', topic: 'Health',
-    skip: ['Doktor', 'Montag', 'Apotheke', 'Tee'],
-    text: 'Am Montagmorgen hatte ich starke Kopfschmerzen und ein leichtes Fieber beim Aufstehen. Deshalb habe ich sofort bei meinem Hausarzt angerufen und einen Termin für den Vormittag bekommen. Im Wartezimmer musste ich nur eine Viertelstunde warten, bis mich die freundliche Helferin aufgerufen hat. Der Arzt hat mich genau untersucht und mir gesagt, dass ich eine kleine Erkältung habe. Er hat mir ein Rezept für gute Tabletten gegeben und viel Ruhe und warmen Tee empfohlen. Nach drei Tagen im Bett ging es mir wieder deutlich besser.',
+    id: 'ct_a2_2', level: 'A2', title: 'En la clínica', topic: 'Health',
+    skip: ['doctor', 'martes', 'farmacia', 'Carlos'],
+    text: 'El martes por la mañana me desperté con dolor de cabeza y un poco de fiebre. Por eso llamé de inmediato al consultorio y conseguí una cita para las once del día. En la sala de espera solo aguardé quince minutos hasta que la enfermera dijo mi nombre. El médico me revisó con mucha calma y me explicó que tenía un resfriado común. Me recetó unas pastillas suaves y me recomendó descansar bien y tomar bastante agua tibia con limón. Después de tres días en casa me sentí mucho mejor y volví al trabajo.',
   },
   {
-    id: 'ct_a2_3', level: 'A2', title: 'Geburtstag im Garten', topic: 'Celebration',
-    skip: ['Juli', 'Stefan', 'Garten', 'Salat'],
-    text: 'Letztes Wochenende haben wir den dreißigsten Geburtstag meiner älteren Schwester im Garten gefeiert. Schon am frühen Nachmittag haben alle Freunde geholfen, die langen Tische zu decken und bunte Lichter zwischen den Bäumen aufzuhängen. Mein Vater hat Gemüse und Würstchen gegrillt, während meine Mutter einen leckeren Kartoffelsalat vorbereitet hat. Gegen Abend fing es kurz an zu regnen, aber wir sind schnell zusammen unter das große Dach gerückt. Dort haben wir noch stundenlang gelacht, alte Geschichten erzählt und zusammen viel Musik gehört. Erst nach Mitternacht sind die letzten Gäste nach Hause gegangen.',
+    id: 'ct_a2_3', level: 'A2', title: 'Cumpleaños en el patio', topic: 'Celebration',
+    skip: ['julio', 'abuela', 'Andrés', 'música'],
+    text: 'El fin de semana pasado celebramos el cumpleaños de mi hermana menor en el patio de mis padres. Desde temprano todos los amigos ayudaron a mover las mesas y colgar luces de colores entre los árboles. Mi papá preparó carne asada con verduras mientras mi mamá hacía una ensalada fresca de aguacate y limón. Al atardecer empezó a llover un poco, así que nos refugiamos todos juntos debajo del techo. Allí seguimos riéndonos durante horas, recordando viajes antiguos y bailando canciones viejas hasta muy tarde. Nadie quería irse antes de probar un pedazo grande de pastel.',
   },
 
   /* ---------- B1 (3 passages) ---------- */
   {
-    id: 'ct_b1_1', level: 'B1', title: 'Homeoffice oder Büro?', topic: 'Work',
-    skip: ['Homeoffice', 'Corona', 'Büro', 'Team'],
-    text: 'Immer mehr Menschen in Deutschland arbeiten zumindest an einigen Tagen der Woche von zu Hause aus. Dadurch sparen sie nicht nur viel Zeit im täglichen Verkehr, sondern können ihre Arbeit oft auch flexibler planen. Andererseits fehlt manchen Angestellten der persönliche Austausch mit ihren Kollegen bei einer gemeinsamen Pause in der Kantine. Wenn schwierige Fragen schnell geklärt werden müssen, ist ein kurzes Gespräch vor Ort meistens viel einfacher als eine lange E-Mail. Deshalb entscheiden sich viele Firmen inzwischen für ein gemischtes Modell, das die Vorteile beider Seiten miteinander verbindet. So bleibt der Kontakt im Team erhalten und die Zufriedenheit steigt.',
+    id: 'ct_b1_1', level: 'B1', title: 'Trabajar desde casa', topic: 'Work',
+    skip: ['oficina', 'equipo', 'correo', 'internet'],
+    text: 'Cada vez más personas en América Latina trabajan algunos días de la semana desde sus propios hogares. De esa manera ahorran mucho tiempo en el tráfico diario y pueden organizar sus tareas con mayor libertad. Sin embargo, muchos empleados extrañan conversar en persona con sus compañeros durante la pausa del almuerzo. Cuando surge un problema urgente, una charla breve cara a cara suele resolverlo más rápido que veinte correos seguidos. Por eso varias empresas prefieren ahora un horario híbrido que combina las ventajas de ambos mundos. Así se mantiene el buen ambiente del grupo y la gente trabaja más contenta.',
   },
   {
-    id: 'ct_b1_2', level: 'B1', title: 'Sprachen im Alltag lernen', topic: 'Learning',
-    skip: ['Alltag', 'Vokabeln', 'Podcast', 'Deutsch'],
-    text: 'Wer eine fremde Sprache wirklich sicher sprechen möchte, muss sie regelmäßig in echten Situationen anwenden. Viele Lernende verbringen anfangs Stunden mit Tabellen und Regeln, trauen sich aber kaum, Fehler vor anderen Menschen zu machen. Dabei zeigt die Erfahrung, dass gerade das aktive Sprechen und Schreiben neue Wörter am festesten im Gedächtnis verankert. Schon zwanzig Minuten lautes Lesen oder ein kurzes Gespräch mit einem Freund bewirken mehr als ein ganzes Wochenende voller Auswendiglernen. Wichtig ist außerdem, sich nicht zu überfordern, sondern jeden Tag mit Interesse dranzubleiben.',
+    id: 'ct_b1_2', level: 'B1', title: 'Aprender hablando', topic: 'Learning',
+    skip: ['español', 'podcast', 'cuaderno', 'reglas'],
+    text: 'Quien quiere dominar un idioma extranjero de verdad necesita practicarlo siempre en situaciones reales de la vida diaria. Al principio muchos estudiantes dedican horas enteras a memorizar listas largas, pero les da pena cometer errores al hablar. Sin embargo, la experiencia demuestra que hablar en voz alta y escribir frases propias fija las palabras mucho mejor en la memoria. Apenas veinte minutos diarios de lectura atenta o conversación con un amigo rinden más que estudiar solo el domingo. Lo esencial es avanzar con constancia, disfrutar el proceso y no tener miedo de equivocarse.',
   },
   {
-    id: 'ct_b1_3', level: 'B1', title: 'Fahrradstadt der Zukunft', topic: 'Environment',
-    skip: ['Europa', 'Kopenhagen', 'Münster', 'Fahrrad'],
-    text: 'In vielen europäischen Städten wächst der Wunsch nach sauberer Luft und sicheren Wegen für Radfahrer. Statt immer breitere Straßen für den Autoverkehr zu bauen, verwandeln kluge Planer alte Parkplätze in grüne Flächen und geschützte Radspuren. Anfangs beschweren sich manche Autofahrer und Geschäftsleute über den Verlust der direkten Parkmöglichkeiten vor der Tür. Doch nach einigen Monaten merken fast alle, dass belebte Straßen ohne Lärm deutlich mehr Kunden und Familien anziehen. Wenn außerdem Busse und Bahnen zuverlässig fahren, lassen viele Bürger ihr eigenes Fahrzeug gerne in der Garage stehen.',
+    id: 'ct_b1_3', level: 'B1', title: 'Ciudades en bicicleta', topic: 'Environment',
+    skip: ['ciclovía', 'Medellín', 'Santiago', 'parques'],
+    text: 'En varias capitales latinoamericanas crece el interés por mejorar el aire y crear calles más seguras para los ciclistas. En lugar de ampliar siempre las avenidas para los carros, los urbanistas convierten antiguos estacionamientos en parques verdes y ciclovías protegidas. Al comienzo algunos comerciantes temían perder clientes si disminuían los lugares para estacionar frente a sus tiendas. Pero pocos meses después descubrieron que las calles tranquilas sin tanto ruido atraen a muchas más familias y peatones. Cuando además el transporte público funciona con puntualidad, miles de ciudadanos prefieren dejar el auto guardado.',
   },
 
   /* ---------- B2 (3 passages) ---------- */
   {
-    id: 'ct_b2_1', level: 'B2', title: 'Aufmerksamkeit im digitalen Zeitalter', topic: 'Society',
-    skip: ['Smartphone', 'Studien', 'Alltag', 'Forschung'],
-    text: 'Die ständige Erreichbarkeit durch mobile Geräte verändert unsere Fähigkeit zur tiefen Konzentration spürbar. Kaum hat man sich in einen anspruchsvollen Text vertieft, unterbricht ein kurzes Signal auf dem Bildschirm den gesamten Gedankengang. Selbst wenn man nicht sofort nachsieht, verbraucht das bloße Wissen um neue Nachrichten wertvolle geistige Energie. Psychologen weisen darauf hin, dass bereits eine kleine räumliche Distanz zum Telefon die Arbeitsleistung erheblich verbessern kann. Wer sich feste Zeiten für E-Mails und soziale Medien einrichtet, gewinnt nicht nur Produktivität, sondern auch spürbare innere Ruhe zurück.',
+    id: 'ct_b2_1', level: 'B2', title: 'La atención fragmentada', topic: 'Society',
+    skip: ['celular', 'estudios', 'pantalla', 'redes'],
+    text: 'La disponibilidad constante que ofrecen los teléfonos inteligentes está transformando profundamente nuestra capacidad de concentración sostenida. Apenas alguien logra sumergirse en una lectura exigente, una simple notificación interrumpe el hilo del pensamiento y obliga a empezar de nuevo. Incluso cuando no miramos la pantalla de inmediato, saber que esperan mensajes consume una parte valiosa de nuestra energía mental. Diversos psicólogos señalan que alejar el dispositivo durante las horas de estudio mejora de forma notable el rendimiento intelectual. Quienes establecen horarios claros para las redes sociales no solo ganan productividad, sino también una serenidad cada vez más escasa.',
   },
   {
-    id: 'ct_b2_2', level: 'B2', title: 'Die Rückkehr der Nachtzüge', topic: 'Mobility',
-    skip: ['Wien', 'Paris', 'Europa', 'Zürich', 'Nachtzüge'],
-    text: 'Nachdem Nachtzüge jahrelang als unrentabel galten und zahlreiche Strecken eingestellt wurden, erleben sie derzeit eine überraschende Wiedergeburt. Reisende schätzen zunehmend die Möglichkeit, abends bequem einzusteigen und am nächsten Morgen ausgeruht mitten im Zentrum einer fremden Metropole anzukommen. Im Vergleich zum Kurzstreckenflug verursacht die Fahrt über Schienen nur einen Bruchteil der klimaschädlichen Emissionen. Dennoch stehen die Bahngesellschaften vor erheblichen technischen Hürden, weil unterschiedliche Stromsysteme und veraltete Wagen den grenzüberschreitenden Betrieb verteuern. Ohne langfristige politische Unterstützung dürfte der Ausbau dieses Netzes daher nur schleppend vorankommen.',
+    id: 'ct_b2_2', level: 'B2', title: 'Viajar sin prisa', topic: 'Mobility',
+    skip: ['avión', 'Cordillera', 'turismo', 'hotel'],
+    text: 'Aunque volar sigue siendo la opción más rápida para cruzar grandes distancias en nuestro continente, muchos viajeros redescubren el encanto del recorrido lento. Al desplazarse por carretera o tren regional se perciben cambios sutiles en el paisaje, el acento local y las costumbres de cada pueblo. Frente al turismo masivo que reduce las ciudades a simples fotografías rápidas, la permanencia prolongada permite entablar vínculos auténticos con quienes habitan el lugar. Sin embargo, los gobiernos locales enfrentan retos considerables para equilibrar los ingresos económicos con la protección del entorno natural y cultural. Sin planificación responsable, incluso los destinos más valiosos pueden perder su esencia en pocas décadas.',
   },
   {
-    id: 'ct_b2_3', level: 'B2', title: 'Ehrenamt und Zusammenhalt', topic: 'Community',
-    skip: ['Deutschland', 'Vereine', 'Feuerwehr', 'Sportverein'],
-    text: 'Millionen Menschen engagieren sich hierzulande unbezahlt in Vereinen, sozialen Initiativen oder lokalen Kulturprojekten. Ohne diese freiwillige Arbeit würden weder unzählige Jugendmannschaften trainieren können noch kleine Bibliotheken und Nachbarschaftszentren dauerhaft geöffnet bleiben. Gleichzeitig klagen viele Organisationen darüber, dass es immer schwieriger wird, jüngere Mitglieder für langfristige Ämter mit fester Verantwortung zu gewinnen. Während kurzfristige Projekte auf große Resonanz stoßen, schrecken bürokratische Hürden und hohe zeitliche Verpflichtungen viele Interessierte ab. Um diesen Trend umzukehren, sind flexiblere Strukturen und eine stärkere öffentliche Anerkennung dringend erforderlich.',
+    id: 'ct_b2_3', level: 'B2', title: 'Solidaridad en el barrio', topic: 'Community',
+    skip: ['barrio', 'vecinos', 'biblioteca', 'cultura'],
+    text: 'En innumerables comunidades urbanas y rurales, la vida cotidiana se sostiene gracias al trabajo voluntario de vecinos organizados. Sin esa colaboración desinteresada no funcionarían ni las bibliotecas comunitarias ni los talleres culturales que reúnen a jóvenes y mayores cada semana. No obstante, muchas asociaciones advierten que cada vez cuesta más sumar voluntarios dispuestos a asumir responsabilidades a largo plazo. Aunque las campañas puntuales despiertan gran entusiasmo, los trámites burocráticos y la falta de tiempo suelen frenar la continuidad del compromiso. Para revertir esa tendencia hacen falta estructuras más flexibles y un mayor reconocimiento social de la labor colectiva.',
   },
 
   /* ---------- C1 (3 passages) ---------- */
   {
-    id: 'ct_c1_1', level: 'C1', title: 'Sprachwandel und Gelassenheit', topic: 'Linguistics',
-    skip: ['Duden', 'Sprachpflege', 'Latein', 'Goethe'],
-    text: 'Kaum ein kulturelles Thema vermag so leidenschaftliche Debatten auszulösen wie der vermeintliche Verfall der eigenen Muttersprache. Immer wenn neue Wendungen aus der Jugendsprache oder dem Englischen in den allgemeinen Gebrauch eindringen, fürchten Kritiker um Präzision und Eleganz des Ausdrucks. Eine nüchterne sprachwissenschaftliche Betrachtung zeigt hingegen, dass lebendige Sprachen sich seit jeher im ständigen Umbruch befunden haben. Was einer Generation als nachlässige Modeerscheinung gilt, wird von der nächsten häufig als unverzichtbarer Bestandteil des gehobenen Stils empfunden. Entscheidend für gelungene Verständigung bleibt weniger die starre Bewahrung vergangener Normen als die Fähigkeit, das Register angemessen auf den jeweiligen Kontext abzustimmen.',
+    id: 'ct_c1_1', level: 'C1', title: 'El español en movimiento', topic: 'Linguistics',
+    skip: ['RAE', 'México', 'Argentina', 'lengua'],
+    text: 'Pocos fenómenos culturales suscitan debates tan apasionados como el supuesto deterioro de una lengua frente a los cambios del habla cotidiana. Cada vez que irrumpen neologismos juveniles, giros regionales o préstamos del inglés, ciertos críticos vaticinan una pérdida irremediable de precisión y elegancia. Una mirada lingüística serena demuestra, en cambio, que todos los idiomas vivos se han transformado incesantemente desde sus orígenes más remotos. Lo que una generación juzga descuidado acaba integrándose con naturalidad en la norma culta de la siguiente cuando resulta expresivo y útil. La verdadera maestría lingüística no consiste en congelar el pasado, sino en dominar el registro adecuado según cada interlocutor y circunstancia.',
   },
   {
-    id: 'ct_c1_2', level: 'C1', title: 'Zufall und Erkenntnis in der Wissenschaft', topic: 'Science',
-    skip: ['Nobelpreis', 'Labor', 'Theorie', 'Hypothese'],
-    text: 'In der öffentlichen Wahrnehmung erscheint wissenschaftlicher Fortschritt meist als geradlinige Abfolge genialer Einfälle und streng geplanter Experimente. Tatsächlich verdanken sich bemerkenswert viele Durchbrüche einer unerwarteten Beobachtung, die den ursprünglichen Erwartungen der Forschenden geradezu widersprach. Entscheidend ist dabei keineswegs bloßes Glück, sondern die geistige Offenheit, eine scheinbare Störung als Hinweis auf einen bislang übersehenen Zusammenhang ernst zu nehmen. Wer zu starr an seiner Ausgangsthese festhält, übersieht womöglich genau jene Abweichung, die ein ganzes Forschungsfeld nachhaltig umzuwälzen vermag. Große Entdeckungen entstehen somit meist an der produktiven Schnittstelle zwischen methodischer Disziplin und geduldiger Aufmerksamkeit für das Unvorhergesehene.',
+    id: 'ct_c1_2', level: 'C1', title: 'El papel del asombro en la ciencia', topic: 'Science',
+    skip: ['laboratorio', 'teoría', 'hipótesis', 'Nobel'],
+    text: 'En el imaginario colectivo, el avance científico suele representarse como una sucesión lineal de hallazgos brillantes y experimentos impecablemente planificados. En la práctica, sin embargo, numerosos descubrimientos decisivos surgieron de una observación anómala que contradecía frontalmente las expectativas previas del investigador. Lo determinante no radica en el mero azar, sino en la apertura intelectual suficiente para tomar en serio una discrepancia aparente. Quien se aferra rígidamente a su hipótesis inicial corre el riesgo de descartar precisamente aquel indicio capaz de renovar toda una disciplina. Las grandes transformaciones del conocimiento nacen así en el cruce fértil entre rigor metodológico y atención genuina ante lo imprevisto.',
   },
   {
-    id: 'ct_c1_3', level: 'C1', title: 'Grenzen der Effizienz', topic: 'Philosophy',
-    skip: ['Optimierung', 'Ökonomie', 'Technik', 'Gesellschaft'],
-    text: 'Die moderne Arbeitswelt erhebt Effizienz häufig zum obersten Maßstab sämtlichen Handelns und strebt nach der restlosen Beseitigung jeglicher Reibungsverluste. Zweifellos haben kluge Verfahren den Alltag erleichtert und Ressourcen geschont, die früher unnötig verschwendet worden wären. Dennoch birgt die kompromisslose Verdichtung von Zeit und Leistung die Gefahr, dass gerade jene Spielräume verschwinden, in denen Kreativität und menschliches Vertrauen gedeihen. Ein beiläufiges Gespräch ohne festes Ziel wirkt in der reinen Kostenrechnung wie verlorene Zeit, bildet aber nicht selten die Grundlage tragfähiger Zusammenarbeit. Wer jedes Zögern als Mangel tilgt, verwechselt womöglich Geschwindigkeit mit Qualität und verarmt langfristig genau das, was er eigentlich stärken wollte.',
+    id: 'ct_c1_3', level: 'C1', title: 'Límites de la eficiencia', topic: 'Philosophy',
+    skip: ['economía', 'tiempo', 'trabajo', 'sociedad'],
+    text: 'La cultura laboral contemporánea erige la eficiencia en criterio supremo y persigue la eliminación metódica de cualquier pausa aparentemente improductiva. Resulta innegable que los procesos optimizados han aliviado tareas arduas y han permitido aprovechar recursos que antaño se malgastaban con facilidad. Con todo, la obsesión por comprimir cada minuto conlleva el peligro de asfixiar los espacios informales donde germinan la confianza mutua y la creatividad. Una conversación espontánea sin agenda definida puede parecer un derroche bajo la lógica contable, pero suele sostener los proyectos más duraderos. Confundir velocidad con profundidad empobrece, a la larga, precisamente aquello que se pretendía fortalecer.',
+  },
+
+  /* ---------- C2 (3 passages) ---------- */
+  {
+    id: 'ct_c2_1', level: 'C2', title: 'La memoria como relato', topic: 'Literature',
+    skip: ['literatura', 'crónica', 'América', 'historia'],
+    text: 'Lejos de constituir un archivo fiel e inalterable de lo acontecido, la memoria colectiva opera mediante constantes reescrituras dictadas por las urgencias del presente. Cada época rescata episodios otrora relegados al margen mientras silencia matices incómodos que amenazan la coherencia de su identidad heredada. En ese vaivén entre olvido y conmemoración, la literatura latinoamericana ha desempeñado una función insustituible al restituir voces omitidas por los discursos oficiales. Quien lee una crónica con oído atento advierte no solo lo que se narra, sino también los silencios que laten entre una frase y otra. Comprender una cultura exige, por ende, interrogar tanto sus monumentos como aquello que prefirió dejar fuera del encuadre.',
+  },
+  {
+    id: 'ct_c2_2', level: 'C2', title: 'Paradojas de la hiperconexión', topic: 'Culture',
+    skip: ['mundo', 'silencio', 'ciudad', 'época'],
+    text: 'Nunca había dispuesto la humanidad de tantos canales simultáneos para hacerse oír ni había resultado tan arduo sostener una escucha verdaderamente demorada. La inmediatez premia el dictamen tajante y relega el matiz, esa zona incierta donde suelen habitar las verdades más complejas de la convivencia. Frente al estrépito de opiniones que se relevan antes de madurar, cultivar la duda metódica adquiere un insospechado valor cívico. No se trata de evadir el compromiso ni de refugiarse en una equidistancia estéril, sino de resistir la tentación de la simplificación precipitada. Acaso el gesto más lúcido de nuestra época consista en devolverle al pensamiento la lentitud que merece.',
+  },
+  {
+    id: 'ct_c2_3', level: 'C2', title: 'La ironía y el matiz', topic: 'Rhetoric',
+    skip: ['ironía', 'lector', 'autor', 'palabra'],
+    text: 'Quien aspire a manejar el idioma con solvencia plena descubre pronto que el sentido literal apenas constituye la superficie del enunciado. La entonación, el diminutivo afectivo o una cortesía apenas exagerada bastan para invertir el propósito de una frase aparentemente inocua. De ahí que la ironía exija una complicidad tácita entre hablante y oyente, pues se desvanece en cuanto debe explicarse mediante rodeos innecesarios. En el ámbito hispanoamericano, esa ductilidad expresiva permite suavizar un desacuerdo o sugerir un reproche sin fracturar la armonía del vínculo. Dominar tales resortes equivale, en definitiva, a percibir la música subterránea que anima toda conversación humana.',
   },
 ];
 
-/* 36 unseen German sentences across Pienemann's 6 Processability Stages (3 Form A + 3 Form B per stage).
-   Syntax mustOrder tokens are written in talkForm/speechNorm lowercase so scoreEIT checks true German word order. */
+/* 42 unseen Latin American Spanish sentences across 7 acquisition stages (3 Form A + 3 Form B per stage). */
 const EIT_BANK = [
-  /* Stage 1 — SVO canonical (A1, 6–8 syllables) */
-  { id: 'eit_1a1', stage: 1, level: 'A1', form: 'A', syl: 7, de: 'Ich kaufe heute frisches Brot.', en: 'I am buying fresh bread today.', syntax: { kind: 'svo', mustOrder: ['ich', 'kaufe', 'brot'] } },
-  { id: 'eit_1a2', stage: 1, level: 'A1', form: 'A', syl: 7, de: 'Wir trinken morgens heißen Tee.', en: 'We drink hot tea in the morning.', syntax: { kind: 'svo', mustOrder: ['wir', 'trinken', 'tee'] } },
-  { id: 'eit_1a3', stage: 1, level: 'A1', form: 'A', syl: 8, de: 'Mein Bruder wohnt in einer Stadt.', en: 'My brother lives in a city.', syntax: { kind: 'svo', mustOrder: ['bruder', 'wohnt', 'stadt'] } },
-  { id: 'eit_1b1', stage: 1, level: 'A1', form: 'B', syl: 7, de: 'Sie liest gern eine Zeitung.', en: 'She likes reading a newspaper.', syntax: { kind: 'svo', mustOrder: ['sie', 'liest', 'zeitung'] } },
-  { id: 'eit_1b2', stage: 1, level: 'A1', form: 'B', syl: 7, de: 'Ich suche meinen blauen Stift.', en: 'I am looking for my blue pen.', syntax: { kind: 'svo', mustOrder: ['ich', 'suche', 'stift'] } },
-  { id: 'eit_1b3', stage: 1, level: 'A1', form: 'B', syl: 8, de: 'Die Kinder spielen auf der Wiese.', en: 'The children are playing on the lawn.', syntax: { kind: 'svo', mustOrder: ['kinder', 'spielen', 'wiese'] } },
+  /* Stage 1 — SVO + ser/estar formula (A1, 6–8 syllables) */
+  { id: 'eit_1a1', stage: 1, level: 'A1', form: 'A', syl: 7, es: 'Hoy compro pan en la esquina.', en: 'Today I buy bread on the corner.', syntax: { kind: 'svo', mustOrder: ['compro', 'pan', 'esquina'] } },
+  { id: 'eit_1a2', stage: 1, level: 'A1', form: 'A', syl: 8, es: 'Nosotros tomamos café caliente.', en: 'We drink hot coffee.', syntax: { kind: 'svo', mustOrder: ['tomamos', 'cafe', 'caliente'] } },
+  { id: 'eit_1a3', stage: 1, level: 'A1', form: 'A', syl: 8, es: 'Mi hermano vive en México.', en: 'My brother lives in Mexico.', syntax: { kind: 'svo', mustOrder: ['hermano', 'vive', 'mexico'] } },
+  { id: 'eit_1b1', stage: 1, level: 'A1', form: 'B', syl: 8, es: 'Ella lee un libro nuevo.', en: 'She reads a new book.', syntax: { kind: 'svo', mustOrder: ['lee', 'libro', 'nuevo'] } },
+  { id: 'eit_1b2', stage: 1, level: 'A1', form: 'B', syl: 8, es: 'Busco mi teléfono azul.', en: 'I am looking for my blue phone.', syntax: { kind: 'svo', mustOrder: ['busco', 'telefono', 'azul'] } },
+  { id: 'eit_1b3', stage: 1, level: 'A1', form: 'B', syl: 8, es: 'Los niños juegan en el parque.', en: 'The children play in the park.', syntax: { kind: 'svo', mustOrder: ['ninos', 'juegan', 'parque'] } },
 
-  /* Stage 2 — Fronted adverb + V2 inversion (A1, 8–10 syllables) */
-  { id: 'eit_2a1', stage: 2, level: 'A1', form: 'A', syl: 10, de: 'Morgen fahre ich mit dem Zug nach Köln.', en: 'Tomorrow I am going to Cologne by train.', syntax: { kind: 'v2', mustOrder: ['morgen', 'fahre', 'ich'] } },
-  { id: 'eit_2a2', stage: 2, level: 'A1', form: 'A', syl: 9, de: 'Heute Abend kochen wir zusammen.', en: 'This evening we are cooking together.', syntax: { kind: 'v2', mustOrder: ['abend', 'kochen', 'wir'] } },
-  { id: 'eit_2a3', stage: 2, level: 'A1', form: 'A', syl: 9, de: 'Dort drüben steht ein altes Haus.', en: 'Over there stands an old house.', syntax: { kind: 'v2', mustOrder: ['drueben', 'steht', 'haus'] } },
-  { id: 'eit_2b1', stage: 2, level: 'A1', form: 'B', syl: 9, de: 'Gestern war ich sehr lange müde.', en: 'Yesterday I was tired for a very long time.', syntax: { kind: 'v2', mustOrder: ['gestern', 'war', 'ich'] } },
-  { id: 'eit_2b2', stage: 2, level: 'A1', form: 'B', syl: 10, de: 'Am Sonntag besucht er seine Oma.', en: 'On Sunday he visits his grandma.', syntax: { kind: 'v2', mustOrder: ['sonntag', 'besucht', 'er'] } },
-  { id: 'eit_2b3', stage: 2, level: 'A1', form: 'B', syl: 9, de: 'Leider habe ich jetzt keine Zeit.', en: 'Unfortunately I have no time right now.', syntax: { kind: 'v2', mustOrder: ['leider', 'hab', 'ich'] } },
+  /* Stage 2 — Agreement, negation & ser/estar contrast (A1, 9–11 syllables) */
+  { id: 'eit_2a1', stage: 2, level: 'A1', form: 'A', syl: 10, es: 'No tengo tiempo hoy por la tarde.', en: 'I do not have time this afternoon.', syntax: { kind: 'neg', mustOrder: ['no', 'tengo', 'tiempo'] } },
+  { id: 'eit_2a2', stage: 2, level: 'A1', form: 'A', syl: 10, es: 'La sopa está fría y muy salada.', en: 'The soup is cold and very salty.', syntax: { kind: 'serestar', mustOrder: ['sopa', 'esta', 'fria'] } },
+  { id: 'eit_2a3', stage: 2, level: 'A1', form: 'A', syl: 10, es: 'Esas casas blancas son antiguas.', en: 'Those white houses are old.', syntax: { kind: 'agree', mustOrder: ['casas', 'blancas', 'son'] } },
+  { id: 'eit_2b1', stage: 2, level: 'A1', form: 'B', syl: 9, es: 'Nunca tomo leche por la noche.', en: 'I never drink milk at night.', syntax: { kind: 'neg', mustOrder: ['nunca', 'tomo', 'leche'] } },
+  { id: 'eit_2b2', stage: 2, level: 'A1', form: 'B', syl: 10, es: 'El baño está al fondo a la derecha.', en: 'The bathroom is at the back on the right.', syntax: { kind: 'serestar', mustOrder: ['baño', 'esta', 'derecha'] } },
+  { id: 'eit_2b3', stage: 2, level: 'A1', form: 'B', syl: 10, es: 'Mis amigas viven cerca del centro.', en: 'My friends live near downtown.', syntax: { kind: 'agree', mustOrder: ['amigas', 'viven', 'centro'] } },
 
-  /* Stage 3 — Verb bracket: modal / separable prefix / Perfekt (A2, 10–12 syllables) */
-  { id: 'eit_3a1', stage: 3, level: 'A2', form: 'A', syl: 11, de: 'Ich muss heute Abend noch das Fenster zumachen.', en: 'I still have to close the window tonight.', syntax: { kind: 'bracket', mustOrder: ['muss', 'fenster', 'zumachen'] } },
-  { id: 'eit_3a2', stage: 3, level: 'A2', form: 'A', syl: 11, de: 'Er ruft seine Schwester nach der Arbeit an.', en: 'He calls his sister after work.', syntax: { kind: 'bracket', mustOrder: ['ruft', 'schwester', 'an'] } },
-  { id: 'eit_3a3', stage: 3, level: 'A2', form: 'A', syl: 10, de: 'Wir haben einen langen Film gesehen.', en: 'We watched a long film.', syntax: { kind: 'bracket', mustOrder: ['haben', 'film', 'gesehen'] } },
-  { id: 'eit_3b1', stage: 3, level: 'A2', form: 'B', syl: 11, de: 'Sie will morgen früh mit dem Fahrrad losfahren.', en: 'She wants to set off by bike early tomorrow.', syntax: { kind: 'bracket', mustOrder: ['will', 'fahrrad', 'losfahren'] } },
-  { id: 'eit_3b2', stage: 3, level: 'A2', form: 'B', syl: 11, de: 'Ich kaufe am Freitag für die Party ein.', en: 'I am shopping for the party on Friday.', syntax: { kind: 'bracket', mustOrder: ['kauf', 'party', 'ein'] } },
-  { id: 'eit_3b3', stage: 3, level: 'A2', form: 'B', syl: 11, de: 'Er ist schon vor einer Stunde angekommen.', en: 'He already arrived an hour ago.', syntax: { kind: 'bracket', mustOrder: ['ist', 'stunde', 'angekommen'] } },
+  /* Stage 3 — gustar, ir a & personal a (A2, 10–12 syllables) */
+  { id: 'eit_3a1', stage: 3, level: 'A2', form: 'A', syl: 11, es: 'A mi mamá le encanta la música salsa.', en: 'My mom loves salsa music.', syntax: { kind: 'gustar', mustOrder: ['mama', 'le', 'encanta', 'salsa'] } },
+  { id: 'eit_3a2', stage: 3, level: 'A2', form: 'A', syl: 11, es: 'Mañana voy a visitar a mi abuela.', en: 'Tomorrow I am going to visit my grandma.', syntax: { kind: 'ir_a', mustOrder: ['voy', 'a', 'visitar', 'a', 'abuela'] } },
+  { id: 'eit_3a3', stage: 3, level: 'A2', form: 'A', syl: 11, es: 'No conozco a nadie en este edificio.', en: 'I do not know anyone in this building.', syntax: { kind: 'pers_a', mustOrder: ['conozco', 'a', 'nadie'] } },
+  { id: 'eit_3b1', stage: 3, level: 'A2', form: 'B', syl: 11, es: 'Me duelen las piernas después de correr.', en: 'My legs hurt after running.', syntax: { kind: 'gustar', mustOrder: ['me', 'duelen', 'piernas'] } },
+  { id: 'eit_3b2', stage: 3, level: 'A2', form: 'B', syl: 11, es: 'Vamos a cenar juntos el viernes.', en: 'We are going to have dinner together Friday.', syntax: { kind: 'ir_a', mustOrder: ['vamos', 'a', 'cenar', 'viernes'] } },
+  { id: 'eit_3b3', stage: 3, level: 'A2', form: 'B', syl: 11, es: 'Ayer vimos a Carlos en el mercado.', en: 'Yesterday we saw Carlos at the market.', syntax: { kind: 'pers_a', mustOrder: ['vimos', 'a', 'carlos'] } },
 
-  /* Stage 4 — V2 inversion + dative/accusative case under load (A2, 12–14 syllables) */
-  { id: 'eit_4a1', stage: 4, level: 'A2', form: 'A', syl: 13, de: 'Gestern hat mein Bruder dem alten Nachbarn geholfen.', en: 'Yesterday my brother helped the old neighbour.', syntax: { kind: 'v2case', mustOrder: ['gestern', 'hat', 'dem', 'geholfen'] } },
-  { id: 'eit_4a2', stage: 4, level: 'A2', form: 'A', syl: 13, de: 'Morgen bringt sie ihrem besten Freund das Buch zurück.', en: 'Tomorrow she brings the book back to her best friend.', syntax: { kind: 'v2case', mustOrder: ['morgen', 'bringt', 'sie', 'zurueck'] } },
-  { id: 'eit_4a3', stage: 4, level: 'A2', form: 'A', syl: 12, de: 'Nach dem Essen erklärt er mir die neue Regel.', en: 'After dinner he explains the new rule to me.', syntax: { kind: 'v2case', mustOrder: ['essen', 'erklaert', 'er', 'mir'] } },
-  { id: 'eit_4b1', stage: 4, level: 'A2', form: 'B', syl: 13, de: 'Heute zeigt die Lehrerin den Schülern einen Film.', en: 'Today the teacher shows the pupils a film.', syntax: { kind: 'v2case', mustOrder: ['heute', 'zeigt', 'den', 'einen'] } },
-  { id: 'eit_4b2', stage: 4, level: 'A2', form: 'B', syl: 13, de: 'Letzte Woche hat er mir seine Jacke geliehen.', en: 'Last week he lent me his jacket.', syntax: { kind: 'v2case', mustOrder: ['woche', 'hat', 'er', 'mir', 'geliehen'] } },
-  { id: 'eit_4b3', stage: 4, level: 'A2', form: 'B', syl: 12, de: 'Aus diesem Grund danken wir Ihnen ganz herzlich.', en: 'For this reason we thank you very warmly.', syntax: { kind: 'v2case', mustOrder: ['grund', 'danken', 'wir', 'ihnen'] } },
+  /* Stage 4 — Preterite vs Imperfect narrative control (A2–B1, 12–14 syllables) */
+  { id: 'eit_4a1', stage: 4, level: 'A2', form: 'A', syl: 13, es: 'Cuando era niño vivíamos cerca de la playa.', en: 'When I was a child we lived near the beach.', syntax: { kind: 'past', mustOrder: ['cuando', 'era', 'viviamos', 'playa'] } },
+  { id: 'eit_4a2', stage: 4, level: 'A2', form: 'A', syl: 13, es: 'Mientras cocinaba, sonó el teléfono dos veces.', en: 'While I was cooking, the phone rang twice.', syntax: { kind: 'past', mustOrder: ['mientras', 'cocinaba', 'sono', 'telefono'] } },
+  { id: 'eit_4a3', stage: 4, level: 'B1', form: 'A', syl: 13, es: 'Ayer no pude ir porque tenía mucha fiebre.', en: 'Yesterday I could not go because I had a high fever.', syntax: { kind: 'past', mustOrder: ['pude', 'porque', 'tenia', 'fiebre'] } },
+  { id: 'eit_4b1', stage: 4, level: 'A2', form: 'B', syl: 13, es: 'Antes iba al gimnasio todos los martes por la noche.', en: 'Before, I used to go to the gym every Tuesday night.', syntax: { kind: 'past', mustOrder: ['antes', 'iba', 'gimnasio', 'martes'] } },
+  { id: 'eit_4b2', stage: 4, level: 'A2', form: 'B', syl: 13, es: 'Llovía muy fuerte cuando salimos del cine.', en: 'It was raining very hard when we left the cinema.', syntax: { kind: 'past', mustOrder: ['llovia', 'cuando', 'salimos', 'cine'] } },
+  { id: 'eit_4b3', stage: 4, level: 'B1', form: 'B', syl: 13, es: 'Esa tarde supe la verdad sobre el viaje.', en: 'That afternoon I found out the truth about the trip.', syntax: { kind: 'past', mustOrder: ['supe', 'verdad', 'viaje'] } },
 
-  /* Stage 5 — Subordinate verb-final clauses (B1, 13–16 syllables) */
-  { id: 'eit_5a1', stage: 5, level: 'B1', form: 'A', syl: 15, de: 'Wir bleiben heute zu Hause, weil es seit dem Morgen regnet.', en: 'We are staying home today because it has been raining since morning.', syntax: { kind: 'sub', mustOrder: ['weil', 'morgen', 'regnet'] } },
-  { id: 'eit_5a2', stage: 5, level: 'B1', form: 'A', syl: 15, de: 'Ich hoffe sehr, dass du den frühen Zug noch erreichen kannst.', en: 'I really hope that you can still catch the early train.', syntax: { kind: 'sub', mustOrder: ['dass', 'zug', 'kannst'] } },
-  { id: 'eit_5a3', stage: 5, level: 'B1', form: 'A', syl: 14, de: 'Obwohl er müde war, hat er die Arbeit fertig gemacht.', en: 'Although he was tired, he finished the work.', syntax: { kind: 'sub', mustOrder: ['obwohl', 'muede', 'war'] } },
-  { id: 'eit_5b1', stage: 5, level: 'B1', form: 'B', syl: 14, de: 'Weißt du schon, ob unsere Freunde heute Abend kommen?', en: 'Do you already know whether our friends are coming tonight?', syntax: { kind: 'sub', mustOrder: ['ob', 'freunde', 'kommen'] } },
-  { id: 'eit_5b2', stage: 5, level: 'B1', form: 'B', syl: 15, de: 'Sie ruft mich an, sobald sie sicher am Bahnhof ankommt.', en: 'She will call me as soon as she arrives safely at the station.', syntax: { kind: 'sub', mustOrder: ['sobald', 'bahnhof', 'ankommt'] } },
-  { id: 'eit_5b3', stage: 5, level: 'B1', form: 'B', syl: 15, de: 'Wenn ich mehr Zeit hätte, würde ich jeden Tag kochen.', en: 'If I had more time, I would cook every day.', syntax: { kind: 'sub', mustOrder: ['wenn', 'zeit', 'haette'] } },
+  /* Stage 5 — Double pronouns (se lo), accidental se & por/para (B1, 13–15 syllables) */
+  { id: 'eit_5a1', stage: 5, level: 'B1', form: 'A', syl: 14, es: 'Ayer se me olvidaron las llaves encima de la mesa.', en: 'Yesterday I accidentally forgot my keys on the table.', syntax: { kind: 'se', mustOrder: ['se', 'me', 'olvidaron', 'llaves'] } },
+  { id: 'eit_5a2', stage: 5, level: 'B1', form: 'A', syl: 14, es: 'Si me prestas el libro, te lo devuelvo el lunes.', en: 'If you lend me the book, I will return it to you Monday.', syntax: { kind: 'clitic', mustOrder: ['te', 'lo', 'devuelvo'] } },
+  { id: 'eit_5a3', stage: 5, level: 'B1', form: 'A', syl: 14, es: 'Compré este regalo para mi hermana por su cumpleaños.', en: 'I bought this gift for my sister for her birthday.', syntax: { kind: 'porpara', mustOrder: ['para', 'hermana', 'por', 'cumpleanos'] } },
+  { id: 'eit_5b1', stage: 5, level: 'B1', form: 'B', syl: 14, es: 'No te preocupes, ya se lo expliqué a la profesora.', en: 'Do not worry, I already explained it to the teacher.', syntax: { kind: 'clitic', mustOrder: ['se', 'lo', 'explique'] } },
+  { id: 'eit_5b2', stage: 5, level: 'B1', form: 'B', syl: 14, es: 'Se le rompió el celular cuando bajaba del autobús.', en: 'Their phone accidentally broke while getting off the bus.', syntax: { kind: 'se', mustOrder: ['se', 'le', 'rompio', 'celular'] } },
+  { id: 'eit_5b3', stage: 5, level: 'B1', form: 'B', syl: 14, es: 'El informe tiene que estar listo para mañana sin falta.', en: 'The report has to be ready by tomorrow without fail.', syntax: { kind: 'porpara', mustOrder: ['listo', 'para', 'manana'] } },
 
-  /* Stage 6 — Relative clauses, passive, Konjunktiv II & complex frames (B2–C1, 16–20 syllables) */
-  { id: 'eit_6a1', stage: 6, level: 'B2', form: 'A', syl: 17, de: 'Der Mann, dem ich das Buch geliehen habe, hätte mich fast vergessen.', en: 'The man to whom I lent the book almost forgot me.', syntax: { kind: 'complex', mustOrder: ['dem', 'geliehen', 'habe', 'haette', 'vergessen'] } },
-  { id: 'eit_6a2', stage: 6, level: 'B2', form: 'A', syl: 17, de: 'Die neue Brücke konnte erst eröffnet werden, nachdem alle Tests bestanden waren.', en: 'The new bridge could only be opened after all tests had been passed.', syntax: { kind: 'complex', mustOrder: ['konnte', 'werden', 'nachdem', 'waren'] } },
-  { id: 'eit_6a3', stage: 6, level: 'C1', form: 'A', syl: 18, de: 'Er tut so, als ob er von dem ganzen Plan überhaupt nichts gewusst hätte.', en: 'He acts as if he had known nothing at all about the whole plan.', syntax: { kind: 'complex', mustOrder: ['als', 'ob', 'gewusst', 'haette'] } },
-  { id: 'eit_6b1', stage: 6, level: 'B2', form: 'B', syl: 17, de: 'Das Haus, das vor fünf Jahren gebaut worden ist, gehört meiner Tante.', en: 'The house that was built five years ago belongs to my aunt.', syntax: { kind: 'complex', mustOrder: ['das', 'gebaut', 'worden', 'ist', 'gehoert'] } },
-  { id: 'eit_6b2', stage: 6, level: 'B2', form: 'B', syl: 16, de: 'Trotz des starken Regens sind alle Gäste pünktlich zur Feier erschienen.', en: 'Despite the heavy rain all guests arrived punctually at the party.', syntax: { kind: 'complex', mustOrder: ['trotz', 'des', 'regens', 'sind', 'erschienen'] } },
-  { id: 'eit_6b3', stage: 6, level: 'C1', form: 'B', syl: 19, de: 'Je genauer man das Problem betrachtet, desto klarer wird die beste Lösung.', en: 'The more closely one examines the problem, the clearer the best solution becomes.', syntax: { kind: 'complex', mustOrder: ['je', 'betrachtet', 'desto', 'wird'] } },
+  /* Stage 6 — Present subjunctive in noun, adjective & adverb clauses (B1–B2, 15–17 syllables) */
+  { id: 'eit_6a1', stage: 6, level: 'B1', form: 'A', syl: 15, es: 'Espero que llegues bien y me avises en cuanto puedas.', en: 'I hope you arrive safely and let me know as soon as you can.', syntax: { kind: 'subj', mustOrder: ['espero', 'que', 'llegues', 'puedas'] } },
+  { id: 'eit_6a2', stage: 6, level: 'B2', form: 'A', syl: 16, es: 'Busco un departamento que tenga mucha luz y esté tranquilo.', en: 'I am looking for an apartment that has lots of light and is quiet.', syntax: { kind: 'subj', mustOrder: ['busco', 'que', 'tenga', 'este'] } },
+  { id: 'eit_6a3', stage: 6, level: 'B2', form: 'A', syl: 16, es: 'Te dejo la llave para que no esperes afuera si llueve.', en: 'I am leaving you the key so you do not wait outside if it rains.', syntax: { kind: 'subj', mustOrder: ['para', 'que', 'no', 'esperes'] } },
+  { id: 'eit_6b1', stage: 6, level: 'B1', form: 'B', syl: 15, es: 'No creo que podamos terminar todo antes de las cinco.', en: 'I do not think we can finish everything before five.', syntax: { kind: 'subj', mustOrder: ['no', 'creo', 'que', 'podamos'] } },
+  { id: 'eit_6b2', stage: 6, level: 'B2', form: 'B', syl: 16, es: 'Llámame apenas salgas de la reunión para coordinar.', en: 'Call me as soon as you leave the meeting to coordinate.', syntax: { kind: 'subj', mustOrder: ['apenas', 'salgas', 'coordinar'] } },
+  { id: 'eit_6b3', stage: 6, level: 'B2', form: 'B', syl: 16, es: 'No conozco a nadie que hable cuatro idiomas con fluidez.', en: 'I do not know anyone who speaks four languages fluently.', syntax: { kind: 'subj', mustOrder: ['nadie', 'que', 'hable', 'idiomas'] } },
+
+  /* Stage 7 — Imperfect subjunctive, counterfactual si & C1/C2 frames (B2–C2, 16–20 syllables) */
+  { id: 'eit_7a1', stage: 7, level: 'B2', form: 'A', syl: 17, es: 'Si tuviera más tiempo libre, aprendería a tocar la guitarra.', en: 'If I had more free time, I would learn to play the guitar.', syntax: { kind: 'complex', mustOrder: ['si', 'tuviera', 'aprenderia', 'guitarra'] } },
+  { id: 'eit_7a2', stage: 7, level: 'C1', form: 'A', syl: 19, es: 'Si hubiera sabido la verdad antes, no habría aceptado el trato.', en: 'If I had known the truth earlier, I would not have accepted the deal.', syntax: { kind: 'complex', mustOrder: ['hubiera', 'sabido', 'habria', 'aceptado'] } },
+  { id: 'eit_7a3', stage: 7, level: 'C2', form: 'A', syl: 19, es: 'Me habló con tanta calma como si no hubiera pasado absolutamente nada.', en: 'They spoke to me so calmly as if absolutely nothing had happened.', syntax: { kind: 'complex', mustOrder: ['como', 'si', 'hubiera', 'pasado'] } },
+  { id: 'eit_7b1', stage: 7, level: 'B2', form: 'B', syl: 17, es: 'Dudo mucho que ella hubiera dicho eso sin tener pruebas.', en: 'I seriously doubt she would have said that without having proof.', syntax: { kind: 'complex', mustOrder: ['dudo', 'que', 'hubiera', 'dicho'] } },
+  { id: 'eit_7b2', stage: 7, level: 'C1', form: 'B', syl: 18, es: 'Por más difícil que parezca, vale la pena intentarlo otra vez.', en: 'No matter how difficult it seems, it is worth trying again.', syntax: { kind: 'complex', mustOrder: ['por', 'mas', 'parezca', 'intentarlo'] } },
+  { id: 'eit_7b3', stage: 7, level: 'C2', form: 'B', syl: 19, es: 'Cueste lo que cueste, pienso terminar este proyecto antes del verano.', en: 'Whatever it takes, I plan to finish this project before summer.', syntax: { kind: 'complex', mustOrder: ['cueste', 'lo', 'que', 'cueste'] } },
 ];
 
-/* Maps every BENDS family in js/sentences.js to its Pienemann acquisition stage (1–6). */
+/* Maps every BENDS family in js/sentences.js to its Spanish SLA stage (1–7). */
 const BEND_STAGE = {
-  // Stage 1: SVO & basic questions
-  zeit: 1, kaffee: 1, hause: 1, wohnen: 1, woher: 1, hunger: 1, moegen: 1,
-  kosten: 1, brauchen: 1, wo: 1, gehts: 1, gibt: 1, lust: 1, finden: 1,
-  // Stage 2: Fronted adverb / V2 inversion
-  gern: 2, kalt: 2, gefallen: 2, fahren: 2, mehr: 2, besser: 2,
-  leid: 2, kennen: 2, wissen: 2, wollte: 2,
-  // Stage 3: Verb brackets (modals, separable prefixes, Perfekt)
-  koennen: 3, muessen: 3, wollen: 3, duerfen: 3, sollen: 3,
-  aufstehen: 3, anrufen: 3, mitbringen: 3, gegessen: 3, gemacht: 3,
-  verstehen: 3, vergessen: 3, passiert: 3, nie: 3,
-  // Stage 4: V2 + case / prepositional objects under load
-  bruder: 4, schreiben: 4, warten: 4, freuen: 4, legen: 4, jemand: 4,
-  reden: 4, erinnern: 4, gewoehnen: 4, bescheid: 4, hoeflich: 4, kommt: 4,
-  // Stage 5: Subordinate verb-final clauses
-  weil: 5, wenn: 5, dass: 5, ob: 5, als: 5, obwohl: 5, nachdem: 5, umzu: 5, ohnedass: 5,
-  // Stage 6: Relative clauses, passive, Konjunktiv & complex frames
-  der_typ: 6, wuerde: 6, haette: 6, werden: 6, lassen: 6, scheinen: 6,
-  jedesto: 6, erzaehlen: 6, sei: 6, alsob: 6, kaum: 6, genitiv: 6, paare: 6, partizip: 6,
+  // Stage 1: Core SVO, ser/estar basics, introductions
+  hola: 1, tiempo: 1, cafe: 1, casa: 1, vivir: 1, origen: 1, hambre: 1, donde: 1, precio: 1, querer: 1,
+  // Stage 2: Agreement, negation, questions, tener idioms
+  tener: 2, serestar: 2, hayestar: 2, nunca: 2, ropa: 2, clima: 2, saber: 2, mejor: 2,
+  // Stage 3: gustar, ir a, modals, personal a
+  gustar: 3, doler: 3, poder: 3, deber: 3, futuro_ir: 3, personal_a: 3, pedir: 3, falta: 3,
+  // Stage 4: Preterite, imperfect & aspect
+  ayer: 4, fui: 4, antes: 4, mientras: 4, supe: 4, hecho: 4, llevo: 4, acabo: 4,
+  // Stage 5: Clitics, double pronouns, accidental se, por/para
+  directo: 5, selo: 5, olvide: 5, porpara: 5, devenir: 5, voseo: 5,
+  // Stage 6: Present subjunctive & commands
+  imperativo: 6, espero: 6, ojala: 6, busco: 6, cuando: 6, paraque: 6,
+  // Stage 7: Imperfect subjunctive, si clauses, C1/C2 discourse
+  sitengo: 7, sitener: 7, sihubiera: 7, comosi: 7, aunque: 7, pormas: 7,
 };
 
-/* Everyday prompts for the 4/3/2 (90s -> 60s -> 45s) & Quick Retell fluency sprints. */
 const FLUENCY_PROMPTS = [
-  { id: 'fp_a1_1', level: 'A1', title: 'My morning', prompt: 'Describe your morning from waking up until lunch.', cues: ['zuerst', 'dann', 'danach'] },
-  { id: 'fp_a1_2', level: 'A1', title: 'My favourite room', prompt: 'Describe the room you are in or your favourite room at home.', cues: ['es gibt', 'auf dem Tisch', 'ich mag'] },
-  { id: 'fp_a1_3', level: 'A1', title: 'Food I love', prompt: 'Talk about what you like to eat and cook on a normal day.', cues: ['ich esse gern', 'zum Frühstück', 'lecker'] },
-  { id: 'fp_a2_1', level: 'A2', title: 'Last weekend', prompt: 'Tell someone what you did last weekend, step by step.', cues: ['am Samstag', 'mit einem Freund', 'danach'] },
-  { id: 'fp_a2_2', level: 'A2', title: 'A place I want to visit', prompt: 'Describe a city or country you want to visit and why.', cues: ['ich möchte', 'weil', 'dort gibt es'] },
-  { id: 'fp_a2_3', level: 'A2', title: 'My favourite hobby', prompt: 'Explain what you do in your free time and how you started.', cues: ['in meiner Freizeit', 'seit', 'deshalb'] },
-  { id: 'fp_b1_1', level: 'B1', title: 'A small problem solved', prompt: 'Tell a story about a small problem this week and how you solved it.', cues: ['plötzlich', 'obwohl', 'zum Glück'] },
-  { id: 'fp_b1_2', level: 'B1', title: 'Home office vs. office', prompt: 'Give your opinion on working from home versus in an office.', cues: ['einerseits', 'andererseits', 'ich finde'] },
-  { id: 'fp_b1_3', level: 'B1', title: 'How I learn German', prompt: 'Explain what helps you most when learning a new language.', cues: ['um … zu', 'regelmäßig', 'wichtig ist'] },
-  { id: 'fp_b2_1', level: 'B2', title: 'A habit I changed', prompt: 'Describe a habit you changed and how it affected your daily life.', cues: ['früher', 'inzwischen', 'dadurch'] },
-  { id: 'fp_b2_2', level: 'B2', title: 'Technology and focus', prompt: 'Discuss whether smartphones help or hurt concentration.', cues: ['trotz', 'allerdings', 'meiner Meinung nach'] },
-  { id: 'fp_b2_3', level: 'B2', title: 'Ideal city transport', prompt: 'Imagine how your city should improve public transport and cycling.', cues: ['man müsste', 'statt', 'langfristig'] },
-  { id: 'fp_c1_1', level: 'C1', title: 'A book or film idea', prompt: 'Summarise a film or book that changed how you see something.', cues: ['indem', 'bemerkenswert', 'letztlich'] },
-  { id: 'fp_c1_2', level: 'C1', title: 'Speed vs. quality', prompt: 'Argue when working slowly produces better results than efficiency.', cues: ['je … desto', 'hingegen', 'vorausgesetzt'] },
-  { id: 'fp_c1_3', level: 'C1', title: 'Language and culture', prompt: 'Reflect on a German phrase or concept that cannot be translated directly.', cues: ['während', 'gewissermaßen', 'abgesehen davon'] },
+  /* A1 */
+  { id: 'fl_a1_1', level: 'A1', title: 'Mi día típico', prompt: 'Describe what you do from morning to night in simple sentences.', cues: ['me levanto', 'desayuno', 'trabajo / estudio', 'por la noche'] },
+  { id: 'fl_a1_2', level: 'A1', title: 'Mi comida favorita', prompt: 'Talk about a dish you love, what ingredients it has, and when you eat it.', cues: ['me encanta', 'tiene', 'es muy rico', 'con mi familia'] },
+  { id: 'fl_a1_3', level: 'A1', title: 'Mi casa o barrio', prompt: 'Give a quick tour of where you live and what is nearby.', cues: ['vivo en', 'hay', 'está cerca de', 'me gusta'] },
+  /* A2 */
+  { id: 'fl_a2_1', level: 'A2', title: 'El fin de semana pasado', prompt: 'Tell what you did last Saturday and Sunday using the past tense.', cues: ['el sábado fui', 'comimos', 'fue divertido', 'después'] },
+  { id: 'fl_a2_2', level: 'A2', title: 'Un viaje inolvidable', prompt: 'Describe a trip you took: where you went, what you saw, and what happened.', cues: ['viajé a', 'hacía calor', 'me gustó mucho', 'saqué fotos'] },
+  { id: 'fl_a2_3', level: 'A2', title: 'Mis planes para el próximo mes', prompt: 'Explain three plans you have for the coming weeks.', cues: ['voy a', 'quiero', 'ojalá', 'con mis amigos'] },
+  /* B1 */
+  { id: 'fl_b1_1', level: 'B1', title: 'Cómo era mi infancia', prompt: 'Compare your childhood routine with your life today.', cues: ['antes solía', 'cuando era niño', 'en cambio ahora', 'recuerdo que'] },
+  { id: 'fl_b1_2', level: 'B1', title: 'Un pequeño problema que resolví', prompt: 'Tell a short story about something that went wrong (use se me...).', cues: ['se me olvidó', 'tuve que', 'por suerte', 'al final'] },
+  { id: 'fl_b1_3', level: 'B1', title: 'Cómo aprendo español', prompt: 'Explain what works best for you when learning a language and why.', cues: ['llevo estudiando', 'lo que más me ayuda', 'espero que', 'sin embargo'] },
+  /* B2 */
+  { id: 'fl_b2_1', level: 'B2', title: '¿Vivir en la ciudad o en el campo?', prompt: 'Weigh the pros and cons of urban vs rural life and pick one.', cues: ['por un lado', 'por otro lado', 'si pudiera elegir', 'a pesar de que'] },
+  { id: 'fl_b2_2', level: 'B2', title: 'Las redes sociales y el tiempo', prompt: 'Discuss how social media affects attention and relationships today.', cues: ['dudo que', 'en lugar de', 'siempre y cuando', 'en definitiva'] },
+  { id: 'fl_b2_3', level: 'B2', title: 'Un consejo para mi yo del pasado', prompt: 'Imagine speaking to yourself five years ago and give advice.', cues: ['si hubiera sabido', 'te diría que', 'no te preocupes', 'vale la pena'] },
+  /* C1 */
+  { id: 'fl_c1_1', level: 'C1', title: 'La riqueza de los acentos', prompt: 'Argue why regional variety strengthens Spanish rather than weakening it.', cues: ['si bien', 'no obstante', 'dado que', 'cabe destacar'] },
+  { id: 'fl_c1_2', level: 'C1', title: '¿Eficiencia o descanso?', prompt: 'Critique modern productivity culture with a nuanced counterpoint.', cues: ['por más que', 'en última instancia', 'a decir verdad', 'lejos de'] },
+  { id: 'fl_c1_3', level: 'C1', title: 'La inteligencia artificial y el idioma', prompt: 'Evaluate whether translation tools diminish or enrich learning languages.', cues: ['aun cuando', 'resulta innegable', 'dudo mucho que', 'en aras de'] },
+  /* C2 */
+  { id: 'fl_c2_1', level: 'C2', title: 'Memoria, literatura y territorio', prompt: 'Reflect on how literature preserves voices left out of official history.', cues: ['cueste lo que cueste', 'como si', 'no deja de', 'por ende'] },
+  { id: 'fl_c2_2', level: 'C2', title: 'El arte del matiz y la cortesía', prompt: 'Analyze how diminutives, humor, and indirection shape LatAm politeness.', cues: ['huelga decir', 'diría que', 'bien podría ser', 'sea como sea'] },
+  { id: 'fl_c2_3', level: 'C2', title: 'Un desacuerdo diplomático', prompt: 'Deliver a calm, persuasive rebuttal without alienating your listener.', cues: ['comprendo que', 'no es que... sino que', 'cabría pensar', 'con todo'] },
 ];
 
-/* Curated external native-audio listening links for the Progress 4-Strand Input logger. */
 const NATIVE_AUDIO_LINKS = [
-  { level: 'A1', name: 'DW Nicos Weg (A1)', note: 'Real German story video course with slow, clear dialogue.', url: 'https://learngerman.dw.com/de/nicos-weg/c-36519687' },
-  { level: 'A2', name: 'Slow German (Annika Rubens)', note: 'Short cultural episodes at clear, natural speed.', url: 'https://slowgerman.com/' },
-  { level: 'A2', name: 'Easy German (YouTube & Podcast)', note: 'Street interviews & real talk — use German subtitles only.', url: 'https://www.easygerman.org/podcast' },
-  { level: 'B1', name: 'Tagesschau in Einfacher Sprache', note: 'Daily German news spoken clearly with simple sentences.', url: 'https://www.tagesschau.de/inland/einfache-sprache' },
-  { level: 'B2', name: 'Deutschlandfunk Kultur', note: 'Full-speed native radio reports, essays, and interviews.', url: 'https://www.deutschlandfunkkultur.de/' },
+  { level: 'A0–A2', name: 'Dreaming Spanish (Superbeginner → Intermediate)', url: 'https://www.dreamingspanish.com/', note: 'Comprehensible Latin American & Spanish video input graded by hours.' },
+  { level: 'A2–B1', name: 'Español con Juan / Why Not Spanish?', url: 'https://www.youtube.com/@WhyNotSpanish', note: 'Clear, lively Colombian Spanish conversation and cultural stories.' },
+  { level: 'B1–B2', name: 'Duolingo Spanish Podcast', url: 'https://podcast.duolingo.com/spanish', note: 'True stories from across Latin America at natural, clear speed.' },
+  { level: 'B2–C1', name: 'Radio Ambulante (NPR)', url: 'https://radioambulante.org/', note: 'Award-winning narrative journalism in accents from every LatAm country.' },
+  { level: 'B2–C2', name: 'El Hilo', url: 'https://elhilo.audio/', note: 'Weekly Latin American news deep-dives with rich C1–C2 vocabulary.' },
+  { level: 'C1–C2', name: 'Cheleando con Mextalki / Cracks Podcast', url: 'https://www.mextalki.com/', note: 'Unfiltered natural Mexican Spanish, idioms, humor, and debate.' },
 ];

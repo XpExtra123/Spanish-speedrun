@@ -1,12 +1,12 @@
 {
-  "name": "German Speedrun",
-  "short_name": "Speedrun",
-  "description": "Learn German from A1 to C1 by spotting patterns.",
+  "name": "Camino Español",
+  "short_name": "Camino ES",
+  "description": "Learn Latin American Spanish from zero (A0) to C2 mastery: sounds, cognates, grammar patterns, regional slang, graded stories, literature, live verb & pronoun labs, and woodblock prints.",
   "start_url": "/#play",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#1c1a3b",
-  "theme_color": "#1c1a3b",
+  "background_color": "#1b1c36",
+  "theme_color": "#1b1c36",
   "icons": [
     {
       "src": "favicon.svg",

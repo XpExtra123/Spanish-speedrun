@@ -1,42 +1,52 @@
-// Turns content into cards & provides grammar labs. No DOM in here, so test/check.js can run it in Node.
-// A card: { key, src, kind: 'pick'|'type'|'build'|'fix', ask, q, sub, opts, a, full, en, ev, say, g, why, dir }
-// dir says which way a translation card goes: 'de-en', 'en-de', 'de-no' (German to a number) or 'no-de'. Cards that stay in German have none.
-const ART = { r: 'der', e: 'die', s: 'das' };
+// Core Spanish engine for Camino Español (Latin American Spanish, A0–C2). DOM-free, runs in Node (test/check.js).
+// Card shape: { key, src, kind: 'pick'|'type'|'build'|'fix'|'speak', ask, q, sub, opts, a, full, en, ev, say, g, why, dir }
+const ART = { m: 'el', f: 'la', fa: 'el', mf: 'el/la' };
+const ART_PL = { m: 'los', f: 'las', fa: 'las', mf: 'los/las' };
+const LEVEL_ORDER = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const LEVEL_IDX = Object.fromEntries(LEVEL_ORDER.map((l, i) => [l, i]));
+const WORD_GATE_RATIO = 0.35, WORD_GATE_CAP = 110;
+const SHIFT_IDS = new Set(['sn1', 'sn2', 'sn3', 'sn4', 'sn5', 'sn6', 'cg1', 'cg2', 'cg3', 'cg4', 'cg5', 'cg6']);
+const isShift = p => !!p && SHIFT_IDS.has(p.id);
+const decoderDone = state => [...SHIFT_IDS].filter(id => state?.p?.[id]?.c).length >= 4;
+
 const rnd = n => Math.floor(Math.random() * n);
 const any = a => a[rnd(a.length)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uniq = a => [...new Set(a)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-/* Marks in the lesson texts: *German or the part to notice*, **important**, ~~wrong, never say this~~ */
 const hl = s => esc(s).replace(/~~(.+?)~~/g, '<s>$1</s>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<mark>$1</mark>');
-const bare = s => s.replace(/\*/g, '');
+const bare = s => String(s || '').replace(/\*/g, '');
 const spoken = s => bare(s).replace(/·/g, '').replace(/\(.*?\)/g, '').trim();
 const few = (right, decoys, n = 4) => shuffle([right, ...shuffle(uniq(decoys).filter(d => d && d !== right)).slice(0, n - 1)]);
-const ABC = (a, b) => a.localeCompare(b, 'de');
+const ABC = (a, b) => a.localeCompare(b, 'es');
 
-/* ---------- Story voices: a man's or woman's German voice if the device has one, otherwise the usual voice pitched to suit ---------- */
+/* ---------- Story & chat voices: prioritize Latin American Spanish voices ---------- */
 const VOICE_SEX = {
-  f: /\b(google deutsch|female|katja|amala|seraphina|hedda|anna|petra|helena|ingrid|leni|elke|gisela|klarissa|louisa|maja|tanja|flo|sandy|shelley)/i,
-  m: /\b(male|conrad|killian|florian|stefan|markus|yannick|martin|viktor|christoph|bernd|kasper|klaus|ralf|jonas|jan|reed|eddy|rocko)\b/i,
+  f: /\b(paulina|sabina|dalia|paloma|elena|camila|sofía|sofia|mónica|monica|valeria|salomé|salome|lupe|penélope|penelope|lucía|lucia|esperanza|carmen|conchita|mia|laura|female|google español|angelica|jimena|larissa|beatriz|catalina|marisol|renata)/i,
+  m: /\b(jorge|diego|carlos|mateo|andrés|andres|gonzalo|alonso|miguel|juan|enrique|pablo|tomás|tomas|raúl|raul|rodrigo|emilio|lorenzo|santiago|male|gerardo|álvaro|alvaro|pedro|ernesto|sebastián|sebastian|tomas)/i,
 };
 const voiceSex = v => VOICE_SEX.m.test(v.name) ? 'm' : VOICE_SEX.f.test(v.name) ? 'f' : '';
+const LATAM_LOCALE = /^es[-_](MX|CO|AR|CL|PE|US|419|PR|VE|EC|UY|GT|CR|PA|DO|BO|PY|SV|HN|NI|CU)/i;
 function castVoice(sex, voices, main) {
   if (!main || voiceSex(main) === sex) return { voice: main, pitch: 1 };
-  const score = v => (/natural|premium|enhanced|google/i.test(v.name) ? 4 : 0) + (/^de[-_]DE/i.test(v.lang) ? 2 : 0) - (/\b(flo|sandy|shelley|reed|eddy|rocko)\b/i.test(v.name) ? 1 : 0);
+  const score = v => (/natural|premium|enhanced|google/i.test(v.name) ? 4 : 0) + (LATAM_LOCALE.test(v.lang) ? 3 : /^es/i.test(v.lang) ? 1 : 0);
   const fit = voices.filter(v => voiceSex(v) === sex).sort((a, b) => score(b) - score(a))[0];
   if (fit) return { voice: fit, pitch: 1 };
   const known = voiceSex(main);
-  return { voice: main, pitch: sex === 'm' ? (known ? .7 : .75) : (known ? 1.35 : 1.1) };
+  return { voice: main, pitch: sex === 'm' ? (known ? .72 : .78) : (known ? 1.32 : 1.12) };
 }
 
-/* ---------- Typed answers: ae/oe/ue count as umlauts, missing umlaut or 1-char typo passes with a nudge ---------- */
-const cleanText = s => bare(s).toLowerCase().replace(/[.,!?;:·]/g, ' ').replace(/\s+/g, ' ').trim();
-const norm = s => cleanText(s).replace(/^(der|die|das|sich) (?=.)/, '');
-const longRaw = s => cleanText(s).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
-const longForm = s => norm(s).replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
-const foldRaw = s => longRaw(s).replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
-const fold = s => longForm(s).replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
-const needsArt = accepted => accepted.some(a => /^(der|die|das|den|dem|des|ein\w*|mein\w*|kein\w*) /i.test(bare(String(a || '')).trim()));
+/* ---------- Typed answer grading (accents, ñ vs n, articles, typos) ---------- */
+const cleanText = s => bare(s).toLowerCase().replace(/[¿¡.,!?;:·"“”«»()]/g, ' ').replace(/\s+/g, ' ').trim();
+const norm = s => cleanText(s).replace(/^(el|la|los|las|el\/la) (?=.)/, '');
+const stripVowels = s => s.replace(/á/g, 'a').replace(/é/g, 'e').replace(/í/g, 'i').replace(/ó/g, 'o').replace(/ú/g, 'u').replace(/ü/g, 'u');
+const longRaw = s => cleanText(s);
+const longForm = s => norm(s);
+const foldRaw = s => stripVowels(cleanText(s));
+const fold = s => stripVowels(norm(s));
+const foldAll = s => foldRaw(s).replace(/ñ/g, 'n');
+const needsArt = accepted => accepted.some(a => /^(el|la|los|las|un|una|unos|unas) /i.test(bare(String(a || '')).trim()));
+
 function levenshtein(a, b) {
   const m = a.length, n = b.length;
   if (!m) return n;
@@ -44,56 +54,58 @@ function levenshtein(a, b) {
   let prev = Array.from({ length: n + 1 }, (_, i) => i), cur = new Array(n + 1);
   for (let i = 1; i <= m; i++) {
     cur[0] = i;
-    for (let j = 1; j <= n; j++) {
-      cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] : 1 + Math.min(prev[j - 1], prev[j], cur[j - 1]);
-    }
+    for (let j = 1; j <= n; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] : 1 + Math.min(prev[j - 1], prev[j], cur[j - 1]);
     [prev, cur] = [cur, prev];
   }
   return prev[n];
 }
-/* Whole sentences you make yourself. Spoken and written forms are the same thing (hab, habe; geht's, geht es; was, etwas),
-   a slip of the finger passes, but a wrong ending is a wrong ending: that is what the exercise is about. */
-const TALK_WORDS = { etwas: 'was', gerne: 'gern', alleine: 'allein', selber: 'selbst', drauf: 'darauf', drueber: 'darueber', nen: 'einen', ne: 'eine', aufs: 'auf das', ans: 'an das', ins: 'in das' };
-function talkForm(s, loose = true) {
-  const t = longRaw(String(s).replace(/[’`´]/g, "'")).replace(/'(?=s\b)/g, '').replace(/['"„“”…–-]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
-  if (!loose) return t.join(' ');
-  const out = t.map(w => TALK_WORDS[w] || w.replace(/^(geht|gibt|hab|hat|wird|war|mach|kann|soll|wenn|sag|er|ich)s$/, '$1 es')).join(' ').split(' ');
-  return out.map((w, i) => w.length > 3 && w.endsWith('e') && (out[i - 1] === 'ich' || out[i + 1] === 'ich') ? w.slice(0, -1) : w).join(' ');
+
+function talkForm(s) {
+  return longRaw(String(s).replace(/[’`´]/g, "'")).replace(/['"–-]/g, ' ').replace(/\s+/g, ' ').trim();
 }
-const ENDING_WORD = /^((d|m|s|k)?ein(e[mnrs]?)?|d(er|ie|as|en|em|es)|(uns|eu)e?re?[mnrs]?|ihre?[mnrs]?|ihn(en)?|ihm|(m|d|s)ich|(m|d)ir|(wel|die|je)(che)?s?e?[rnms]?)$/;
 function judgeSent(typed, accepted, card) {
-  const loose = card.talk !== false, t = talkForm(typed, loose), forms = accepted.map(a => talkForm(a, loose)), flat = s => s.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+  const t = talkForm(typed), forms = accepted.map(a => talkForm(a));
   if (!t) return 'wrong';
   if (forms.includes(t)) return 'right';
-  if (forms.some(a => flat(a) === flat(t))) return 'umlaut';
-  const raw = cleanText(typed).split(' '), a = t.split(' ');
-  const slip = (x, y, i) => x === y || (y.length >= 4 && levenshtein(x, y) <= 1 && !ENDING_WORD.test(x) && !(a.length === raw.length && lookupWord(/^[A-ZÄÖÜ]/.test(y) ? x[0].toUpperCase() + x.slice(1) : raw[i])));
-  return forms.some(f => { const b = f.split(' '); return b.length === a.length && b.every((y, i) => slip(a[i], y, i)) && b.filter((y, i) => y !== a[i]).length <= Math.max(1, Math.floor(b.length / 5)); }) ? 'typo' : 'wrong';
+  if (card?.exactAccent) return 'wrong';
+  const ft = stripVowels(t);
+  if (forms.some(a => stripVowels(a) === ft)) return 'accent';
+  if (forms.some(a => a.replace(/ñ/g, 'n') === t.replace(/ñ/g, 'n'))) return 'tilde-n';
+  if (forms.some(a => stripVowels(a).replace(/ñ/g, 'n') === ft.replace(/ñ/g, 'n'))) return 'tilde-n';
+  const a = ft.split(' ');
+  const slip = (x, y) => x === y || (y.length >= 5 && levenshtein(x, y) <= 1);
+  return forms.some(f => { const b = stripVowels(f).split(' '); return b.length === a.length && b.every((y, i) => slip(a[i], y)) && b.filter((y, i) => y !== a[i]).length <= Math.max(1, Math.floor(b.length / 5)); }) ? 'typo' : 'wrong';
 }
+
 function judge(typed, accepted, card = null) {
   if (card?.src?.t === 's') return judgeSent(typed, accepted, card);
   const keep = needsArt(accepted), lf = keep ? longRaw : longForm, fl = keep ? foldRaw : fold;
-  if (!keep && card?.g && ART[card.g]) {
-    const m = cleanText(typed).match(/^(der|die|das)\s+(.+)$/);
-    if (m && m[1] !== ART[card.g]) return 'wrong-art';
+  const expectArt = card?.g && ART[card.g] && card.g !== 'mf' ? ART[card.g] : '';
+  if (!keep && expectArt) {
+    const m = cleanText(typed).match(/^(el|la|los|las)\s+(.+)$/);
+    if (m && m[1] !== expectArt) return 'wrong-art';
   }
   const lt = lf(typed);
   if (!lt) return 'wrong';
   if (accepted.some(a => lf(a) === lt)) return 'right';
-  if (card?.src?.t === 'p' && card.opts?.some(o => lf(String(o)) === lt)) return 'wrong'; // one of the traps on this very card is no slip: Garten for Gärten
+  if (card?.exactAccent) return 'wrong';
+  if (card?.src?.t === 'p' && card.opts?.some(o => lf(String(o)) === lt)) return 'wrong';
   const ft = fl(typed);
-  if (accepted.some(a => fl(a) === ft)) return 'umlaut';
+  if (accepted.some(a => fl(a) === ft)) return 'accent';
+  if (accepted.some(a => fl(a).replace(/ñ/g, 'n') === ft.replace(/ñ/g, 'n'))) return 'tilde-n';
   if (card?.needArt) {
-    const [, art = '', noun = ''] = cleanText(typed).match(/^(\S+) (.+)$/) || [], close = a => { const n = foldRaw(a.replace(/^\S+ /, '')); return levenshtein(foldRaw(noun), n) <= (n.length >= 5 ? 1 : 0); };
+    const [, art = '', noun = ''] = cleanText(typed).match(/^(\S+) (.+)$/) || [];
+    const close = a => { const n = foldRaw(a.replace(/^\S+ /, '')); return levenshtein(foldRaw(noun), n) <= (n.length >= 5 ? 1 : 0); };
     if (noun && accepted.some(a => close(a) && cleanText(a).split(' ')[0] !== art) && !accepted.some(a => close(a) && cleanText(a).split(' ')[0] === art)) return 'wrong-art';
   }
   const room = card?.sent ? Math.max(1, Math.floor(lt.length / 15)) : 1;
   const near = lt.length >= 5 && accepted.find(a => { const la = lf(a); return la.length >= 5 && levenshtein(lt, la) <= room; });
-  if (near) return isFormSlip(typed, near, card?.src?.t === 'p') ? 'wrong' : 'typo'; // kein for keine is grammar, not spelling (js/fixes.js)
+  if (near) return (typeof isFormSlip === 'function' && isFormSlip(typed, near, card?.src?.t === 'p')) ? 'wrong' : 'typo';
   return 'wrong';
 }
+
 function speechNorm(s) {
-  return cleanText(String(s || '')).replace(/\b\d+\b/g, m => { const n = +m; return n >= 0 && n <= 1000 ? numDE(n) : m; });
+  return cleanText(String(s || '')).replace(/\b\d+\b/g, m => { const n = +m; return n >= 0 && n <= 1000 ? numES(n) : m; });
 }
 function lcsLen(a, b, fuzzy = false) {
   const m = a.length, n = b.length;
@@ -102,9 +114,7 @@ function lcsLen(a, b, fuzzy = false) {
   const eqTok = (x, y) => x === y || (fuzzy && y.length >= 5 && levenshtein(x, y) <= 1);
   for (let i = 1; i <= m; i++) {
     cur[0] = 0;
-    for (let j = 1; j <= n; j++) {
-      cur[j] = eqTok(a[i - 1], b[j - 1]) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
-    }
+    for (let j = 1; j <= n; j++) cur[j] = eqTok(a[i - 1], b[j - 1]) ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
     [prev, cur] = [cur, prev];
   }
   return prev[n];
@@ -113,1078 +123,658 @@ function judgeSpeech(transcripts, accepted, card = null) {
   const list = (Array.isArray(transcripts) ? transcripts : [transcripts]).filter(Boolean);
   if (!list.length) return { ok: false, best: '' };
   const acc = (Array.isArray(accepted) ? accepted : [accepted]).filter(Boolean);
-  const must = card?.src?.t === 's' ? [...String(card.full || '').matchAll(/\*(.+?)\*/g)].flatMap(m => fold(speechNorm(m[1])).split(' ')).filter(Boolean) : []; // the part that was meant to change has to be heard
   for (const raw of list) {
     const t = speechNorm(raw);
     if (!t) continue;
     const j = judge(t, acc, card);
-    if (j === 'right' || j === 'umlaut' || j === 'typo') return { ok: true, best: raw.trim() };
-    const tToks = fold(t).split(' ').filter(Boolean);
-    const tSorted = [...tToks].sort().join(' ');
+    if (j === 'right' || j === 'accent' || j === 'tilde-n' || j === 'typo') return { ok: true, best: raw.trim() };
+    const tToks = foldAll(t).split(' ').filter(Boolean);
     for (const a of acc) {
       const aNorm = speechNorm(a);
-      if (fold(t) === fold(aNorm) || foldRaw(t) === foldRaw(aNorm)) return { ok: true, best: raw.trim() };
-      const aToks = fold(aNorm).split(' ').filter(Boolean);
-      if (must.length >= 2 ? lcsLen(tToks, must) < must.length : must.some(w => !tToks.includes(w))) continue;
+      if (foldAll(t) === foldAll(aNorm)) return { ok: true, best: raw.trim() };
+      const aToks = foldAll(aNorm).split(' ').filter(Boolean);
       if (aToks.length >= 2) {
-        // Reject exact-multiset word-order swaps (e.g. "Morgen ich fahre" vs "Morgen fahre ich")
-        if (tToks.length === aToks.length && tSorted === [...aToks].sort().join(' ') && tToks.join(' ') !== aToks.join(' ')) continue;
-        if (tToks.length > Math.ceil(aToks.length * 1.35)) continue;
+        if (tToks.length > Math.ceil(aToks.length * 1.4)) continue;
         const lcs = lcsLen(tToks, aToks, true);
-        if (aToks.length <= 3) {
-          if (lcs === aToks.length) return { ok: true, best: raw.trim() };
-        } else if (lcs / aToks.length >= 0.85) {
-          return { ok: true, best: raw.trim() };
-        }
-      } else if (aToks.length === 1 && tToks.includes(aToks[0])) {
-        return { ok: true, best: raw.trim() };
-      }
+        if (aToks.length <= 3 ? lcs === aToks.length : lcs / aToks.length >= 0.85) return { ok: true, best: raw.trim() };
+      } else if (aToks.length === 1 && tToks.includes(aToks[0])) return { ok: true, best: raw.trim() };
     }
   }
   return { ok: false, best: list[0]?.trim() || '' };
 }
-/* A noun is learned with its article, so a bare noun is sent back once instead of being marked */
-const articleMissing = (typed, card) => !!card?.needArt && !/^\s*(der|die|das|den|dem|des)\s+\S/i.test(typed);
+const articleMissing = (typed, card) => !!card?.needArt && !/^\s*(el|la|los|las|un|una)\s+\S/i.test(typed);
 function typingNudge(typed, accepted, card) {
   const j = judge(typed, accepted, card);
   if (j === 'wrong-art') {
     const ft = fold(typed), lt = longForm(typed);
     const wordOk = accepted.some(a => longForm(a) === lt || fold(a) === ft);
-    return wordOk
-      ? `Right word, wrong article. It is ${ART[card.g]} ${bare(accepted[0]).replace(/^(der|die|das) /, '')}.`
-      : `Watch the article (${ART[card.g]}) and spelling.`;
+    return wordOk ? `Right word, wrong article. It is ${bare(accepted[0])}.` : `Watch the article (${ART[card.g] || 'el/la'}) and spelling.`;
   }
-  if (j === 'umlaut') return 'Right! Mind the umlaut.';
+  if (j === 'accent') return 'Right! Mind the written accent (tilde).';
+  if (j === 'tilde-n') return 'Close! Watch the ñ (n and ñ are different letters).';
   if (j === 'typo') return 'Close! Watch the spelling.';
-  if (j === 'right') {
-    const isNoun = (card?.g && card.g !== 'p') || /^(der|die|das) [A-ZÄÖÜ]/.test(bare(card?.full || ''));
-    if (isNoun && !needsArt(accepted)) {
-      const cleaned = bare(String(typed || '')).trim().replace(/^(der|die|das)\s+/i, '');
-      const hasCapAns = accepted.some(a => /^[A-ZÄÖÜ]/.test(bare(String(a || '')).trim().replace(/^(der|die|das)\s+/i, '')));
-      if (hasCapAns && /^[a-zäöü]/.test(cleaned)) return 'Right! Remember German nouns are capitalized.';
-    }
-    return '';
-  }
-  if (card?.src?.t === 's' || card?.sent) return ''; // a whole sentence: the reason under it says more than its first letters
+  if (j === 'wrong' && card?.exactAccent && foldRaw(typed) === foldRaw(accepted[0] || '')) return 'Check the accent mark — it changes the stress or meaning!';
+  if (j === 'right' || card?.src?.t === 's' || card?.sent) return '';
   const lf = needsArt(accepted) ? longRaw : longForm, lt = lf(typed);
-  if (lt.length >= 4) {
-    const stemMatch = accepted.some(a => {
-      const la = lf(a);
-      let k = 0;
-      while (k < lt.length && k < la.length && lt[k] === la[k]) k++;
-      return k >= 3 && k >= Math.min(4, Math.floor(la.length * 0.6));
-    });
-    if (stemMatch) return 'Right stem — check the ending!';
-  }
+  if (lt.length >= 4 && accepted.some(a => { const la = lf(a); let k = 0; while (k < lt.length && k < la.length && lt[k] === la[k]) k++; return k >= 3 && k >= Math.floor(la.length * 0.6); })) return 'Right stem — check the ending!';
   return '';
 }
 
-/* ---------- Parsing ---------- */
-function parseLine(l) {
+/* ---------- Pattern parsing ---------- */
+function parseLine(l, isGenderPat = false) {
   if (l[0] === '!') {
     const [wrong, right, why = '', en = '', decoys = ''] = l.slice(1).trim().split('|');
-    return {
-      k: 'fix',
-      wrong: wrong.trim(),
-      right: right.trim(),
-      why: why.trim(),
-      en: en.trim(),
-      decoys: decoys ? decoys.split('/').map(s => s.trim()).filter(Boolean) : [],
-    };
+    return { k: 'fix', wrong: wrong.trim(), right: right.trim(), why: why.trim(), en: en.trim(), decoys: decoys ? decoys.split('/').map(s => s.trim()).filter(Boolean) : [] };
   }
   if (l[0] === '>') {
-    const [de, en, ...alt] = l.slice(1).trim().split('|');
-    return { k: 'build', de, en, alt };
+    const [es, en, ...alt] = l.slice(1).trim().split('|');
+    return { k: 'build', es, en, alt };
   }
-  const mg = l.match(/^([res]) ([^|]+)\|([^|]+)(?:\|(.+))?$/);
-  if (mg) return { k: 'gender', g: mg[1], de: mg[2], en: mg[3], why: mg[4] || '' };
-  const parts = l.split('|');
-  const de = parts[0], en = parts[1] || '', why = parts[2] || '';
-  if (de.includes('[')) return { k: 'gap', de, en, why };
-  if (de.includes(' = ')) {
-    const [left, right] = de.split(' = '), [a, ...no] = right.split(' / ');
+  if (isGenderPat) {
+    const mg = l.match(/^([mfa]) ([^|]+)\|([^|]+)(?:\|(.+))?$/);
+    if (mg) return { k: 'gender', g: mg[1], es: mg[2], en: mg[3], why: mg[4] || '' };
+  }
+  const parts = l.split('|'), es = parts[0], en = parts[1] || '', why = parts[2] || '';
+  if (es.includes('[')) return { k: 'gap', es, en, why };
+  if (es.includes(' = ')) {
+    const [left, right] = es.split(' = '), [a, ...no] = right.split(' / ');
     return { k: 'eq', left, a, no, en, why };
   }
-  return { k: 'map', de, en, why };
+  return { k: 'map', es, en, why };
 }
 const PAT = {};
-for (const p of PATTERNS) { PAT[p.id] = p; p.items = p.lines.map(parseLine); }
+for (const p of PATTERNS) { PAT[p.id] = p; p.items = p.lines.map(l => parseLine(l, p.opts === 'gender')); }
 
 /* ---------- Plural decoys ---------- */
-function umlaut(w) {
-  const m = w.match(/^(.*)(au|[aouAOU])([^aouAOU]*)$/);
-  if (!m) return w;
-  return m[1] + ({ au: 'äu', a: 'ä', o: 'ö', u: 'ü', A: 'Ä', O: 'Ö', U: 'Ü' })[m[2]] + m[3];
+function pluralES(w) {
+  if (/^[a-záéíóúüñ]+s$/i.test(w) && /(is|es|os)$/i.test(w) && /(lunes|martes|miércoles|jueves|viernes|crisis|tesis|análisis|paraguas|cumpleaños|país)$/i.test(w)) {
+    return w.toLowerCase() === 'país' ? 'países' : w;
+  }
+  if (/z$/i.test(w)) return w.slice(0, -1) + 'ces';
+  if (/[aeiouáéó]$/i.test(w)) return w + 's';
+  if (/ción$/i.test(w)) return w.slice(0, -4) + 'ciones';
+  if (/sión$/i.test(w)) return w.slice(0, -4) + 'siones';
+  if (/n$/i.test(w) && /[áéíóú]n$/i.test(w)) return w.replace(/án$/, 'anes').replace(/én$/, 'enes').replace(/ín$/, 'ines').replace(/ón$/, 'ones').replace(/ún$/, 'unes');
+  return w + 'es';
 }
 function pluralDecoys(w) {
-  const u = umlaut(w);
-  return /e$/.test(w) ? [w, w + 'n', w + 's', w + 'r', u + 'n'] : /(er|el|en)$/.test(w) ? [w, u, w + 's', w + 'e', w + 'n'].filter(x => !/nn$/.test(x)) : [w + 'e', u + 'e', w + 'en', u + 'er', w + 's', w];
+  const real = pluralES(w);
+  const cands = [w + 's', w + 'es', w.replace(/z$/, 'zes'), w.replace(/z$/, 'ses'), w, w + 'ses', w.replace(/ón$/, 'ónes')];
+  return uniq(cands).filter(x => x !== real);
 }
 
-/* ---------- Generators: endless cards from tables ---------- */
-const PRON = ['ich', 'du', 'er', 'wir', 'ihr', 'sie (they)'];
-const REG = `machen|to make;spielen|to play;lernen|to learn;wohnen|to live;kaufen|to buy;arbeiten|to work;tanzen|to dance;kochen|to cook;hören|to hear;fragen|to ask;sagen|to say;warten|to wait;suchen|to look for;lachen|to laugh;reisen|to travel;glauben|to believe;bezahlen|to pay;brauchen|to need;lieben|to love;öffnen|to open;antworten|to answer;putzen|to clean`.split(';').map(x => x.split('|'));
-const needsE = stem => /([td]|[^lrhmn]n)$/.test(stem) && !/hn$/.test(stem);
-function conjugate(inf) {
-  const st = inf.slice(0, -2), e = needsE(st) ? 'e' : '', s = /[sßzx]$/.test(st);
-  return [st + 'e', st + (s ? 't' : e + 'st'), st + e + 't', inf, st + e + 't', inf];
+/* ---------- Numbers & Time (Latin American Spanish) ---------- */
+const ONES_ES = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
+const TENS_ES = ['', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+const HUNDS_ES = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+function numES(n) {
+  if (n < 30) return ONES_ES[n];
+  if (n < 100) { const t = Math.floor(n / 10), o = n % 10; return TENS_ES[t] + (o ? ' y ' + ONES_ES[o] : ''); }
+  if (n === 100) return 'cien';
+  if (n < 1000) { const h = Math.floor(n / 100), r = n % 100; return HUNDS_ES[h] + (r ? ' ' + numES(r) : ''); }
+  if (n === 1000) return 'mil';
+  if (n < 1000000) { const t = Math.floor(n / 1000), r = n % 1000; return (t === 1 ? 'mil' : numES(t).replace(/uno$/, 'un') + ' mil') + (r ? ' ' + numES(r) : ''); }
+  return String(n);
 }
-const ending = (form, stem) => form.startsWith(stem) && form.length > stem.length ? `${stem}*${form.slice(stem.length)}*` : `*${form}*`;
-
-const STEM = `schlafen|schläfst|schläft|to sleep;fahren|fährst|fährt|to drive;laufen|läufst|läuft|to run;tragen|trägst|trägt|to carry;waschen|wäschst|wäscht|to wash;fallen|fällst|fällt|to fall;halten|hältst|hält|to hold;sprechen|sprichst|spricht|to speak;essen|isst|isst|to eat;geben|gibst|gibt|to give;nehmen|nimmst|nimmt|to take;helfen|hilfst|hilft|to help;treffen|triffst|trifft|to meet;vergessen|vergisst|vergisst|to forget;werfen|wirfst|wirft|to throw;brechen|brichst|bricht|to break;lesen|liest|liest|to read;sehen|siehst|sieht|to see;empfehlen|empfiehlst|empfiehlt|to recommend;stehlen|stiehlst|stiehlt|to steal`.split(';').map(x => x.split('|'));
-
-// gender, noun, genitive, plural, dative plural, English, English plural
-const NOUNS = `r|Hund|Hundes|Hunde|Hunden|dog|dogs;r|Mann|Mannes|Männer|Männern|man|men;r|Tisch|Tisches|Tische|Tischen|table|tables;r|Wagen|Wagens|Wagen|Wagen|car|cars;r|Freund|Freundes|Freunde|Freunden|friend|friends;r|Stuhl|Stuhls|Stühle|Stühlen|chair|chairs;r|Koffer|Koffers|Koffer|Koffern|suitcase|suitcases;e|Frau|Frau|Frauen|Frauen|woman|women;e|Katze|Katze|Katzen|Katzen|cat|cats;e|Stadt|Stadt|Städte|Städten|city|cities;e|Lampe|Lampe|Lampen|Lampen|lamp|lamps;e|Tasche|Tasche|Taschen|Taschen|bag|bags;e|Tür|Tür|Türen|Türen|door|doors;s|Kind|Kindes|Kinder|Kindern|child|children;s|Haus|Hauses|Häuser|Häusern|house|houses;s|Buch|Buches|Bücher|Büchern|book|books;s|Bild|Bildes|Bilder|Bildern|picture|pictures;s|Zimmer|Zimmers|Zimmer|Zimmern|room|rooms;s|Pferd|Pferdes|Pferde|Pferden|horse|horses`.split(';').map(x => { const [g, n, gen, pl, dpl, en, ens] = x.split('|'); return { g, n, gen, pl, dpl, en, ens }; });
-const DAT_PL_EXTRA = [
-  { pl: 'Autos', dpl: 'Autos', en: 'cars', why: 'Plurals ending in -s do NOT add -n in the dative!' },
-  { pl: 'Hotels', dpl: 'Hotels', en: 'hotels', why: 'Plurals ending in -s do NOT add -n in the dative!' },
-  { pl: 'Büros', dpl: 'Büros', en: 'offices', why: 'Plurals ending in -s do NOT add -n in the dative!' },
-  { pl: 'Parks', dpl: 'Parks', en: 'parks', why: 'Plurals ending in -s do NOT add -n in the dative!' },
-  { pl: 'Mädchen', dpl: 'Mädchen', en: 'girls', why: 'Plurals already ending in -n stay the same in dative!' },
-  { pl: 'Eltern', dpl: 'Eltern', en: 'parents', why: 'Plurals already ending in -n stay the same in dative!' },
-];
-const DEF = { r: { n: 'der', a: 'den', d: 'dem', g: 'des' }, e: { n: 'die', a: 'die', d: 'der', g: 'der' }, s: { n: 'das', a: 'das', d: 'dem', g: 'des' }, p: { n: 'die', a: 'die', d: 'den', g: 'der' } };
-const EINS = { r: { n: '', a: 'en', d: 'em', g: 'es' }, e: { n: 'e', a: 'e', d: 'er', g: 'er' }, s: { n: '', a: '', d: 'em', g: 'es' }, p: { n: 'e', a: 'e', d: 'en', g: 'er' } };
-const ADJ = [['groß', 'big'], ['klein', 'small'], ['alt', 'old'], ['neu', 'new'], ['schön', 'beautiful']];
-const WEAK = (g, c) => g !== 'p' && (c === 'n' || (c === 'a' && g !== 'r')) ? 'e' : 'en';
-const MIXED = (g, c) => g === 'p' || c === 'd' || c === 'g' ? 'en' : g === 'e' ? 'e' : g === 's' ? 'es' : c === 'n' ? 'er' : 'en';
-const BARE = { r: { n: 'er', a: 'en', d: 'em', g: 'en' }, e: { n: 'e', a: 'e', d: 'er', g: 'er' }, s: { n: 'es', a: 'es', d: 'em', g: 'en' }, p: { n: 'e', a: 'e', d: 'en', g: 'er' } };
-const MASS = `r|Kaffee|Kaffee|kalt|cold coffee;r|Wein|Wein|gut|good wine;r|Tee|Tee|heiß|hot tea;r|Käse|Käse|alt|old cheese;e|Milch|Milch|frisch|fresh milk;e|Suppe|Suppe|heiß|hot soup;e|Musik|Musik|laut|loud music;s|Wasser|Wasser|kalt|cold water;s|Brot|Brot|frisch|fresh bread;s|Bier|Bier|deutsch|German beer;p|Leute|Leuten|nett|nice people;p|Blumen|Blumen|frisch|fresh flowers;p|Kinder|Kindern|klein|small children`.split(';').map(x => x.split('|'));
-const nounForm = (x, g, c) => g === 'p' ? (c === 'd' ? x.dpl : x.pl) : c === 'g' ? x.gen : x.n;
-const baseChip = x => `<i class="chip ${x.g}">${ART[x.g]}</i> ${x.n}`;
-
-const VOWELS = { '1a': ['ei', 'ie', 'ie'], '1b': ['ei', 'i', 'i'], 2: ['ie', 'o', 'o'], '3a': ['i', 'a', 'u'], '3b': ['i', 'a', 'o'], 4: ['e', 'a', 'o'], 5: ['e', 'a', 'e'], 6: ['a', 'u', 'a'], 7: ['a', 'ie', 'a'] };
-function swapVowel(form, v, to) {
-  const sp = form.match(/^(.+?)( (?:um|ab|an|auf|aus|ein|mit|vor|zurück|fern))$/);
-  const suffix = sp ? sp[2] : '', core = sp ? sp[1] : form;
-  const tail = /en$/.test(core) ? 'en' : '', body = tail ? core.slice(0, -2) : core;
-  if (v === 'ie' && !body.includes('ie')) v = 'ü';
-  const i = body.lastIndexOf(v);
-  return i < 0 ? form : body.slice(0, i) + to + body.slice(i + v.length) + tail + suffix;
+function timeES(h, m) {
+  const hr = h === 1 ? 'Es la una' : `Son las ${ONES_ES[h]}`;
+  const N = h % 12 + 1, nHr = N === 1 ? 'la una' : `las ${ONES_ES[N]}`;
+  if (m === 0) return `${hr} en punto`;
+  if (m === 15) return `${hr} y cuarto`;
+  if (m === 30) return `${hr} y media`;
+  if (m === 45) return `Un cuarto para ${nHr}`;
+  if (m > 30) return `${numES(60 - m)} para ${nHr}`;
+  return `${hr} y ${numES(m)}`;
 }
-const markVowel = (form, v) => {
-  const sp = form.match(/^(.+?)( (?:um|ab|an|auf|aus|ein|mit|vor|zurück|fern))$/);
-  const core = sp ? sp[1] : form;
-  if (v === 'ie' && !core.slice(0, -2).includes('ie') && core.includes('ü')) v = 'ü';
-  return swapVowel(form, v, `*${v}*`);
-};
-
-const ONES = ['null', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf', 'dreizehn', 'vierzehn', 'fünfzehn', 'sechzehn', 'siebzehn', 'achtzehn', 'neunzehn'];
-const TENS = ['', '', 'zwanzig', 'dreißig', 'vierzig', 'fünfzig', 'sechzig', 'siebzig', 'achtzig', 'neunzig'];
-function numDE(n) {
-  if (n < 20) return ONES[n];
-  if (n < 100) { const o = n % 10; return (o ? (o === 1 ? 'ein' : ONES[o]) + 'und' : '') + TENS[Math.floor(n / 10)]; }
-  if (n < 1000) { const h = Math.floor(n / 100), r = n % 100; return (h === 1 ? 'ein' : ONES[h]) + 'hundert' + (r ? numDE(r) : ''); }
-  const t = Math.floor(n / 1000), r = n % 1000; return (t === 1 ? 'ein' : numDE(t)) + 'tausend' + (r ? numDE(r) : '');
-}
-function timeDE(h, m) {
-  const H = ONES[h], N = ONES[h % 12 + 1];
-  return { 0: H + ' Uhr', 5: 'fünf nach ' + H, 10: 'zehn nach ' + H, 15: 'Viertel nach ' + H, 20: 'zwanzig nach ' + H, 25: 'fünf vor halb ' + N, 30: 'halb ' + N, 35: 'fünf nach halb ' + N, 40: 'zwanzig vor ' + N, 45: 'Viertel vor ' + N, 50: 'zehn vor ' + N, 55: 'fünf vor ' + N }[m].replace('eins Uhr', 'ein Uhr');
-}
-function time24DE(h, m) {
-  const H = h === 1 ? 'ein' : numDE(h);
-  return `${H} Uhr${m ? ' ' + numDE(m) : ''}`;
+function time24ES(h, m) {
+  const H = h === 0 ? 'cero' : h === 1 ? 'una' : numES(h).replace(/uno$/, 'un');
+  return `${H} horas${m ? ' ' + numES(m) : ''}`;
 }
 const clock = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
 const clock2 = (h, m) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-const numberCard = (n, others, allowAudio = false, allowType = false) => {
-  const word = numDE(n), tens = word.match(/(zehn|zig|ßig)$/), shown = n > 20 && n % 10 && n < 100 ? word.replace('und', '*und*') : tens ? word.slice(0, -tens[0].length) + `*${tens[0]}*` : word;
-  const hear = allowAudio && Math.random() < .35;
-  if (hear) {
-    if (allowType && Math.random() < .25) {
-      return { key: 'nhd' + n, kind: 'type', ask: 'Listen. Type the number', dir: 'de-no', q: '', hear: true, a: [String(n), word], full: `${n} = ${shown}`, ev: `${n} ${shown}`, say: word, typed: true };
-    }
-    return { key: 'nh' + n, ask: 'Listen. Which number?', dir: 'de-no', q: '', hear: true, opts: few(String(n), others.filter(x => x > 0 && x !== n).map(String)), a: String(n), full: `${n} = ${shown}`, ev: `${n} ${shown}`, say: word, typed: false };
-  }
-  const out = Math.random() < .5;
-  return { key: 'n' + n + out, ask: out ? 'Which number?' : 'Say it in German', dir: out ? 'de-no' : 'no-de', q: out ? word : String(n), opts: few(out ? String(n) : word, others.filter(x => x > 0 && x !== n).map(x => out ? String(x) : numDE(x))), a: out ? String(n) : word, full: `${n} = ${shown}`, ev: `${n} ${shown}`, say: word, typed: !out };
+
+/* ---------- Spanish Conjugator (Present, Preterite, Imperfect, Future, Conditional, Subjunctive, Commands, Vos!) ---------- */
+const PRON_ES = ['yo', 'tú', 'él/ella/ud', 'nosotros', 'ustedes/ellos'];
+const REG_AR = `hablar|to speak;trabajar|to work;estudiar|to study;caminar|to walk;comprar|to buy;escuchar|to listen;mirar|to look;cocinar|to cook;bailar|to dance;cantar|to sing;viajar|to travel;tomar|to take, drink;llamar|to call;preguntar|to ask;ayudar|to help;esperar|to wait, hope;descansar|to rest;limpiar|to clean;necesitar|to need;usar|to use;amar|to love;cenar|to have dinner;desayunar|to have breakfast;visitar|to visit;olvidar|to forget`.split(';').map(x => x.split('|'));
+const REG_ER = `comer|to eat;beber|to drink;leer|to read;aprender|to learn;vender|to sell;correr|to run;comprender|to understand;responder|to answer;romper|to break;prometer|to promise;creer|to believe;temer|to fear;deber|to owe, should`.split(';').map(x => x.split('|'));
+const REG_IR = `vivir|to live;abrir|to open;escribir|to write;recibir|to receive;subir|to go up;decidir|to decide;compartir|to share;describir|to describe;permitir|to allow;asistir|to attend;discutir|to argue;existir|to exist;sufrir|to suffer;cubrir|to cover`.split(';').map(x => x.split('|'));
+
+const SPECIAL_ES = {
+  ser: { en: 'to be (essence)', pres: ['soy', 'eres', 'es', 'somos', 'son'], vos: 'sos', pret: ['fui', 'fuiste', 'fue', 'fuimos', 'fueron'], imp: ['era', 'eras', 'era', 'éramos', 'eran'], fut: ['seré', 'serás', 'será', 'seremos', 'serán'], cond: ['sería', 'serías', 'sería', 'seríamos', 'serían'], subj: ['sea', 'seas', 'sea', 'seamos', 'sean'], impSubj: ['fuera', 'fueras', 'fuera', 'fuéramos', 'fueran'], pp: 'sido', ger: 'siendo', impAff: ['sé', 'sé', 'sea', 'seamos', 'sean'] },
+  estar: { en: 'to be (state/place)', pres: ['estoy', 'estás', 'está', 'estamos', 'están'], vos: 'estás', pret: ['estuve', 'estuviste', 'estuvo', 'estuvimos', 'estuvieron'], imp: ['estaba', 'estabas', 'estaba', 'estábamos', 'estaban'], fut: ['estaré', 'estarás', 'estará', 'estaremos', 'estarán'], cond: ['estaría', 'estarías', 'estaría', 'estaríamos', 'estarían'], subj: ['esté', 'estés', 'esté', 'estemos', 'estén'], impSubj: ['estuviera', 'estuvieras', 'estuviera', 'estuviéramos', 'estuvieran'], pp: 'estado', ger: 'estando', impAff: ['está', 'está', 'esté', 'estemos', 'estén'] },
+  ir: { en: 'to go', pres: ['voy', 'vas', 'va', 'vamos', 'van'], vos: 'vas', pret: ['fui', 'fuiste', 'fue', 'fuimos', 'fueron'], imp: ['iba', 'ibas', 'iba', 'íbamos', 'iban'], fut: ['iré', 'irás', 'irá', 'iremos', 'irán'], cond: ['iría', 'irías', 'iría', 'iríamos', 'irían'], subj: ['vaya', 'vayas', 'vaya', 'vayamos', 'vayan'], impSubj: ['fuera', 'fueras', 'fuera', 'fuéramos', 'fueran'], pp: 'ido', ger: 'yendo', impAff: ['ve', 'andá', 'vaya', 'vamos', 'vayan'] },
+  haber: { en: 'to have (aux.)', pres: ['he', 'has', 'ha', 'hemos', 'han'], vos: 'has', pret: ['hube', 'hubiste', 'hubo', 'hubimos', 'hubieron'], imp: ['había', 'habías', 'había', 'habíamos', 'habían'], fut: ['habré', 'habrás', 'habrá', 'habremos', 'habrán'], cond: ['habría', 'habrías', 'habría', 'habríamos', 'habrían'], subj: ['haya', 'hayas', 'haya', 'hayamos', 'hayan'], impSubj: ['hubiera', 'hubieras', 'hubiera', 'hubiéramos', 'hubieran'], pp: 'habido', ger: 'habiendo', impAff: ['—', '—', 'haya', 'hayamos', 'hayan'] },
+  tener: { en: 'to have', pres: ['tengo', 'tienes', 'tiene', 'tenemos', 'tienen'], vos: 'tenés', pret: ['tuve', 'tuviste', 'tuvo', 'tuvimos', 'tuvieron'], imp: ['tenía', 'tenías', 'tenía', 'teníamos', 'tenían'], fut: ['tendré', 'tendrás', 'tendrá', 'tendremos', 'tendrán'], cond: ['tendría', 'tendrías', 'tendría', 'tendríamos', 'tendrían'], subj: ['tenga', 'tengas', 'tenga', 'tengamos', 'tengan'], impSubj: ['tuviera', 'tuvieras', 'tuviera', 'tuviéramos', 'tuvieran'], pp: 'tenido', ger: 'teniendo', impAff: ['ten', 'tené', 'tenga', 'tengamos', 'tengan'] },
+  hacer: { en: 'to do, make', pres: ['hago', 'haces', 'hace', 'hacemos', 'hacen'], vos: 'hacés', pret: ['hice', 'hiciste', 'hizo', 'hicimos', 'hicieron'], imp: ['hacía', 'hacías', 'hacía', 'hacíamos', 'hacían'], fut: ['haré', 'harás', 'hará', 'haremos', 'harán'], cond: ['haría', 'harías', 'haría', 'haríamos', 'harían'], subj: ['haga', 'hagas', 'haga', 'hagamos', 'hagan'], impSubj: ['hiciera', 'hicieras', 'hiciera', 'hiciéramos', 'hicieran'], pp: 'hecho', ger: 'haciendo', impAff: ['haz', 'hacé', 'haga', 'hagamos', 'hagan'] },
+  poder: { en: 'can, to be able', pres: ['puedo', 'puedes', 'puede', 'podemos', 'pueden'], vos: 'podés', pret: ['pude', 'pudiste', 'pudo', 'pudimos', 'pudieron'], imp: ['podía', 'podías', 'podía', 'podíamos', 'podían'], fut: ['podré', 'podrás', 'podrá', 'podremos', 'podrán'], cond: ['podría', 'podrías', 'podría', 'podríamos', 'podrían'], subj: ['pueda', 'puedas', 'pueda', 'podamos', 'puedan'], impSubj: ['pudiera', 'pudieras', 'pudiera', 'pudiéramos', 'pudieran'], pp: 'podido', ger: 'pudiendo', impAff: ['puede', 'podé', 'pueda', 'podamos', 'puedan'] },
+  poner: { en: 'to put, place', pres: ['pongo', 'pones', 'pone', 'ponemos', 'ponen'], vos: 'ponés', pret: ['puse', 'pusiste', 'puso', 'pusimos', 'pusieron'], imp: ['ponía', 'ponías', 'ponía', 'poníamos', 'ponían'], fut: ['pondré', 'pondrás', 'pondrá', 'pondremos', 'pondrán'], cond: ['pondría', 'pondrías', 'pondría', 'pondríamos', 'pondrían'], subj: ['ponga', 'pongas', 'ponga', 'pongamos', 'pongan'], impSubj: ['pusiera', 'pusieras', 'pusiera', 'pusiéramos', 'pusieran'], pp: 'puesto', ger: 'poniendo', impAff: ['pon', 'poné', 'ponga', 'pongamos', 'pongan'] },
+  saber: { en: 'to know (fact)', pres: ['sé', 'sabes', 'sabe', 'sabemos', 'saben'], vos: 'sabés', pret: ['supe', 'supiste', 'supo', 'supimos', 'supieron'], imp: ['sabía', 'sabías', 'sabía', 'sabíamos', 'sabían'], fut: ['sabré', 'sabrás', 'sabrá', 'sabremos', 'sabrán'], cond: ['sabría', 'sabrías', 'sabría', 'sabríamos', 'sabrían'], subj: ['sepa', 'sepas', 'sepa', 'sepamos', 'sepan'], impSubj: ['supiera', 'supieras', 'supiera', 'supiéramos', 'supieran'], pp: 'sabido', ger: 'sabiendo', impAff: ['sabe', 'sabé', 'sepa', 'sepamos', 'sepan'] },
+  venir: { en: 'to come', pres: ['vengo', 'vienes', 'viene', 'venimos', 'vienen'], vos: 'venís', pret: ['vine', 'viniste', 'vino', 'vinimos', 'vinieron'], imp: ['venía', 'venías', 'venía', 'veníamos', 'venían'], fut: ['vendré', 'vendrás', 'vendrá', 'vendremos', 'vendrán'], cond: ['vendría', 'vendrías', 'vendría', 'vendríamos', 'vendrían'], subj: ['venga', 'vengas', 'venga', 'vengamos', 'vengan'], impSubj: ['viniera', 'vinieras', 'viniera', 'viniéramos', 'vinieran'], pp: 'venido', ger: 'viniendo', impAff: ['ven', 'vení', 'venga', 'vengamos', 'vengan'] },
+  querer: { en: 'to want, love', pres: ['quiero', 'quieres', 'quiere', 'queremos', 'quieren'], vos: 'querés', pret: ['quise', 'quisiste', 'quiso', 'quisimos', 'quisieron'], imp: ['quería', 'querías', 'quería', 'queríamos', 'querían'], fut: ['querré', 'querrás', 'querrá', 'querremos', 'querrán'], cond: ['querría', 'querrías', 'querría', 'querríamos', 'querrían'], subj: ['quiera', 'quieras', 'quiera', 'queramos', 'quieran'], impSubj: ['quisiera', 'quisieras', 'quisiera', 'quisiéramos', 'quisieran'], pp: 'querido', ger: 'queriendo', impAff: ['quiere', 'queré', 'quiera', 'queramos', 'quieran'] },
+  decir: { en: 'to say, tell', pres: ['digo', 'dices', 'dice', 'decimos', 'dicen'], vos: 'decís', pret: ['dije', 'dijiste', 'dijo', 'dijimos', 'dijeron'], imp: ['decía', 'decías', 'decía', 'decíamos', 'decían'], fut: ['diré', 'dirás', 'dirá', 'diremos', 'dirán'], cond: ['diría', 'dirías', 'diría', 'diríamos', 'dirían'], subj: ['diga', 'digas', 'diga', 'digamos', 'digan'], impSubj: ['dijera', 'dijeras', 'dijera', 'dijéramos', 'dijeran'], pp: 'dicho', ger: 'diciendo', impAff: ['di', 'decí', 'diga', 'digamos', 'digan'] },
+  traer: { en: 'to bring', pres: ['traigo', 'traes', 'trae', 'traemos', 'traen'], vos: 'traés', pret: ['traje', 'trajiste', 'trajo', 'trajimos', 'trajeron'], imp: ['traía', 'traías', 'traía', 'traíamos', 'traían'], fut: ['traeré', 'traerás', 'traerá', 'traeremos', 'traerán'], cond: ['traería', 'traerías', 'traería', 'traeríamos', 'traerían'], subj: ['traiga', 'traigas', 'traiga', 'traigamos', 'traigan'], impSubj: ['trajera', 'trajeras', 'trajera', 'trajéramos', 'trajeran'], pp: 'traído', ger: 'trayendo', impAff: ['trae', 'traé', 'traiga', 'traigamos', 'traigan'] },
+  dar: { en: 'to give', pres: ['doy', 'das', 'da', 'damos', 'dan'], vos: 'das', pret: ['di', 'diste', 'dio', 'dimos', 'dieron'], imp: ['daba', 'dabas', 'daba', 'dábamos', 'daban'], fut: ['daré', 'darás', 'dará', 'daremos', 'darán'], cond: ['daría', 'darías', 'daría', 'daríamos', 'darían'], subj: ['dé', 'des', 'dé', 'demos', 'den'], impSubj: ['diera', 'dieras', 'diera', 'diéramos', 'dieran'], pp: 'dado', ger: 'dando', impAff: ['da', 'da', 'dé', 'demos', 'den'] },
+  ver: { en: 'to see', pres: ['veo', 'ves', 've', 'vemos', 'ven'], vos: 'ves', pret: ['vi', 'viste', 'vio', 'vimos', 'vieron'], imp: ['veía', 'veías', 'veía', 'veíamos', 'veían'], fut: ['veré', 'verás', 'verá', 'veremos', 'verán'], cond: ['vería', 'verías', 'vería', 'veríamos', 'verían'], subj: ['vea', 'veas', 'vea', 'veamos', 'vean'], impSubj: ['viera', 'vieras', 'viera', 'viéramos', 'vieran'], pp: 'visto', ger: 'viendo', impAff: ['ve', 've', 'vea', 'veamos', 'vean'] },
+  salir: { en: 'to leave, go out', pres: ['salgo', 'sales', 'sale', 'salimos', 'salen'], vos: 'salís', pret: ['salí', 'saliste', 'salió', 'salimos', 'salieron'], imp: ['salía', 'salías', 'salía', 'salíamos', 'salían'], fut: ['saldré', 'saldrás', 'saldrá', 'saldremos', 'saldrán'], cond: ['saldría', 'saldrías', 'saldría', 'saldríamos', 'saldrían'], subj: ['salga', 'salgas', 'salga', 'salgamos', 'salgan'], impSubj: ['saliera', 'salieras', 'saliera', 'saliéramos', 'salieran'], pp: 'salido', ger: 'saliendo', impAff: ['sal', 'salí', 'salga', 'salgamos', 'salgan'] },
+  oír: { en: 'to hear', pres: ['oigo', 'oyes', 'oye', 'oímos', 'oyen'], vos: 'oís', pret: ['oí', 'oíste', 'oyó', 'oímos', 'oyeron'], imp: ['oía', 'oías', 'oía', 'oíamos', 'oían'], fut: ['oiré', 'oirás', 'oirá', 'oiremos', 'oirán'], cond: ['oiría', 'oirías', 'oiría', 'oiríamos', 'oirían'], subj: ['oiga', 'oigas', 'oiga', 'oigamos', 'oigan'], impSubj: ['oyera', 'oyeras', 'oyera', 'oyéramos', 'oyeran'], pp: 'oído', ger: 'oyendo', impAff: ['oye', 'oí', 'oiga', 'oigamos', 'oigan'] },
+  dormir: { en: 'to sleep', pres: ['duermo', 'duermes', 'duerme', 'dormimos', 'duermen'], vos: 'dormís', pret: ['dormí', 'dormiste', 'durmió', 'dormimos', 'durmieron'], imp: ['dormía', 'dormías', 'dormía', 'dormíamos', 'dormían'], fut: ['dormiré', 'dormirás', 'dormirá', 'dormiremos', 'dormirán'], cond: ['dormiría', 'dormirías', 'dormiría', 'dormiríamos', 'dormirían'], subj: ['duerma', 'duermas', 'duerma', 'durmamos', 'duerman'], impSubj: ['durmiera', 'durmieras', 'durmiera', 'durmiéramos', 'durmieran'], pp: 'dormido', ger: 'durmiendo', impAff: ['duerme', 'dormí', 'duerma', 'durmamos', 'duerman'] },
+  pedir: { en: 'to ask for, order', pres: ['pido', 'pides', 'pide', 'pedimos', 'piden'], vos: 'pedís', pret: ['pedí', 'pediste', 'pidió', 'pedimos', 'pidieron'], imp: ['pedía', 'pedías', 'pedía', 'pedíamos', 'pedían'], fut: ['pediré', 'pedirás', 'pedirá', 'pediremos', 'pedirán'], cond: ['pediría', 'pedirías', 'pediría', 'pediríamos', 'pedirían'], subj: ['pida', 'pidas', 'pida', 'pidamos', 'pidan'], impSubj: ['pidiera', 'pidieras', 'pidiera', 'pidiéramos', 'pidieran'], pp: 'pedido', ger: 'pidiendo', impAff: ['pide', 'pedí', 'pida', 'pidamos', 'pidan'] },
+  conocer: { en: 'to know (person/place)', pres: ['conozco', 'conoces', 'conoce', 'conocemos', 'conocen'], vos: 'conocés', pret: ['conocí', 'conociste', 'conoció', 'conocimos', 'conocieron'], imp: ['conocía', 'conocías', 'conocía', 'conocíamos', 'conocían'], fut: ['conoceré', 'conocerás', 'conocerá', 'conoceremos', 'conocerán'], cond: ['conocería', 'conocerías', 'conocería', 'conoceríamos', 'conocerían'], subj: ['conozca', 'conozcas', 'conozca', 'conozcamos', 'conozcan'], impSubj: ['conociera', 'conocieras', 'conociera', 'conociéramos', 'conocieran'], pp: 'conocido', ger: 'conociendo', impAff: ['conoce', 'conocé', 'conozca', 'conozcamos', 'conozcan'] },
+  conducir: { en: 'to drive', pres: ['conduzco', 'conduces', 'conduce', 'conducimos', 'conducen'], vos: 'conducís', pret: ['conduje', 'condujiste', 'condujo', 'condujimos', 'condujeron'], imp: ['conducía', 'conducías', 'conducía', 'conducíamos', 'conducían'], fut: ['conduciré', 'conducirás', 'conducirá', 'conduciremos', 'conducirán'], cond: ['conduciría', 'conducirías', 'conduciría', 'conduciríamos', 'conducirían'], subj: ['conduzca', 'conduzcas', 'conduzca', 'conduzcamos', 'conduzcan'], impSubj: ['condujera', 'condujeras', 'condujera', 'condujéramos', 'condujeran'], pp: 'conducido', ger: 'conduciendo', impAff: ['conduce', 'conducí', 'conduzca', 'conduzcamos', 'conduzcan'] },
+  escribir: { en: 'to write', pres: ['escribo', 'escribes', 'escribe', 'escribimos', 'escriben'], vos: 'escribís', pret: ['escribí', 'escribiste', 'escribió', 'escribimos', 'escribieron'], imp: ['escribía', 'escribías', 'escribía', 'escribíamos', 'escribían'], fut: ['escribiré', 'escribirás', 'escribirá', 'escribiremos', 'escribirán'], cond: ['escribiría', 'escribirías', 'escribiría', 'escribiríamos', 'escribirían'], subj: ['escriba', 'escribas', 'escriba', 'escribamos', 'escriban'], impSubj: ['escribiera', 'escribieras', 'escribiera', 'escribiéramos', 'escribieran'], pp: 'escrito', ger: 'escribiendo', impAff: ['escribe', 'escribí', 'escriba', 'escribamos', 'escriban'] },
+  volver: { en: 'to return', pres: ['vuelvo', 'vuelves', 'vuelve', 'volvemos', 'vuelven'], vos: 'volvés', pret: ['volví', 'volviste', 'volvió', 'volvimos', 'volvieron'], imp: ['volvía', 'volvías', 'volvía', 'volvíamos', 'volvían'], fut: ['volveré', 'volverás', 'volverá', 'volveremos', 'volverán'], cond: ['volvería', 'volverías', 'volvería', 'volveríamos', 'volverían'], subj: ['vuelva', 'vuelvas', 'vuelva', 'volvamos', 'vuelvan'], impSubj: ['volviera', 'volvieras', 'volviera', 'volviéramos', 'volvieran'], pp: 'vuelto', ger: 'volviendo', impAff: ['vuelve', 'volvé', 'vuelva', 'volvamos', 'vuelvan'] },
+  abrir: { en: 'to open', pres: ['abro', 'abres', 'abre', 'abrimos', 'abren'], vos: 'abrís', pret: ['abrí', 'abriste', 'abrió', 'abrimos', 'abrieron'], imp: ['abría', 'abrías', 'abría', 'abríamos', 'abrían'], fut: ['abriré', 'abrirás', 'abrirá', 'abriremos', 'abrirán'], cond: ['abriría', 'abrirías', 'abriría', 'abriríamos', 'abrirían'], subj: ['abra', 'abras', 'abra', 'abramos', 'abran'], impSubj: ['abriera', 'abrieras', 'abriera', 'abriéramos', 'abrieran'], pp: 'abierto', ger: 'abriendo', impAff: ['abre', 'abrí', 'abra', 'abramos', 'abran'] },
+  leer: { en: 'to read', pres: ['leo', 'lees', 'lee', 'leemos', 'leen'], vos: 'leés', pret: ['leí', 'leíste', 'leyó', 'leímos', 'leyeron'], imp: ['leía', 'leías', 'leía', 'leíamos', 'leían'], fut: ['leeré', 'leerás', 'leerá', 'leeremos', 'leerán'], cond: ['leería', 'leerías', 'leería', 'leeríamos', 'leerían'], subj: ['lea', 'leas', 'lea', 'leamos', 'lean'], impSubj: ['leyera', 'leyeras', 'leyera', 'leyéramos', 'leyeran'], pp: 'leído', ger: 'leyendo', impAff: ['lee', 'leé', 'lea', 'leamos', 'lean'] },
+  romper: { en: 'to break', pres: ['rompo', 'rompes', 'rompe', 'rompemos', 'rompen'], vos: 'rompés', pret: ['rompí', 'rompiste', 'rompió', 'rompimos', 'rompieron'], imp: ['rompía', 'rompías', 'rompía', 'rompíamos', 'rompían'], fut: ['romperé', 'romperás', 'romperá', 'romperemos', 'romperán'], cond: ['rompería', 'romperías', 'rompería', 'romperíamos', 'romperían'], subj: ['rompa', 'rompas', 'rompa', 'rompamos', 'rompan'], impSubj: ['rompiera', 'rompieras', 'rompiera', 'rompiéramos', 'rompieran'], pp: 'roto', ger: 'rompiendo', impAff: ['rompe', 'rompé', 'rompa', 'rompamos', 'rompan'] },
+  jugar: { en: 'to play', pres: ['juego', 'juegas', 'juega', 'jugamos', 'juegan'], vos: 'jugás', pret: ['jugué', 'jugaste', 'jugó', 'jugamos', 'jugaron'], imp: ['jugaba', 'jugabas', 'jugaba', 'jugábamos', 'jugaban'], fut: ['jugaré', 'jugarás', 'jugará', 'jugaremos', 'jugarán'], cond: ['jugaría', 'jugarías', 'jugaría', 'jugaríamos', 'jugarían'], subj: ['juegue', 'juegues', 'juegue', 'juguemos', 'jueguen'], impSubj: ['jugara', 'jugaras', 'jugara', 'jugáramos', 'jugaran'], pp: 'jugado', ger: 'jugando', impAff: ['juega', 'jugá', 'juegue', 'juguemos', 'jueguen'] },
+  andar: { en: 'to walk, go around', pres: ['ando', 'andas', 'anda', 'andamos', 'andan'], vos: 'andás', pret: ['anduve', 'anduviste', 'anduvo', 'anduvimos', 'anduvieron'], imp: ['andaba', 'andabas', 'andaba', 'andábamos', 'andaban'], fut: ['andaré', 'andarás', 'andará', 'andaremos', 'andarán'], cond: ['andaría', 'andarías', 'andaría', 'andaríamos', 'andarían'], subj: ['ande', 'andes', 'ande', 'andemos', 'anden'], impSubj: ['anduviera', 'anduvieras', 'anduviera', 'anduviéramos', 'anduvieran'], pp: 'andado', ger: 'andando', impAff: ['anda', 'andá', 'ande', 'andemos', 'anden'] },
+  caer: { en: 'to fall', pres: ['caigo', 'caes', 'cae', 'caemos', 'caen'], vos: 'caés', pret: ['caí', 'caíste', 'cayó', 'caímos', 'cayeron'], imp: ['caía', 'caías', 'caía', 'caíamos', 'caían'], fut: ['caeré', 'caerás', 'caerá', 'caeremos', 'caerán'], cond: ['caería', 'caerías', 'caería', 'caeríamos', 'caerían'], subj: ['caiga', 'caigas', 'caiga', 'caigamos', 'caigan'], impSubj: ['cayera', 'cayeras', 'cayera', 'cayéramos', 'cayeran'], pp: 'caído', ger: 'cayendo', impAff: ['cae', 'caé', 'caiga', 'caigamos', 'caigan'] },
+  morir: { en: 'to die', pres: ['muero', 'mueres', 'muere', 'morimos', 'mueren'], vos: 'morís', pret: ['morí', 'moriste', 'murió', 'morimos', 'murieron'], imp: ['moría', 'morías', 'moría', 'moríamos', 'morían'], fut: ['moriré', 'morirás', 'morirá', 'moriremos', 'morirán'], cond: ['moriría', 'morirías', 'moriría', 'moriríamos', 'morirían'], subj: ['muera', 'mueras', 'muera', 'muramos', 'mueran'], impSubj: ['muriera', 'murieras', 'muriera', 'muriéramos', 'murieran'], pp: 'muerto', ger: 'muriendo', impAff: ['muere', 'morí', 'muera', 'muramos', 'mueran'] },
+  sentir: { en: 'to feel', pres: ['siento', 'sientes', 'siente', 'sentimos', 'sienten'], vos: 'sentís', pret: ['sentí', 'sentiste', 'sintió', 'sentimos', 'sintieron'], imp: ['sentía', 'sentías', 'sentía', 'sentíamos', 'sentían'], fut: ['sentiré', 'sentirás', 'sentirá', 'sentiremos', 'sentirán'], cond: ['sentiría', 'sentirías', 'sentiría', 'sentiríamos', 'sentirían'], subj: ['sienta', 'sientas', 'sienta', 'sintamos', 'sientan'], impSubj: ['sintiera', 'sintieras', 'sintiera', 'sintiéramos', 'sintieran'], pp: 'sentido', ger: 'sintiendo', impAff: ['siente', 'sentí', 'sienta', 'sintamos', 'sientan'] },
+  seguir: { en: 'to follow, continue', pres: ['sigo', 'sigues', 'sigue', 'seguimos', 'siguen'], vos: 'seguís', pret: ['seguí', 'seguiste', 'siguió', 'seguimos', 'siguieron'], imp: ['seguía', 'seguías', 'seguía', 'seguíamos', 'seguían'], fut: ['seguiré', 'seguirás', 'seguirá', 'seguiremos', 'seguirán'], cond: ['seguiría', 'seguirías', 'seguiría', 'seguiríamos', 'seguirían'], subj: ['siga', 'sigas', 'siga', 'sigamos', 'sigan'], impSubj: ['siguiera', 'siguieras', 'siguiera', 'siguiéramos', 'siguieran'], pp: 'seguido', ger: 'siguiendo', impAff: ['sigue', 'seguí', 'siga', 'sigamos', 'sigan'] },
+  creer: { en: 'to believe', pres: ['creo', 'crees', 'cree', 'creemos', 'creen'], vos: 'creés', pret: ['creí', 'creíste', 'creyó', 'creímos', 'creyeron'], imp: ['creía', 'creías', 'creía', 'creíamos', 'creían'], fut: ['creeré', 'creerás', 'creerá', 'creeremos', 'creerán'], cond: ['creería', 'creerías', 'creería', 'creeríamos', 'creerían'], subj: ['crea', 'creas', 'crea', 'creamos', 'crean'], impSubj: ['creyera', 'creyeras', 'creyera', 'creyéramos', 'creyeran'], pp: 'creído', ger: 'creyendo', impAff: ['cree', 'creé', 'crea', 'creamos', 'crean'] },
 };
 
-const TWOWAY = [
-  ['Er stellt die Lampe neben', 'He puts the lamp next to', 's', 'Bett', 'das', 'dem', 'Action (stellen = put upright, wohin?) → accusative!'],
-  ['Die Lampe steht neben', 'The lamp stands next to', 's', 'Bett', 'dem', 'das', 'Position (stehen = standing, wo?) → dative!'],
-  ['Sie legt das Buch auf', 'She lays the book on', 'r', 'Tisch', 'den', 'dem', 'Action (legen = lay down, wohin?) → accusative!'],
-  ['Das Buch liegt auf', 'The book lies on', 'r', 'Tisch', 'dem', 'den', 'Position (liegen = lying flat, wo?) → dative!'],
-  ['Ich setze das Kind auf', 'I set the child on', 'r', 'Stuhl', 'den', 'dem', 'Action (setzen = seat, wohin?) → accusative!'],
-  ['Das Kind sitzt auf', 'The child sits on', 'r', 'Stuhl', 'dem', 'den', 'Position (sitzen = sitting, wo?) → dative!'],
-  ['Er hängt das Bild an', 'He hangs the picture on', 'e', 'Wand', 'die', 'der', 'Action (hängen = hang up, wohin?) → accusative!'],
-  ['Das Bild hängt an', 'The picture hangs on', 'e', 'Wand', 'der', 'die', 'Position (hängen = hanging, wo?) → dative!'],
-  ['Sie stellt die Flasche in', 'She puts the bottle in', 'r', 'Kühlschrank', 'den', 'dem', 'Action (stellen, wohin?) → accusative!'],
-  ['Die Flasche steht in', 'The bottle is in', 'r', 'Kühlschrank', 'dem', 'den', 'Position (stehen, wo?) → dative!'],
-  ['Er legt den Schlüssel unter', 'He puts the key under', 'e', 'Zeitung', 'die', 'der', 'Action (legen, wohin?) → accusative!'],
-  ['Der Schlüssel liegt unter', 'The key lies under', 'e', 'Zeitung', 'der', 'die', 'Position (liegen, wo?) → dative!'],
-  ['Wir stellen das Sofa vor', 'We put the sofa in front of', 's', 'Fenster', 'das', 'dem', 'Action (stellen, wohin?) → accusative!'],
-  ['Das Sofa steht vor', 'The sofa stands in front of', 's', 'Fenster', 'dem', 'das', 'Position (stehen, wo?) → dative!'],
-];
+function conjugateReg(inf, kind) {
+  const st = inf.slice(0, -2);
+  const presE = kind === 'ar' ? ['o', 'as', 'a', 'amos', 'an'] : kind === 'er' ? ['o', 'es', 'e', 'emos', 'en'] : ['o', 'es', 'e', 'imos', 'en'];
+  const vos = st + (kind === 'ar' ? 'ás' : kind === 'er' ? 'és' : 'ís');
+  const pretE = kind === 'ar' ? ['é', 'aste', 'ó', 'amos', 'aron'] : ['í', 'iste', 'ió', 'imos', 'ieron'];
+  const impE = kind === 'ar' ? ['aba', 'abas', 'aba', 'ábamos', 'aban'] : ['ía', 'ías', 'ía', 'íamos', 'ían'];
+  const fut = ['é', 'ás', 'á', 'emos', 'án'].map(e => inf + e);
+  const cond = ['ía', 'ías', 'ía', 'íamos', 'ían'].map(e => inf + e);
+  const sStem = kind === 'ar' && /c$/.test(st) ? st.slice(0, -1) + 'qu' : kind === 'ar' && /g$/.test(st) ? st + 'u' : kind === 'ar' && /z$/.test(st) ? st.slice(0, -1) + 'c' : st;
+  const subjE = kind === 'ar' ? ['e', 'es', 'e', 'emos', 'en'] : ['a', 'as', 'a', 'amos', 'an'];
+  const pretYo = kind === 'ar' ? sStem + 'é' : st + 'í';
+  const pret = pretE.map((e, i) => i === 0 ? pretYo : st + e);
+  const impSubjStem = kind === 'ar' ? st + 'a' : st + 'ie';
+  const impSubj = ['ra', 'ras', 'ra', 'ramos', 'ran'].map((e, i) => i === 3 ? (kind === 'ar' ? st + 'áramos' : st + 'iéramos') : impSubjStem + e);
+  const impSubjSe = impSubj.map(f => f.replace(/ra(s|mos|n)?$/, 'se$1'));
+  const pp = st + (kind === 'ar' ? 'ado' : 'ido');
+  const ger = st + (kind === 'ar' ? 'ando' : 'iendo');
+  const subj = subjE.map(e => sStem + e);
+  const impAff = [st + (kind === 'ar' ? 'a' : 'e'), st + (kind === 'ar' ? 'á' : kind === 'er' ? 'é' : 'í'), subj[2], subj[3], subj[4]];
+  const impNeg = ['no ' + subj[1], 'no ' + subj[2], 'no ' + subj[3], 'no ' + subj[4]];
+  return { inf, en: '', kind, present: presE.map(e => st + e), vos, preterite: pret, imperfect: impE.map(e => st + e), future: fut, conditional: cond, subjPres: subj, subjImp: impSubj, subjImpSe: impSubjSe, impAff, impNeg, participle: pp, gerund: ger, perfect: 'he ' + pp };
+}
 
+function conjugateFull(inf) {
+  if (SPECIAL_ES[inf]) {
+    const s = SPECIAL_ES[inf];
+    const impSubjSe = s.impSubj.map(f => f.replace(/ra(s|mos|n)?$/, 'se$1'));
+    const impNeg = ['no ' + s.subj[1], 'no ' + s.subj[2], 'no ' + s.subj[3], 'no ' + s.subj[4]];
+    return { inf, en: s.en, present: s.pres, vos: s.vos, preterite: s.pret, imperfect: s.imp, future: s.fut, conditional: s.cond, subjPres: s.subj, subjImp: s.impSubj, subjImpSe: impSubjSe, impAff: s.impAff, impNeg, participle: s.pp, gerund: s.ger, perfect: 'he ' + s.pp };
+  }
+  const kind = /ar$/.test(inf) ? 'ar' : /er$/.test(inf) ? 'er' : /ir$/.test(inf) ? 'ir' : '';
+  const all = [...REG_AR, ...REG_ER, ...REG_IR].find(x => x[0] === inf);
+  const sg = typeof STRONG_ES !== 'undefined' ? STRONG_ES.find(x => x.inf === inf) : null;
+  if (kind) {
+    const out = conjugateReg(inf, kind);
+    if (all) out.en = all[1];
+    else if (sg) out.en = sg.en;
+    return out;
+  }
+  return { inf, en: '', present: [inf, inf, inf, inf, inf], vos: inf, preterite: [inf, inf, inf, inf, inf], imperfect: [inf, inf, inf, inf, inf], future: [inf, inf, inf, inf, inf], conditional: [inf, inf, inf, inf, inf], subjPres: [inf, inf, inf, inf, inf], subjImp: [inf, inf, inf, inf, inf], subjImpSe: [inf, inf, inf, inf, inf], impAff: [inf, inf, inf, inf, inf], impNeg: [inf, inf, inf, inf], participle: inf, gerund: inf, perfect: 'he ' + inf };
+}
+
+/* ---------- Card Generators ---------- */
+const endingMark = (form, stem) => form.startsWith(stem) && form.length > stem.length ? `${stem}*${form.slice(stem.length)}*` : `*${form}*`;
+const numberCard = (n, others, allowAudio = false, allowType = false) => {
+  const word = numES(n), shown = word.includes(' y ') ? word.replace(' y ', ' *y* ') : `*${word}*`;
+  if (allowAudio && Math.random() < .35) {
+    if (allowType && Math.random() < .3) return { key: 'nhd' + n, kind: 'type', ask: 'Listen. Type the number', dir: 'es-no', q: '', hear: true, a: [String(n), word], full: `${n} = ${shown}`, ev: `${n} ${word}`, say: word, typed: true };
+    return { key: 'nh' + n, ask: 'Listen. Which number?', dir: 'es-no', q: '', hear: true, opts: few(String(n), others.filter(x => x >= 0 && x !== n).map(String)), a: String(n), full: `${n} = ${shown}`, ev: `${n} ${word}`, say: word, typed: false };
+  }
+  const out = Math.random() < .5;
+  return { key: 'n' + n + out, ask: out ? 'Which number?' : 'Say it in Spanish', dir: out ? 'es-no' : 'no-es', q: out ? word : String(n), opts: few(out ? String(n) : word, others.filter(x => x >= 0 && x !== n).map(x => out ? String(x) : numES(x))), a: out ? String(n) : word, full: `${n} = ${shown}`, ev: `${n} ${word}`, say: word, typed: !out };
+};
 const GEN = {
-  regular() {
-    const [inf, en] = any(REG), f = conjugate(inf), i = rnd(6), st = inf.slice(0, -2);
-    return { key: inf + i, ask: 'Finish the verb', q: `${PRON[i]} ___`, sub: `${inf}, ${en}`, opts: few(f[i], [...f, st + 'st', st + 't', st + 'et']).sort(ABC), a: f[i], full: `${PRON[i]} ${ending(f[i], st)}`, say: PRON[i].replace(/ \(.*/, '') + ' ' + f[i], typed: 1 };
-  },
-  stem() {
-    const [inf, du, er, en] = any(STEM), st = inf.slice(0, -2), i = any([0, 1, 1, 2, 2, 2, 3, 4]), ihr = st + (needsE(st) ? 'et' : 't');
-    const f = [st + 'e', du, er, inf, ihr];
-    return { key: inf + i, ask: 'Finish the verb', q: `${PRON[i]} ___`, sub: `${inf}, ${en}`, opts: few(f[i], [...f, (st + 'st').replace('sss', 'ss'), er + 'e']).sort(ABC), a: f[i], full: i === 1 || i === 2 ? `${PRON[i]} *${f[i]}* (${inf})` : `${PRON[i]} ${f[i]} (${inf})`, say: PRON[i] + ' ' + f[i], typed: 1 };
-  },
-  acc(p, allowAudio, hideGender = false) {
-    const x = any(NOUNS), def = Math.random() < .5, subj = Math.random() < .3, c = subj ? 'n' : 'a';
-    const [de, en] = subj ? (def ? ['Wo ist', 'Where is'] : ['Das ist', 'That is']) : any([['Ich sehe', 'I see'], ['Er sucht', 'He is looking for'], ['Sie braucht', 'She needs'], ['Wir zeichnen', 'We are drawing']]);
-    const a = def ? DEF[x.g][c] : 'ein' + EINS[x.g][c], end = subj && def ? '?' : '.';
-    const hint = baseChip(x);
-    return { key: de + x.n + def, ask: 'Fill the gap', q: `${de} ___ ${x.n}${end}`, sub: hideGender ? '' : hint, genderHint: hint, en: `${en} ${def ? 'the' : x.en[0].match(/[aeiou]/) ? 'an' : 'a'} ${x.en}${end}`, opts: def ? ['der', 'die', 'das', 'den'] : ['ein', 'eine', 'einen', 'einem'], a, full: `${de} *${a}* ${x.n}${end}`, g: x.g, typed: 1, why: subj ? 'After sein (Das ist / Wo ist), always use nominative.' : x.g === 'r' ? 'Masculine direct object: der → den, ein → einen.' : 'Only masculine changes in accusative — die and das stay the same.' };
-  },
-  dat(p, allowAudio, hideGender = false) {
-    const x = any(NOUNS), pl = Math.random() < .25, g = pl ? 'p' : x.g, det = any(pl ? ['def', 'mein'] : ['def', 'ein', 'mein']);
-    const [de, en] = any([['Ich träume von', 'I dream of'], ['Wir reden von', 'We are talking about'], ['Das passt zu', 'That goes with']]);
-    const a = det === 'def' ? DEF[g].d : det + EINS[g].d, n = nounForm(x, g, 'd');
-    const hint = pl ? `<i class="chip p">die</i> ${x.pl} (plural)` : baseChip(x);
-    return { key: de + n + det, ask: 'Fill the gap', q: `${de} ___ ${n}.`, sub: hideGender ? '' : hint, genderHint: hint, en: `${en} ${{ def: 'the', ein: 'a', mein: 'my' }[det]} ${pl ? x.ens : x.en}.`, opts: det === 'def' ? ['dem', 'den', 'der', 'die'] : [det + 'e', det + 'em', det + 'en', det + 'er'], a, full: `${de} *${a}* ${n}.`, typed: 1, why: 'von and zu always trigger dative: m, r, m, n.' };
-  },
-  dativePl() {
-    const prep = any([['mit', 'with'], ['bei', 'at / with'], ['aus', 'from'], ['von', 'of / from'], ['zu', 'to']]);
-    const useExtra = Math.random() < .35;
-    if (useExtra) {
-      const e = any(DAT_PL_EXTRA);
-      return { key: 'dp:' + prep[0] + e.pl, ask: 'Dative plural noun', q: `${prep[0]} den ___`, sub: `<i class="chip p">die</i> ${e.pl} (plural)`, en: `${prep[1]} the ${e.en}`, opts: few(e.dpl, [e.pl + 'n', e.pl + 'en', e.pl.slice(0, -1)]), a: e.dpl, full: `${prep[0]} den *${e.dpl}*`, typed: 1, why: e.why };
-    }
-    const pool = NOUNS.filter(x => !/[ns]$/.test(x.pl)), x = any(pool);
-    return { key: 'dp:' + prep[0] + x.pl, ask: 'Dative plural noun', q: `${prep[0]} den ___`, sub: `<i class="chip p">die</i> ${x.pl} (plural)`, en: `${prep[1]} the ${x.ens}`, opts: few(x.dpl, [x.pl, x.pl + 's', x.n + 'en']), a: x.dpl, full: `${prep[0]} den ${x.pl}*n*`, typed: 1, why: `Dative plural adds -n to the noun: die ${x.pl} → den ${x.dpl}.` };
-  },
-  twoWay(p, allowAudio, hideGender = false) {
-    const [pre, en, g, noun, a, wrong, why] = any(TWOWAY);
-    const other = g === 'r' ? ['der', 'das'] : g === 'e' ? ['die', 'das'] : ['der', 'die'];
-    const hint = baseChip({ g, n: noun });
-    return { key: 'tw:' + pre + noun, ask: 'Fill the gap', q: `${pre} ___ ${noun}.`, sub: hideGender ? '' : hint, genderHint: hint, en: `${en} the ${noun.toLowerCase()}.`, opts: few(a, [wrong, ...other]), a, full: `${pre} *${a}* ${noun}.`, g, typed: 1, why };
-  },
-  genv(p, allowAudio, hideGender = false) {
-    const x = any(NOUNS), [de, en] = any([['Das ist der Name', 'That is the name of'], ['Ich mag die Farbe', 'I like the colour of'], ['Das ist ein Foto', 'That is a photo of'], ['Trotz', 'Despite'], ['Wegen', 'Because of']]);
-    const a = `${DEF[x.g].g} ${x.gen}`, dots = /^(Trotz|Wegen)/.test(de) ? ' …' : '.';
-    const hint = baseChip(x);
-    return { key: de + x.n, ask: 'Fill the gap', q: `${de} ___${dots}`, sub: hideGender ? '' : hint, genderHint: hint, en: `${en} the ${x.en}${dots}`, opts: few(a, [`des ${x.n}`, `${DEF[x.g].n} ${x.n}`, `den ${x.n}`, `${x.g === 'e' ? 'des ' + x.n + 's' : 'der ' + x.gen}`]).sort(ABC), a, full: x.g === 'e' ? `${de} *der* ${x.gen}${dots}` : `${de} *des* ${ending(x.gen, x.n)}${dots}`, typed: 1, why: x.g === 'e' ? 'Feminine genitive uses der (no ending on the noun).' : 'Masculine/neuter genitive uses des + -(e)s on the noun.' };
-  },
-  adj(kind, hideGender = false) {
-    const x = any(NOUNS), [ad, aen] = any(ADJ), pl = Math.random() < .2, g = pl ? 'p' : x.g, c = any(['n', 'n', 'a', 'a', 'd', 'd', 'g']);
-    const [de, en] = { n: ['Das ist', 'That is'], a: ['Ich sehe', 'I see'], d: ['Er träumt von', 'He dreams of'], g: ['Wegen', 'Because of'] }[c];
-    const start = c === 'n' && pl ? 'Das sind' : de, dots = c === 'g' ? ' …' : '.';
-    const det = kind === 'weak' ? DEF[g][c] : (pl ? 'mein' : 'ein') + EINS[g][c], end = (kind === 'weak' ? WEAK : MIXED)(g, c), n = nounForm(x, g, c);
-    const eDet = kind === 'weak' ? 'the' : pl ? 'my' : /^[aeiou]/.test(aen) ? 'an' : 'a';
-    const why = kind === 'weak'
-      ? (end === 'e' ? 'After der/die/das, basic Nom/Acc singular takes -e.' : 'After der/die/das, dative/genitive/plural/masc-acc all take -en.')
-      : (end === 'er' || end === 'es' ? `ein hides the gender here, so the adjective shows -${end}.` : `After ein/mein here, the adjective takes -${end}.`);
-    const hint = pl ? `<i class="chip p">die</i> ${x.pl} (plural)` : baseChip(x);
-    return { key: kind + start + ad + n, ask: 'Pick the ending', q: `${start} ${det} ${ad}__ ${n}${dots}`, sub: hideGender ? '' : hint, genderHint: hint, en: `${c === 'n' && pl ? 'Those are' : en} ${eDet} ${aen} ${pl ? x.ens : x.en}${dots}`, opts: few(ad + end, ['e', 'en', 'er', 'es'].map(e => ad + e)).sort(ABC), a: ad + end, full: `${start} ${det} ${ad}*${end}* ${n}${dots}`, typed: 1, why };
-  },
-  weak(p, allowAudio, hideGender = false) { return GEN.adj('weak', hideGender); },
-  mixed(p, allowAudio, hideGender = false) { return GEN.adj('mixed', hideGender); },
-  strongadj(p, allowAudio, hideGender = false) {
-    const [g, n, dn, ad, en] = any(MASS), c = any(['n', 'a', 'd']), end = BARE[g][c];
-    const [de, e2] = { n: [g === 'p' ? 'Das sind' : 'Das ist', g === 'p' ? 'Those are' : 'That is'], a: ['Ich mag', 'I like'], d: ['Es beginnt mit', 'It starts with'] }[c];
-    const hint = g === 'p' ? `<i class="chip p">die</i> ${n} (plural)` : baseChip({ g, n });
-    return { key: de + ad + n, ask: 'Pick the ending', q: `${de} ${ad}__ ${c === 'd' ? dn : n}.`, sub: hideGender ? '' : hint, genderHint: hint, en: `${e2} ${en}.`, opts: few(ad + end, ['e', 'en', 'er', 'es', 'em'].map(e => ad + e)).sort(ABC), a: ad + end, full: `${de} ${ad}*${end}* ${c === 'd' ? dn : n}.`, typed: 1, why: `No article: the adjective borrows the ending -${end} from ${DEF[g][c]}.` };
-  },
-  weakpart() {
-    const [inf, en] = any(REG.filter(v => v[0] !== 'bezahlen' && v[0] !== 'reisen')), st = inf.slice(0, -2), e = needsE(st) ? 'e' : '', a = `ge${st}${e}t`;
-    return { key: 'pp' + inf, ask: 'Past participle', q: 'Ich habe ___.', sub: `${inf}, ${en}`, opts: few(a, [`ge${inf}`, st + e + 't', `ge${st}${e ? '' : 'e'}t`]).sort(ABC), a, full: `Ich habe *ge*${st}*${e}t*.`, ev: `${inf}: *ge*${st}*${e}t*`, typed: 1, why: e ? 'Stems ending in -t/-d/-fn add a cushion -e- before -t.' : 'Regular verbs wrap the stem in ge- … -t.' };
-  },
-  ablaut(p) {
-    const pool = STRONG.filter(x => p.cls.includes(x.cls) && !x.inf.includes(' '));
-    const v = any(pool), V = VOWELS[v.cls], past = Math.random() < .5, a = past ? v.pret : v.part, right = past ? V[1] : V[2];
-    const st = v.inf.slice(0, -2);
-    const hasInsep = /^(ver|be|ge|ent|er|zer|emp)/.test(v.inf) && !/^(geben|ber)/.test(v.inf);
-    const reg = past ? st + (needsE(st) ? 'ete' : 'te') : (hasInsep ? '' : 'ge') + st + (needsE(st) ? 'et' : 't');
-    const swapped = shuffle(['a', 'e', 'i', 'ie', 'o', 'u'].filter(x => x !== right)).map(x => swapVowel(a, right, x)).filter(x => x !== a);
-    const opts = few(a, [...swapped.slice(0, 2), reg, a + 'e', a + 't']);
-    const row = `${markVowel(v.inf, V[0])}, ${swapVowel(v.pret, V[1], `*${V[1]}*`)}, ${swapVowel(v.part, V[2], `*${V[2]}*`)}`;
-    const who = v.inf === 'gelingen' || v.inf === 'geschehen' ? 'es' : 'er';
-    return { key: v.inf + past, ask: past ? 'Simple past' : 'Past participle', q: past ? `${who} ___` : `${who} ${v.aux} ___`, sub: `${v.inf}, ${v.en}`, opts, a, full: row, ev: row, say: `${v.inf}, ${v.pret}, ${v.part}`, typed: 1, why: `Vowel family ${V[0]} → ${V[1]} → ${V[2]}.` };
-  },
-  strongX() {
-    const pool = STRONG.filter(x => x.cls === 'x' && !['können', 'müssen', 'dürfen', 'wollen', 'sollen', 'mögen', 'sein', 'haben', 'werden', 'bringen', 'denken', 'kennen', 'wissen', 'rennen'].includes(x.inf));
-    const v = any(pool), past = Math.random() < .5, a = past ? v.pret : v.part;
-    const base = v.inf.replace(/^(auf|zurück|ein)/, ''), st = base.slice(0, -2);
-    const decoys = [st + 'te', 'ge' + st + 't', v.pret === a ? v.part : v.pret, v.inf, st + 'e'];
-    const row = `${v.inf}, *${v.pret}*, *${v.part}*`;
-    return { key: 'sx:' + v.inf + past, ask: past ? 'Simple past' : 'Past participle', q: past ? `er ___` : `er ${v.aux} ___`, sub: `${v.inf}, ${v.en}`, opts: few(a, decoys), a, full: row, ev: row, say: `${v.inf}, ${v.pret}, ${v.part}`, typed: 1, why: `High-frequency irregular verb: ${v.inf} → ${v.pret} → ${v.aux} ${v.part}.` };
-  },
-  numA(p, allowAudio, hideGender, allowType = false) { const n = any([3, 4, 5, 6, 7, 8, 9, 13, 14, 15, 16, 17, 18, 19, 30, 40, 50, 60, 70, 80, 90, 11, 12, 20]), o = n > 19 ? n / 10 : n % 10; return numberCard(n, [o, o + 10, o * 10, 12, 20, 11, 17, 70], allowAudio, allowType); },
-  numB(p, allowAudio, hideGender, allowType = false) {
-    const t = 2 + rnd(8), o = 1 + rnd(9), n = t * 10 + o, h = Math.random() < .25 ? (1 + rnd(9)) * 100 : 0;
-    return numberCard(h + n, [h + o * 10 + t, h + n + 10 > h + 99 ? h + n - 10 : h + n + 10, h + t * 10 + (o % 9) + 1, h + o * 10 + (t % 9) + 1], allowAudio, allowType);
-  },
+  arPres() { const [inf, en] = any(REG_AR), v = conjugateReg(inf, 'ar'), i = rnd(5), st = inf.slice(0, -2); return { key: inf + i, ask: 'Present tense (-ar)', q: `${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.present[i], [...v.present, st + 'e', st + 'es', st + 'en']).sort(ABC), a: v.present[i], full: `${PRON_ES[i]} ${endingMark(v.present[i], st)}`, say: `${PRON_ES[i].split('/')[0]} ${v.present[i]}`, typed: 1, why: '-ar present endings: -o, -as, -a, -amos, -an.' }; },
+  erPres() { const [inf, en] = any(REG_ER), v = conjugateReg(inf, 'er'), i = rnd(5), st = inf.slice(0, -2); return { key: inf + i, ask: 'Present tense (-er)', q: `${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.present[i], [...v.present, st + 'a', st + 'as', st + 'an', st + 'imos']).sort(ABC), a: v.present[i], full: `${PRON_ES[i]} ${endingMark(v.present[i], st)}`, say: `${PRON_ES[i].split('/')[0]} ${v.present[i]}`, typed: 1, why: '-er present endings: -o, -es, -e, -emos, -en.' }; },
+  irPres() { const [inf, en] = any(REG_IR), v = conjugateReg(inf, 'ir'), i = rnd(5), st = inf.slice(0, -2); return { key: inf + i, ask: 'Present tense (-ir)', q: `${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.present[i], [...v.present, st + 'emos', st + 'as', st + 'an', st + 'a']).sort(ABC), a: v.present[i], full: `${PRON_ES[i]} ${endingMark(v.present[i], st)}`, say: `${PRON_ES[i].split('/')[0]} ${v.present[i]}`, typed: 1, why: '-ir matches -er except nosotros: -imos.' }; },
+  arPret() { const [inf, en] = any(REG_AR), v = conjugateReg(inf, 'ar'), i = rnd(5), st = inf.slice(0, -2); return { key: 'pt' + inf + i, ask: 'Preterite (-ar)', q: `ayer ${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.preterite[i], [...v.preterite, st + 'e', st + 'o', st + 'aba']).sort(ABC), a: v.preterite[i], full: `ayer ${PRON_ES[i]} ${endingMark(v.preterite[i], st)}`, say: v.preterite[i], typed: 1, why: '-ar preterite: -é, -aste, -ó, -amos, -aron. Watch the tildes on yo & él!' }; },
+  erPret() { const pool = any([REG_ER, REG_IR]), [inf, en] = any(pool), v = conjugateReg(inf, inf.endsWith('er') ? 'er' : 'ir'), i = rnd(5), st = inf.slice(0, -2); return { key: 'pt' + inf + i, ask: 'Preterite (-er / -ir)', q: `ayer ${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.preterite[i], [...v.preterite, st + 'i', st + 'io', st + 'ía', st + 'ó']).sort(ABC), a: v.preterite[i], full: `ayer ${PRON_ES[i]} ${endingMark(v.preterite[i], st)}`, say: v.preterite[i], typed: 1, why: '-er and -ir share preterite endings: -í, -iste, -ió, -imos, -ieron.' }; },
+  impReg() { const pool = any([REG_AR, REG_ER, REG_IR]), [inf, en] = any(pool), kind = inf.slice(-2), v = conjugateReg(inf, kind), i = rnd(5), st = inf.slice(0, -2); return { key: 'im' + inf + i, ask: 'Imperfect tense', q: `antes ${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.imperfect[i], [...v.imperfect, ...v.preterite]).sort(ABC), a: v.imperfect[i], full: `antes ${PRON_ES[i]} ${endingMark(v.imperfect[i], st)}`, say: v.imperfect[i], typed: 1, why: kind === 'ar' ? '-ar imperfect: -aba, -abas, -aba, -ábamos, -aban.' : '-er/-ir imperfect: -ía, -ías, -ía, -íamos, -ían.' }; },
+  futReg() { const [inf, en] = any([...REG_AR, ...REG_ER, ...REG_IR]), v = conjugateFull(inf), i = rnd(5); return { key: 'fu' + inf + i, ask: 'Simple future', q: `mañana ${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.future[i], [...v.future, ...v.conditional]).sort(ABC), a: v.future[i], full: `mañana ${PRON_ES[i]} ${endingMark(v.future[i], inf)}`, say: v.future[i], typed: 1, why: 'Add -é, -ás, -á, -emos, -án directly to the WHOLE infinitive.' }; },
+  condReg() { const [inf, en] = any([...REG_AR, ...REG_ER, ...REG_IR]), v = conjugateFull(inf), i = rnd(5); return { key: 'co' + inf + i, ask: 'Conditional ("would")', q: `${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.conditional[i], [...v.conditional, ...v.future]).sort(ABC), a: v.conditional[i], full: `${PRON_ES[i]} ${endingMark(v.conditional[i], inf)}`, say: v.conditional[i], typed: 1, why: 'Add -ía, -ías, -ía, -íamos, -ían directly to the WHOLE infinitive.' }; },
+  subjPres() { const pool = any([REG_AR, REG_ER, REG_IR]), [inf, en] = any(pool), v = conjugateFull(inf), i = rnd(5), st = inf.slice(0, -2); return { key: 'sp' + inf + i, ask: 'Present subjunctive', q: `espero que ${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.subjPres[i], [...v.present, ...v.subjPres]).sort(ABC), a: v.subjPres[i], full: `espero que ${PRON_ES[i]} ${endingMark(v.subjPres[i], st)}`, say: `espero que ${v.subjPres[i]}`, typed: 1, why: 'Flip the vowel: -ar takes -e endings, -er/-ir take -a endings!' }; },
+  impSubj() { const pool = any([REG_AR, REG_ER, REG_IR, Object.keys(SPECIAL_ES).filter(k => k !== 'haber').map(k => [k, SPECIAL_ES[k].en])]), [inf, en] = any(pool), v = conjugateFull(inf), i = rnd(5); return { key: 'is' + inf + i, ask: 'Imperfect subjunctive (-ra)', q: `ojalá ${PRON_ES[i]} ___`, sub: `${inf}, ${en}`, opts: few(v.subjImp[i], [...v.subjImp, ...v.imperfect, ...v.preterite]).sort(ABC), a: v.subjImp[i], full: `ojalá ${PRON_ES[i]} *${v.subjImp[i]}*`, say: `ojalá ${v.subjImp[i]}`, typed: 1, why: 'Take the ellos preterite, drop -ron, add -ra / -ras / -ra / -ramos / -ran.' }; },
+  numA(p, allowAudio, hide, allowType = false) { const n = any([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]); return numberCard(n, [n + 1, Math.max(0, n - 1), n + 10, (n % 10) + 10, 15, 16, 22, 26], allowAudio, allowType); },
+  numB(p, allowAudio, hide, allowType = false) { const n = any([31, 42, 55, 68, 74, 83, 97, 100, 115, 240, 305, 500, 512, 628, 700, 745, 900, 999, 100 + rnd(899)]); return numberCard(n, [n + 10, Math.max(10, n - 10), n + 100 > 999 ? n - 100 : n + 100, Math.max(20, n - 1)], allowAudio, allowType); },
   time(p, allowAudio) {
-    const h = 1 + rnd(12), m = any([0, 5, 10, 15, 15, 20, 25, 30, 30, 30, 35, 40, 45, 45, 50, 55]), H = h % 12 + 1, B = (h + 10) % 12 + 1, a = timeDE(h, m);
-    const near = [[H, m], [B, m], [h, (60 - m) % 60], [h, (m + 30) % 60]];
-    const full = a.replace(/halb|Viertel vor|Viertel nach/, '*$&*');
-    if (allowAudio && Math.random() < .35) {
-      return { key: 'th' + h + m, ask: 'Listen. What time is it?', dir: 'de-no', q: '', hear: true, opts: few(clock(h, m), near.map(([x, y]) => clock(x, y))), a: clock(h, m), full: `${clock(h, m)} = ${full}`, ev: `${clock(h, m)} ${full}`, say: a, why: m === 30 ? `halb ${ONES[H]} means half way TO ${H} (${clock(h, m)}).` : '' };
-    }
-    const out = Math.random() < .6;
-    return { key: 't' + h + m + out, ask: out ? 'What time is it?' : 'Say it in German', dir: out ? 'de-no' : 'no-de', q: out ? a : clock(h, m), opts: few(out ? clock(h, m) : a, near.map(([x, y]) => out ? clock(x, y) : timeDE(x, y))), a: out ? clock(h, m) : a, full: `${clock(h, m)} = ${full}`, ev: `${clock(h, m)} ${full}`, say: a, why: m === 30 ? `halb ${ONES[H]} means half way TO ${H} (${clock(h, m)}).` : '' };
+    const h = 1 + rnd(12), m = any([0, 10, 15, 15, 20, 30, 30, 40, 45, 45, 50, 55]), a = timeES(h, m);
+    const near = [[h % 12 + 1, m], [(h + 10) % 12 + 1, m], [h, (60 - m) % 60], [h, (m + 30) % 60]];
+    if (allowAudio && Math.random() < .35) return { key: 'th' + h + m, ask: 'Listen. What time is it?', dir: 'es-no', q: '', hear: true, opts: few(clock(h, m), near.map(([x, y]) => clock(x, y))), a: clock(h, m), full: `${clock(h, m)} = *${a}*`, ev: `${clock(h, m)} ${a}`, say: a, why: m === 45 ? 'In Latin America, "un cuarto para las..." is super common for :45!' : h === 1 ? 'Use "Es la una" (singular) for 1:00.' : '' };
+    const out = Math.random() < .55;
+    return { key: 't' + h + m + out, ask: out ? 'What time is it?' : 'Say it in Spanish', dir: out ? 'es-no' : 'no-es', q: out ? a : clock(h, m), opts: few(out ? clock(h, m) : a, near.map(([x, y]) => out ? clock(x, y) : timeES(x, y))), a: out ? clock(h, m) : a, full: `${clock(h, m)} = *${a}*`, ev: `${clock(h, m)} ${a}`, say: a, why: m === 45 ? 'In Latin America, "un cuarto para las..." means quarter to.' : '' };
   },
   clock24(p, allowAudio) {
-    const h = rnd(24), m = any([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
-    const a = time24DE(h, m);
+    const h = rnd(24), m = any([0, 5, 10, 15, 20, 30, 40, 45, 50]), a = time24ES(h, m);
     const near = [[(h + 12) % 24, m], [(h + 1) % 24, m], [h, (m + 15) % 60], [h, (60 - m) % 60]];
-    if (allowAudio && Math.random() < .35) {
-      return { key: 'c24h:' + h + ':' + m, ask: 'Listen. Which time is it?', dir: 'de-no', q: '', hear: true, opts: few(clock2(h, m), near.map(([x, y]) => clock2(x, y))), a: clock2(h, m), full: `${clock2(h, m)} = *${a}*`, ev: `${clock2(h, m)} ${a}`, say: a, why: '24-hour clock reads strictly left-to-right: [Hour] Uhr [Minutes].' };
-    }
+    if (allowAudio && Math.random() < .35) return { key: 'c24h' + h + m, ask: 'Listen. Which schedule time?', dir: 'es-no', q: '', hear: true, opts: few(clock2(h, m), near.map(([x, y]) => clock2(x, y))), a: clock2(h, m), full: `${clock2(h, m)} = *${a}*`, ev: `${clock2(h, m)} ${a}`, say: a, why: '24-hour schedules read left to right: [hour] horas [minutes].' };
     const out = Math.random() < .55;
-    return { key: 'c24:' + h + ':' + m + out, ask: out ? 'Which time is it?' : 'Official 24-hour time', dir: out ? 'de-no' : 'no-de', q: out ? a : clock2(h, m), opts: few(out ? clock2(h, m) : a, near.map(([x, y]) => out ? clock2(x, y) : time24DE(x, y))), a: out ? clock2(h, m) : a, full: `${clock2(h, m)} = *${a}*`, ev: `${clock2(h, m)} ${a}`, say: a, why: '24-hour clock reads strictly left-to-right: [Hour] Uhr [Minutes].' };
+    return { key: 'c24' + h + m + out, ask: out ? 'Which time is it?' : 'Official 24-hour time', dir: out ? 'es-no' : 'no-es', q: out ? a : clock2(h, m), opts: few(out ? clock2(h, m) : a, near.map(([x, y]) => out ? clock2(x, y) : time24ES(x, y))), a: out ? clock2(h, m) : a, full: `${clock2(h, m)} = *${a}*`, ev: `${clock2(h, m)} ${a}`, say: a, why: '24-hour schedules read left to right.' };
   },
 };
 
 /* ---------- Cards from pattern items ---------- */
-const DECODE = PATTERNS.filter(p => p.world === 'decode' && p.id !== 'false' && p.id !== 'pron').flatMap(p => p.items);
+const DECODE = PATTERNS.filter(p => p.world === 'cognates' && !p.oneway).flatMap(p => p.items);
 const samePrefix = (a, b) => { let i = 0; a = a.toLowerCase(); b = b.toLowerCase().replace('to ', ''); while (i < a.length && a[i] === b[i]) i++; return i; };
 function patternCard(p, i = -1, allowType = false, allowAudio = false, opts = {}) {
-  const { hideGender = false, allowSpeak = false, spare = false } = opts || {};
-  if (p.gen) {
-    const c = GEN[p.gen](p, allowAudio, hideGender, allowType);
+  const { allowSpeak = false } = opts || {};
+  if (p.gen && GEN[p.gen] && (i < 0 || !p.items.length || Math.random() < .65)) {
+    const c = GEN[p.gen](p, allowAudio, false, allowType);
     if (!c.kind) c.kind = 'pick';
     c.src = { t: 'p', id: p.id }; c.key = p.id + ':' + c.key; c.say ??= bare(c.full); c.ev ??= c.full; c.en ??= '';
-    if (allowType && c.hear && c.typed !== false && c.kind === 'pick') {
-      c.kind = 'type'; c.ask = 'Listen and type what you hear'; c.a = [c.a];
-    } else if (allowType && c.typed && c.kind === 'pick' && !c.hear) {
-      c.kind = 'type'; c.a = [c.a];
-    }
+    if (allowType && c.hear && c.typed !== false && c.kind === 'pick') { c.kind = 'type'; c.ask = 'Listen and type what you hear'; c.a = [c.a]; }
+    else if (allowType && c.typed && c.kind === 'pick' && !c.hear) { c.kind = 'type'; c.a = [c.a]; }
     return c;
   }
-  if (i < 0) i = rnd(p.items.length);
-  const x = p.items[i], c = { key: p.id + ':' + i, src: { t: 'p', id: p.id }, kind: 'pick', ask: p.ask, sub: '', en: x.en, why: x.why || '' };
-  if (x.k === 'fix') {
-    const fallback = shuffle(p.items.filter(y => y !== x && y.k === 'fix').map(y => y.right)).filter(d => d !== x.wrong && d !== x.right);
-    const decoys = x.decoys?.length ? x.decoys.filter(d => d !== x.wrong && d !== x.right) : fallback;
-    Object.assign(c, { kind: 'fix', ask: 'Fix the mistake', q: x.wrong, sub: esc(x.en), opts: few(x.right, decoys, 3), a: x.right, full: `${x.right}`, ev: `${x.right}`, say: spoken(x.right), why: x.why, en: x.en, typed: 1 });
+  const idx = i >= 0 && i < p.items.length ? i : rnd(p.items.length), x = p.items[idx];
+  const base = { key: `${p.id}:${idx}`, src: { t: 'p', id: p.id }, kind: 'pick', exactAccent: !!p.exactAccent, en: x.en || '', why: x.why || '' };
+
+  if (x.k === 'gender') {
+    const ans = x.g === 'a' ? 'el*' : x.g === 'f' ? 'la' : 'el';
+    const word = bare(x.es);
+    return { ...base, ask: 'el, la or el* (fem. taking el)?', q: x.es, sub: esc(x.en), opts: p.id === 'gn6' ? ['el', 'la', 'el*'] : ['el', 'la'], a: ans, g: x.g === 'a' ? 'fa' : x.g, full: `${x.g === 'a' ? 'el' : ans} ${x.es}`, ev: `${x.g === 'a' ? 'el' : ans} ${word}`, say: `${x.g === 'a' ? 'el' : ans} ${word}`, why: x.why || (x.g === 'a' ? 'Feminine noun with stressed initial a-/ha-: takes el in singular, but adjectives stay feminine (el agua fría)!' : '') };
   }
-  if (x.k === 'gender') Object.assign(c, { ask: 'der, die or das?', q: bare(x.de), sub: esc(x.en), opts: ['der', 'die', 'das'], a: ART[x.g], full: `${ART[x.g]} ${x.de}`, g: x.g });
   if (x.k === 'gap') {
-    const [, pre, mid, post] = x.de.match(/^(.*)\[(.+?)\](.*)$/), o = mid.split('/');
-    Object.assign(c, { ask: 'Fill the gap', q: `${pre}___${post}`, sub: esc(x.en), opts: [...o].sort(ABC), a: o[0], full: `${pre}*${o[0]}*${post}`, typed: o[0].length <= 24 && !/[()]/.test(o[0]) });
+    const m = x.es.match(/^(.*?)\[([^\]]+)\](.*)$/);
+    const pre = m[1], optsAll = m[2].split('/').map(s => s.trim()), post = m[3], a = optsAll[0], filled = `${pre}*${a}*${post}`;
+    if (allowType && !optsAll.includes('') && optsAll.length >= 2 && a.length <= 18 && Math.random() < (p.exactAccent ? .55 : .3)) {
+      return { ...base, kind: 'type', ask: 'Fill the gap', q: `${pre}___${post}`, sub: x.en ? esc(x.en) : '', a: [a], full: filled, ev: `${bare(filled)}${x.en ? ' = ' + x.en : ''}`, say: bare(filled) };
+    }
+    return { ...base, ask: 'Fill the gap', q: `${pre}___${post}`, sub: x.en ? esc(x.en) : '', opts: shuffle(uniq(optsAll)).slice(0, 4), a, full: filled, ev: `${bare(filled)}${x.en ? ' = ' + x.en : ''}`, say: bare(filled) };
   }
   if (x.k === 'build') {
-    const end = x.de.match(/[.?!]$/)[0], toks = s => s.replace(/[.?!]$/, '').split(' ').map(t => t.replace(/_/g, ' ')), t = toks(x.de);
-    Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: x.en, toks: shuffle(t), end, a: [x.de, ...x.alt].map(s => toks(s).join(' ')), full: t.join(' ') + end, en: '' });
-    if (spare) addSpare(c);
-    c.ev = c.full;
+    const cleanEs = x.es.replace(/_/g, ' '), rawToks = x.es.replace(/[.?!…]+$/, '').trim().split(/\s+/).map(t => t.replace(/_/g, ' '));
+    const end = sentEnd(cleanEs), a = uniq([rawToks.join(' '), ...x.alt.map(al => al.replace(/[.?!…]+$/, '').trim().split(/\s+/).join(' '))]);
+    if (allowSpeak && cleanEs.length < 55 && Math.random() < .15) {
+      return { ...base, kind: 'speak', ask: 'Say it in Spanish', dir: 'en-es', q: x.en, a: uniq([cleanEs, ...x.alt]), full: cleanEs, ev: `${cleanEs} = ${x.en}`, say: cleanEs };
+    }
+    return { ...base, kind: 'build', ask: 'Build the sentence', dir: 'en-es', q: x.en, toks: shuffle(rawToks), end, a, full: cleanEs, ev: `${cleanEs} = ${x.en}`, say: cleanEs };
+  }
+  if (x.k === 'fix') {
+    const decoys = (x.decoys || []).filter(d => d && d !== x.wrong && d !== x.right);
+    if (decoys.length < 1) {
+      return { ...base, kind: 'type', ask: 'Fix the mistake — type it right', q: x.wrong, sub: x.en ? esc(x.en) : '', a: [x.right], full: x.right, ev: `${x.wrong} → ${x.right}`, say: x.right, why: x.why, sent: true };
+    }
+    const optsAll = few(x.right, decoys, Math.min(4, 1 + decoys.length));
+    return { ...base, kind: 'fix', ask: 'Fix the mistake', q: x.wrong, sub: x.en ? esc(x.en) : '', opts: optsAll, a: x.right, full: x.right, ev: `${x.wrong} → ${x.right}`, say: x.right, why: x.why };
   }
   if (x.k === 'eq') {
-    const a = bare(x.a), noun = x.left.replace(/^(der|die|das) /, '');
-    Object.assign(c, { q: x.left, sub: esc(x.en), opts: few(a, x.no.length ? x.no : pluralDecoys(noun)), a, full: `${x.left}, ${x.a}`, typed: !/[!(]/.test(x.left + x.a) && p.id !== 'n4' });
-    if (p.opts === 'plural') { c.full = `${x.left}, die ${x.a}`; c.g = { der: 'r', die: 'e', das: 's' }[x.left.slice(0, 3)]; }
-  }
-  if (x.k === 'map') {
-    const out = p.oneway || p.id === 'false' ? true : Math.random() < .42, pool = p.items.filter(y => y !== x);
-    const a = bare(out ? x.en : x.de).replace(/·/g, '');
-    let no = (p.world === 'decode' && !['false', 'pron'].includes(p.id) ? shuffle(pool).slice(0, 4).concat(shuffle(DECODE).slice(0, 4)) : pool).filter(y => bare(y.en) !== bare(x.en) && bare(y.de) !== bare(x.de)).map(y => bare(out ? y.en : y.de));
-    if (p.decoys) no = [...[...p.decoys].sort((m, n) => samePrefix(bare(x.de), n) - samePrefix(bare(x.de), m)).slice(0, 1), ...shuffle(no).slice(0, 2)];
-    const hear = allowAudio && p.id !== 'false' && p.id !== 'pron' && Math.random() < .28;
-    const dictate = hear && allowType && !p.oneway && spoken(x.de).length <= 28;
-    if (dictate) {
-      const ans = spoken(x.de);
-      Object.assign(c, { key: c.key + 'dict', kind: 'type', ask: 'Listen and type what you hear', q: '', hear: true, a: [ans], full: `${x.de} = ${x.en}`, ev: `${x.de} = ${x.en}`, say: ans, en: x.en, typed: true });
-    } else {
-      Object.assign(c, { key: c.key + out + (hear ? 'h' : ''), ask: hear ? 'Listen. What did you hear?' : out ? p.ask || 'What does it mean?' : 'Say it in German', dir: ['pron', 'x14'].includes(p.id) ? '' : out ? 'de-en' : hear ? '' : 'en-de', q: hear ? '' : out ? bare(x.de) : bare(x.en), hear, opts: few(a, no), a, full: `${x.de} = ${x.en}`, ev: `${x.de} = ${x.en}`, say: spoken(x.de), en: '', typed: !out && !p.oneway && !hear });
+    const decoys = x.no.length ? x.no : p.items.filter(y => y !== x && y.k === 'eq').map(y => y.a);
+    const full = `${bare(x.left)} = ${x.a}`;
+    if (allowType && !x.a.includes(' ') && Math.random() < (p.exactAccent ? .6 : .3)) {
+      return { ...base, kind: 'type', ask: p.ask || 'Complete the pair', q: bare(x.left), sub: x.en ? esc(x.en) : '', a: [bare(x.a)], full, ev: full, say: bare(x.a) };
     }
+    return { ...base, ask: p.ask || 'Pick the right form', q: bare(x.left), sub: x.en ? esc(x.en) : '', opts: few(bare(x.a), decoys.map(bare)), a: bare(x.a), full, ev: full, say: bare(x.a) };
   }
-  c.ev ??= c.full;
-  c.say ??= spoken(c.full);
-  if (allowType && c.typed && c.kind === 'pick' && !c.hear) { c.kind = 'type'; c.a = [c.a]; }
-  if (allowSpeak && (c.kind === 'type' || c.kind === 'pick') && !c.hear && p.world !== 'decode' && c.say && c.say.length <= 48 && !c.say.includes(',') && Math.random() < .15) {
-    const ansText = c.say;
-    c.kind = 'speak';
-    c.ask = 'Read it aloud'; c.dir = '';
-    c.q = ansText;
-    c.sub = esc(c.en || bare(c.full));
-    c.a = [ansText];
+  // map
+  const out = !p.oneway && Math.random() < .38;
+  const q = bare(out ? x.en : x.es), a = bare(out ? x.es : x.en);
+  const pool = (p.decoys?.length && !out) ? p.decoys : (p.world === 'cognates' && !p.oneway ? DECODE : p.items.filter(y => y.k === 'map')).filter(y => y !== x).map(y => bare(out ? y.es : y.en));
+  const near = pool.filter(d => d !== a).sort((u, v) => samePrefix(v, a) - samePrefix(u, a)).slice(0, 12);
+  if (allowAudio && !out && p.world === 'sounds' && Math.random() < .25) {
+    return { ...base, ask: 'Listen. What did you hear?', dir: 'es-en', q: '', hear: true, opts: few(a, near.length >= 3 ? near : pool), a, full: `${x.es} = ${x.en}`, ev: `${bare(x.es)} = ${bare(x.en)}`, say: bare(x.es) };
   }
-  return c;
+  return { ...base, ask: out ? 'Say it in Spanish' : (p.ask || 'What does it mean?'), dir: out ? 'en-es' : 'es-en', q, opts: few(a, near.length >= 3 ? near : pool), a, full: `${x.es} = ${x.en}`, ev: `${bare(x.es)} = ${bare(x.en)}`, say: bare(x.es) };
 }
 
-/* ---------- Smart Mistake Diagnostics ---------- */
+/* ---------- Hints, Misses & Confusion Tracking ---------- */
 const GENDER_SUFFIX_RULES = [
-  [/ung$/i, 'die', '-ung is always die (feminine).'],
-  [/heit$/i, 'die', '-heit is always die (feminine).'],
-  [/keit$/i, 'die', '-keit is always die (feminine).'],
-  [/schaft$/i, 'die', '-schaft is always die (feminine).'],
-  [/ion$/i, 'die', '-ion is always die (feminine).'],
-  [/tät$/i, 'die', '-tät is always die (feminine).'],
-  [/ik$/i, 'die', '-ik is mostly die (feminine).'],
-  [/chen$/i, 'das', '-chen is always das.'],
-  [/lein$/i, 'das', '-lein is always das.'],
-  [/ment$/i, 'das', '-ment is mostly das (neuter).'],
-  [/um$/i, 'das', '-um is almost always das (neuter).'],
-  [/ling$/i, 'der', '-ling is always der (masculine).'],
-  [/ismus$/i, 'der', '-ismus is always der (masculine).'],
-  [/(?<!e)ist$/i, 'der', '-ist (people) is der (masculine).'],
-  [/ent$/i, 'der', '-ent (people) is der (masculine).'],
-  [/ant$/i, 'der', '-ant (people) is der (masculine).'],
-  [/or$/i, 'der', '-or is mostly der (masculine).'],
-  [/(?<!e)ig$/i, 'der', '-ig is mostly der (masculine).'],
-  [/in$/i, 'die', 'Female -in nouns are always die (feminine).'],
+  [/([cs]ión|dad|tad|umbre|ie|tud)$/, 'la', 'Ends in -ción/-sión/-dad/-tad/-umbre/-ie/-tud → almost always la.'],
+  [/(ma|pa|ta)$/, 'el', 'Many Greek-origin words ending in -ma/-pa/-ta are masculine (el problema, el mapa).'],
+  [/(aje|or|án|ambre)$/, 'el', 'Ends in -aje/-or/-án → almost always el.'],
+  [/o$/, 'el', 'Ends in -o → usually el (watch exceptions like la mano, la foto, la moto).'],
+  [/a$/, 'la', 'Ends in -a → usually la (watch exceptions like el día, el mapa, el agua).'],
 ];
-/* Say why for this card. Never the pattern's hook: it is often about a different word. */
 function explainMiss(card, chosen, pattern) {
-  if (card.why) return card.why;
-  if (card.ask === 'der, die or das?' && card.q) {
-    const w = card.q.replace(/\*|·/g, '').trim();
-    for (const [re, g, msg] of GENDER_SUFFIX_RULES) {
-      if (re.test(w) && g === card.a) return chosen ? `You picked ${chosen}, but ${msg}` : msg;
-    }
-    if (/^Ge/.test(w) && card.a === 'das') return 'Words starting with Ge- are mostly das.';
-    if (/e$/.test(w) && card.a === 'die') return 'About 90% of nouns ending in -e are die.';
-  }
-  return pattern?.rule || '';
+  if (card?.why) return card.why;
+  if (card?.g && card.ask?.startsWith('el, la')) return GENDER_SUFFIX_RULES.find(([re, g]) => g === ART[card.g] && re.test(bare(card.q || '')))?.[2] || pattern?.trap || pattern?.hook || '';
+  return pattern?.trap || pattern?.hook || '';
 }
-
-/* ---------- Progressive Hints (non-spoiler clue + decoy elimination) ---------- */
 function getHint(card, pattern) {
-  const elim = [];
-  if (card.src?.t === 's' && card.kind !== 'pick') {
-    const n = card.a[0].split(' ').length, first = card.a[0].split(' ')[0].replace(/[.,!?]/g, '');
-    return { text: `${card.why ? card.why + ' ' : ''}Starts with “${first}”, ${n} words.`, elim };
+  if (card?.kind === 'type') {
+    const a = bare(Array.isArray(card.a) ? card.a[0] : card.a || '');
+    return { text: `Starts with “${a.slice(0, Math.min(2, a.length))}…” (${a.length} chars).${pattern?.formula ? ' ' + pattern.formula : ''}`, rule: pattern?.rule || '' };
   }
-  if (card.src?.t === 's' && card.line) return { text: `They said: “${card.line.de}”`, elim };
-  if ((card.kind === 'pick') && Array.isArray(card.opts) && card.opts.length >= 4) {
-    const wrongs = card.opts.map((o, i) => o === card.a ? -1 : i).filter(i => i >= 0);
-    elim.push(...shuffle(wrongs).slice(0, card.opts.length >= 4 ? 1 : 0));
-  }
-  const gPrefix = card.genderHint && !card.sub
-    ? `${bare(card.genderHint.replace(/<[^>]+>/g, '')).trim()} · `
-    : '';
-  if (card.kind === 'type') {
-    const ans = bare(String(card.a[0] || ''));
-    const clue = ans.length > 2 ? `Starts with "${ans.slice(0, 2)}…" (${ans.length} letters).` : `Starts with "${ans[0]}…".`;
-    return { text: `${gPrefix}${pattern?.formula ? pattern.formula + ' · ' : ''}${clue}`, elim };
-  }
-  if (card.kind === 'speak') {
-    const ans = bare(String(card.a[0] || ''));
-    const clue = ans.length > 2 ? `Starts with "${ans.slice(0, 2)}…".` : `Say "${ans}".`;
-    return { text: `Tap the mic and speak clearly. ${clue}`, elim };
-  }
-  if (card.kind === 'build') {
-    const first = card.a[0].split(' ')[0];
-    return { text: `Start with "${first}" · ${pattern?.formula || 'Check where the verb sits.'}`, elim };
-  }
-  if (card.ask === 'der, die or das?') {
-    const w = card.q.replace(/\*|·/g, '').trim();
-    for (const [re, , msg] of GENDER_SUFFIX_RULES) {
-      if (re.test(w)) return { text: `Look at the ending: ${msg.split(' ')[0]}`, elim };
-    }
-    return { text: pattern?.formula || 'Watch the ending or the category of the noun.', elim };
-  }
-  if (card.kind === 'fix') {
-    return { text: pattern?.formula || 'Read both aloud. One copies English word for word.', elim };
-  }
-  return { text: gPrefix + (pattern?.formula || pattern?.hook || 'Look closely at what all examples in this pattern share.'), elim };
+  return { text: pattern?.formula || (card?.why ? card.why.slice(0, 90) : 'Look for endings, gender, and context.'), rule: pattern?.rule || '' };
 }
-
-/* ---------- Confusion Pair Detector (passive weakness tracking) ---------- */
-const CONF_TOKENS = new Set([
-  'der', 'die', 'das', 'den', 'dem', 'des',
-  'ein', 'eine', 'einen', 'einem', 'einer', 'eines',
-  'kein', 'keine', 'keinen', 'keinem', 'keiner', 'keines',
-  'als', 'wenn', 'weil', 'denn', 'ob', 'dass', 'obwohl', 'damit', 'bevor', 'nachdem', 'während',
-  'hat', 'ist', 'bin', 'habe', 'war', 'wurde', 'worden', 'geworden', 'sind', 'haben', 'sein',
-  'auf', 'an', 'in', 'für', 'mit', 'zu', 'von', 'bei', 'aus', 'nach', 'seit', 'über', 'unter', 'vor', 'hinter', 'neben', 'zwischen', 'wegen', 'trotz',
-  'mich', 'mir', 'dich', 'dir', 'ihn', 'ihm', 'sie', 'ihr', 'ihnen', 'uns', 'euch',
-  'wo', 'wohin', 'woher', 'wer', 'wen', 'wem', 'was',
-]);
+const CONF_TOKENS = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'ser', 'estar', 'es', 'está', 'soy', 'estoy', 'son', 'están', 'por', 'para', 'pero', 'sino', 'se', 'le', 'lo', 'te', 'me', 'fue', 'era', 'tuve', 'tenía', 'que', 'qué', 'si', 'sí', 'tú', 'tu', 'él', 'porque', 'porqué']);
 function detectConfusion(card, chosen) {
-  if (!card || !chosen) return '';
-  const exp = cleanText(Array.isArray(card.a) ? card.a[0] : card.a || '');
-  const got = cleanText(chosen);
-  if (!exp || !got || exp === got) return '';
-  if (CONF_TOKENS.has(exp) && CONF_TOKENS.has(got)) {
-    return [exp, got].sort().join(' ↔ ');
-  }
-  if (!exp.includes(' ') && !got.includes(' ') && exp.length >= 4 && got.length >= 4) {
-    let k = 0;
-    while (k < exp.length && k < got.length && exp[k] === got[k]) k++;
-    const endA = exp.slice(k), endB = got.slice(k);
-    if (k >= 3 && endA.length <= 3 && endB.length <= 3 && (endA || endB)) {
-      const a = endA ? '-' + endA : 'Ø', b = endB ? '-' + endB : 'Ø';
-      return [a, b].sort().join(' ↔ ');
-    }
-  }
+  const right = bare(Array.isArray(card?.a) ? card.a[0] : card?.a || '').toLowerCase().trim();
+  const pick = bare(String(chosen || '')).toLowerCase().trim();
+  if (!right || !pick || right === pick) return '';
+  if (CONF_TOKENS.has(right) && CONF_TOKENS.has(pick)) return [right, pick].sort().join(' ↔ ');
   return '';
 }
 
-/* ---------- Interactive Grammar Labs (Tables) ---------- */
-const CASE_LABELS = { n: 'Nominative (subject)', a: 'Accusative (direct object)', d: 'Dative (indirect / static)', g: 'Genitive (possession)' };
-const DET_FORMS = {
-  def: { r: { n: 'der', a: 'den', d: 'dem', g: 'des' }, e: { n: 'die', a: 'die', d: 'der', g: 'der' }, s: { n: 'das', a: 'das', d: 'dem', g: 'des' }, p: { n: 'die', a: 'die', d: 'den', g: 'der' } },
-  indef: { r: { n: 'ein', a: 'einen', d: 'einem', g: 'eines' }, e: { n: 'eine', a: 'eine', d: 'einer', g: 'einer' }, s: { n: 'ein', a: 'ein', d: 'einem', g: 'eines' }, p: { n: 'keine', a: 'keine', d: 'keinen', g: 'keiner' } },
-  poss: { r: { n: 'mein', a: 'meinen', d: 'meinem', g: 'meines' }, e: { n: 'meine', a: 'meine', d: 'meiner', g: 'meiner' }, s: { n: 'mein', a: 'mein', d: 'meinem', g: 'meines' }, p: { n: 'meine', a: 'meine', d: 'meinen', g: 'meiner' } },
-  none: { r: { n: '', a: '', d: '', g: '' }, e: { n: '', a: '', d: '', g: '' }, s: { n: '', a: '', d: '', g: '' }, p: { n: '', a: '', d: '', g: '' } },
-};
-function declinePhrase(detKind, cas, g, adj, nounIdx) {
-  const x = NOUNS[nounIdx % NOUNS.length] || NOUNS[0];
-  const det = DET_FORMS[detKind]?.[g]?.[cas] ?? '';
-  const adjEnd = detKind === 'def' ? WEAK(g, cas) : detKind === 'none' ? BARE[g][cas] : MIXED(g, cas);
-  const noun = nounForm(x, g, cas);
-  const adjForm = adj + adjEnd;
-  const full = [det, adjForm, noun].filter(Boolean).join(' ');
-  const rule = detKind === 'def'
-    ? `Weak declension (after der/die/das): article carries the case, so adjective takes -${adjEnd}.`
-    : detKind === 'none'
-      ? `Strong declension (no article): adjective borrows the -${adjEnd} ending from ${DEF[g][cas]}.`
-      : `Mixed declension (after ein/mein/kein): ${['er', 'es'].includes(adjEnd) ? 'article hides gender, so adjective shows -' + adjEnd : 'adjective relaxes to -' + adjEnd}.`;
-  const sentence = cas === 'n'
-    ? `${g === 'p' ? 'Das sind' : 'Das ist'} ${full}.`
-    : cas === 'a'
-      ? `Ich sehe ${full}.`
-      : cas === 'd'
-        ? `Er spricht mit ${full}.`
-        : `Wegen ${full} bleiben wir hier.`;
-  const patternId = detKind === 'def' ? 'a1' : detKind === 'none' ? 'a3' : 'a2';
-  return { det, adjBase: adj, adjEnd, adjForm, noun, full, g, cas, caseLabel: CASE_LABELS[cas], nounEn: g === 'p' ? x.ens : x.en, why: rule, sentence, patternId };
-}
-
-const KONJ2 = {
-  kommen: 'käme', gehen: 'ginge', geben: 'gäbe', finden: 'fände', sehen: 'sähe',
-  nehmen: 'nähme', lassen: 'ließe', bleiben: 'bliebe', stehen: 'stände', verstehen: 'verstände',
-  bringen: 'brächte', denken: 'dächte', kennen: 'kennte', liegen: 'läge', sitzen: 'säße',
-  sprechen: 'spräche', fahren: 'führe', schlafen: 'schliefe', tragen: 'trüge', halten: 'hielte',
-  helfen: 'hülfe', trinken: 'tränke', ziehen: 'zöge', fliegen: 'flöge', heißen: 'hieße',
-  bitten: 'bäte', laufen: 'liefe', essen: 'äße', lesen: 'läse', treffen: 'träfe', schreiben: 'schriebe',
-};
-const SPECIAL_VERBS = {
-  sein: { inf: 'sein', en: 'to be', family: 'Helper (irregular)', aux: 'ist', present: ['bin', 'bist', 'ist', 'sind', 'seid', 'sind'], past: ['war', 'warst', 'war', 'waren', 'wart', 'waren'], perfect: 'ist gewesen', konj2: 'wäre', imperative: 'Sei! / Seid! / Seien Sie!', v2: ['Heute', 'bin', 'ich müde.'], bracket: ['Er', 'ist', 'gestern spät', 'gekommen.'], sub: ['…, weil', 'ich müde', 'bin.'] },
-  haben: { inf: 'haben', en: 'to have', family: 'Helper (irregular)', aux: 'hat', present: ['habe', 'hast', 'hat', 'haben', 'habt', 'haben'], past: ['hatte', 'hattest', 'hatte', 'hatten', 'hattet', 'hatten'], perfect: 'hat gehabt', konj2: 'hätte', imperative: 'Hab! / Habt! / Haben Sie!', v2: ['Heute', 'habe', 'ich Zeit.'], bracket: ['Wir', 'haben', 'einen Film', 'gesehen.'], sub: ['…, dass', 'er keine Zeit', 'hat.'] },
-  werden: { inf: 'werden', en: 'to become / will', family: 'Helper (irregular)', aux: 'ist', present: ['werde', 'wirst', 'wird', 'werden', 'werdet', 'werden'], past: ['wurde', 'wurdest', 'wurde', 'wurden', 'wurdet', 'wurden'], perfect: 'ist geworden', konj2: 'würde', imperative: 'Werde! / Werdet! / Werden Sie!', v2: ['Es', 'wird', 'jetzt dunkel.'], bracket: ['Das Haus', 'wird', 'gerade', 'gebaut.'], sub: ['…, weil', 'es kalt', 'wird.'] },
-  können: { inf: 'können', en: 'can / to be able to', family: 'Modal verb', aux: 'hat', present: ['kann', 'kannst', 'kann', 'können', 'könnt', 'können'], past: ['konnte', 'konntest', 'konnte', 'konnten', 'konntet', 'konnten'], perfect: 'hat gekonnt (double inf: können)', konj2: 'könnte', imperative: '—', v2: ['Ich', 'kann', 'schwimmen.'], bracket: ['Du', 'kannst', 'heute mit uns', 'kommen.'], sub: ['…, weil', 'ich helfen', 'kann.'] },
-  müssen: { inf: 'müssen', en: 'must / to have to', family: 'Modal verb', aux: 'hat', present: ['muss', 'musst', 'muss', 'müssen', 'müsst', 'müssen'], past: ['musste', 'musstest', 'musste', 'mussten', 'musstet', 'mussten'], perfect: 'hat gemusst (double inf: müssen)', konj2: 'müsste', imperative: '—', v2: ['Ich', 'muss', 'jetzt gehen.'], bracket: ['Er', 'muss', 'lange', 'arbeiten.'], sub: ['…, dass', 'wir warten', 'müssen.'] },
-  dürfen: { inf: 'dürfen', en: 'may / to be allowed to', family: 'Modal verb', aux: 'hat', present: ['darf', 'darfst', 'darf', 'dürfen', 'dürft', 'dürfen'], past: ['durfte', 'durftest', 'durfte', 'durften', 'durftet', 'durften'], perfect: 'hat gedurft (double inf: dürfen)', konj2: 'dürfte', imperative: '—', v2: ['Hier', 'darf', 'man parken.'], bracket: ['Ihr', 'dürft', 'heute länger', 'bleiben.'], sub: ['…, weil', 'ich hier sitzen', 'darf.'] },
-  wollen: { inf: 'wollen', en: 'to want', family: 'Modal verb', aux: 'hat', present: ['will', 'willst', 'will', 'wollen', 'wollt', 'wollen'], past: ['wollte', 'wolltest', 'wollte', 'wollten', 'wolltet', 'wollten'], perfect: 'hat gewollt (double inf: wollen)', konj2: 'wollte', imperative: '—', v2: ['Ich', 'will', 'Deutsch lernen.'], bracket: ['Wir', 'wollen', 'bald nach Berlin', 'fahren.'], sub: ['…, dass', 'er mitkommen', 'will.'] },
-  sollen: { inf: 'sollen', en: 'should / to be supposed to', family: 'Modal verb', aux: 'hat', present: ['soll', 'sollst', 'soll', 'sollen', 'sollt', 'sollen'], past: ['sollte', 'solltest', 'sollte', 'sollten', 'solltet', 'sollten'], perfect: 'hat gesollt (double inf: sollen)', konj2: 'sollte', imperative: '—', v2: ['Ich', 'soll', 'dich fragen.'], bracket: ['Du', 'sollst', 'mehr Wasser', 'trinken.'], sub: ['…, weil', 'ich früh aufstehen', 'soll.'] },
-  mögen: { inf: 'mögen', en: 'to like', family: 'Modal verb', aux: 'hat', present: ['mag', 'magst', 'mag', 'mögen', 'mögt', 'mögen'], past: ['mochte', 'mochtest', 'mochte', 'mochten', 'mochtet', 'mochten'], perfect: 'hat gemocht', konj2: 'möchte', imperative: '—', v2: ['Ich', 'mag', 'dieses Buch.'], bracket: ['Sie', 'möchte', 'einen Kaffee', 'trinken.'], sub: ['…, weil', 'sie Musik', 'mag.'] },
-  wissen: { inf: 'wissen', en: 'to know (a fact)', family: 'Irregular verb', aux: 'hat', present: ['weiß', 'weißt', 'weiß', 'wissen', 'wisst', 'wissen'], past: ['wusste', 'wusstest', 'wusste', 'wussten', 'wusstet', 'wussten'], perfect: 'hat gewusst', konj2: 'wüsste', imperative: 'Wisse! / Wisst! / Wissen Sie!', v2: ['Das', 'weiß', 'ich nicht.'], bracket: ['Er', 'hat', 'die Antwort', 'gewusst.'], sub: ['…, weil', 'ich es nicht', 'weiß.'] },
-  tun: { inf: 'tun', en: 'to do', family: 'Irregular verb', aux: 'hat', present: ['tue', 'tust', 'tut', 'tun', 'tut', 'tun'], past: ['tat', 'tatst', 'tat', 'taten', 'tatet', 'taten'], perfect: 'hat getan', konj2: 'täte', imperative: 'Tu! / Tut! / Tun Sie!', v2: ['Heute', 'tue', 'ich wenig.'], bracket: ['Was', 'hat', 'er gestern', 'getan?'], sub: ['…, was', 'sie jeden Tag', 'tut.'] },
-};
-function conjugateFull(inf) {
-  if (SPECIAL_VERBS[inf]) return SPECIAL_VERBS[inf];
-  const reg = REG.find(v => v[0] === inf);
-  const st = STEM.find(v => v[0] === inf);
-  const sg = STRONG.find(v => v.inf === inf);
-  const baseInf = sg ? sg.inf : st ? st[0] : reg ? reg[0] : inf;
-  const en = sg ? sg.en : st ? st[3] : reg ? reg[1] : '';
-  const hasSep = sg && sg.er.includes(' ');
-  const [erForm, sep = ''] = hasSep ? sg.er.split(' ') : [sg ? sg.er : '', ''];
-  const coreInf = sep && baseInf.startsWith(sep) ? baseInf.slice(sep.length) : baseInf;
-  const corePres = conjugate(coreInf);
-  const regEr = corePres[2];
-  if (st) { corePres[1] = st[1]; corePres[2] = st[2]; }
-  else if (sg && erForm) {
-    corePres[2] = erForm;
-    if (erForm !== regEr) {
-      if (/(ss|ß|s|z)t$/.test(erForm)) corePres[1] = erForm;
-      else if (/ten$/.test(coreInf)) corePres[1] = erForm + 'st';
-      else corePres[1] = erForm.replace(/t$/, 'st');
-    }
-  }
-  const pres = sep ? corePres.map(f => `${f} ${sep}`) : corePres;
-  const coreStem = coreInf.slice(0, -2), e = needsE(coreStem) ? 'e' : '';
-  const pretBase = sg ? sg.pret.split(' ')[0] : coreStem + e + 'te';
-  const corePast = pretBase.endsWith('e')
-    ? [pretBase, pretBase + 'st', pretBase, pretBase + 'n', pretBase + 't', pretBase + 'n']
-    : [pretBase, pretBase + (/[sßztd]$/.test(pretBase) ? 'est' : 'st'), pretBase, pretBase + 'en', pretBase + (/[td]$/.test(pretBase) ? 'et' : 't'), pretBase + 'en'];
-  const past = sep ? corePast.map(f => `${f} ${sep}`) : corePast;
-  const aux = sg ? sg.aux : 'hat';
-  const part = sg ? sg.part : `${/^(be|ge|er|ver|ent|zer|emp)/.test(baseInf) || /ieren$/.test(baseInf) ? '' : 'ge'}${coreStem}${e}t`;
-  const famLabel = sg ? (VOWELS[sg.cls] ? `Strong family ${VOWELS[sg.cls].join(' → ')}` : 'Strong (irregular)') : st ? 'Stem-changing verb' : 'Regular (weak) verb';
-  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-  const isUmlautShift = /[äöü]/.test(corePres[2]) && !/[äöü]/.test(coreInf);
-  const isEiShift = corePres[2] !== regEr && !isUmlautShift;
-  const impDu = cap(isEiShift ? (/ten$/.test(coreInf) ? corePres[2] : corePres[2].replace(/t$/, '')) : coreStem);
-  const imperative = sep
-    ? `${impDu} ${sep}! / ${corePres[4]} ${sep}! / ${cap(coreInf)} Sie ${sep}!`
-    : `${impDu}! / ${corePres[4]}! / ${cap(coreInf)} Sie!`;
-  const k2Base = KONJ2[coreInf];
-  const konj2 = k2Base ? (sep ? `${k2Base} ${sep}` : k2Base) : `würde ${baseInf}`;
-  return {
-    inf: baseInf, en, family: famLabel, aux,
-    present: pres,
-    past,
-    perfect: `${aux} ${part}`,
-    konj2,
-    imperative,
-    v2: ['Heute', corePres[0], sep ? `ich … ${sep}.` : 'ich …'],
-    bracket: ['Er', aux, 'gestern …', part + '.'],
-    sub: ['…, weil', 'er …', (sep ? sep + corePres[2] : corePres[2]) + '.'],
-  };
-}
-
-/* ---------- Quick Placement Quiz (10 cards, A1 → C1) ---------- */
-const PLACEMENT = [
-  { level: 'A1', q: '___ Zeitung liegt auf dem Tisch.', en: 'the newspaper (ending in -ung)', opts: ['Der', 'Die', 'Das', 'Den'], a: 'Die' },
-  { level: 'A1', q: 'Ich sehe ___ Hund.', en: 'I see the dog. (der Hund)', opts: ['der', 'den', 'dem', 'des'], a: 'den' },
-  { level: 'A2', q: 'Ich fahre mit ___ Bus.', en: 'I go by bus. (der Bus)', opts: ['dem', 'den', 'der', 'das'], a: 'dem' },
-  { level: 'A2', q: 'Wir bleiben hier, ___ es regnet.', en: 'We stay here because it is raining.', opts: ['weil', 'denn', 'deshalb', 'trotzdem'], a: 'weil' },
-  { level: 'B1', q: 'Der Mann, ___ ich helfe, ist nett.', en: 'The man whom I help is nice.', opts: ['der', 'den', 'dem', 'dessen'], a: 'dem' },
-  { level: 'B1', q: 'Das Haus ist 1990 gebaut ___.', en: 'The house was built in 1990.', opts: ['worden', 'geworden', 'wurde', 'werden'], a: 'worden' },
-  { level: 'B2', q: 'Er tut so, als ob er alles ___.', en: 'He acts as if he knew everything.', opts: ['weiß', 'wusste', 'wüsste', 'wissen'], a: 'wüsste' },
-  { level: 'B2', q: 'Die Frau, ___ Hund bellt, wohnt oben.', en: 'The woman whose dog barks lives upstairs.', opts: ['deren', 'dessen', 'die', 'der'], a: 'deren' },
-  { level: 'C1', q: '___ des starken Regens fällt das Fest aus.', en: 'Due to the heavy rain the festival is cancelled.', opts: ['Aufgrund', 'Trotzdem', 'Indem', 'Obwohl'], a: 'Aufgrund' },
-  { level: 'C1', q: 'Man lernt schnell, ___ man täglich spricht.', en: 'One learns quickly by speaking every day.', opts: ['indem', 'dennoch', 'hingegen', 'infolgedessen'], a: 'indem' },
+/* ---------- Interactive Labs: Noun Agreement, Pronoun Stack, Ser/Estar, Por/Para & Regional Atlas ---------- */
+const LAB_NOUNS = [
+  { es: 'libro', pl: 'libros', g: 'm', en: 'book', enp: 'books' },
+  { es: 'casa', pl: 'casas', g: 'f', en: 'house', enp: 'houses' },
+  { es: 'agua', pl: 'aguas', g: 'fa', en: 'water', enp: 'waters' },
+  { es: 'problema', pl: 'problemas', g: 'm', en: 'problem', enp: 'problems' },
+  { es: 'mano', pl: 'manos', g: 'f', en: 'hand', enp: 'hands' },
+  { es: 'estudiante', pl: 'estudiantes', g: 'mf', en: 'student', enp: 'students' },
+  { es: 'ciudad', pl: 'ciudades', g: 'f', en: 'city', enp: 'cities' },
+  { es: 'día', pl: 'días', g: 'm', en: 'day', enp: 'days' },
 ];
-const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1'];
-const LEVEL_IDX = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4 };
-const WORD_GATE_RATIO = 0.4;
-// Words a level needs before the next level's grammar opens, at most. 40% of A1 alone was 327 words, which kept learners on A1 grammar for months.
-const WORD_GATE_CAP = 120;
-// The Decoder (English th = German d, and so on) is one idea. After this many sound shifts are cracked, the rest are skipped on the route.
-// They stay open under Patterns. Spelling rules and false friends are not sound shifts, so they stay.
-const DECODE_ENOUGH = 3, DECODE_KEEP = new Set(['pron', 'false']);
-const isShift = p => p?.world === 'decode' && !DECODE_KEEP.has(p.id);
-const decoderDone = state => PATTERNS.filter(p => isShift(p) && state.p?.[p.id]?.c).length >= DECODE_ENOUGH;
-
-function scorePlacement(hitsByLevel) {
-  const order = LEVEL_ORDER;
-  const hits = order.map(lv => hitsByLevel[lv] || 0);
-  // A level is cleared with 2/2, or with 1/2 when a higher level was aced (2/2), so one slip doesn't reset a B2/C1 learner to A1.
-  let startIdx = 0;
-  for (let i = 0; i < order.length - 1; i++) {
-    const higherAced = hits.slice(i + 1).some(h => h >= 2);
-    if (hits[i] >= 2 || (hits[i] >= 1 && higherAced)) startIdx = i + 1;
-    else break;
-  }
-  const best = order[startIdx];
-  const preCrackIds = PATTERNS.filter(p => LEVEL_IDX[p.level] < startIdx).map(p => p.id);
-  const preWordIds = WORDS.filter(w => LEVEL_IDX[w.level] < startIdx).map(w => w.id);
-  const firstOpen = ROUTE.findIndex(id => !preCrackIds.includes(id));
-  return {
-    level: best,
-    levelIdx: startIdx,
-    routeIndex: firstOpen < 0 ? 0 : firstOpen,
-    preCrackIds,
-    preWordIds,
-    summary: best === 'A1'
-      ? 'Start right at the beginning — decoder sound shifts & core A1 wins!'
-      : `Solid foundations! We fast-forwarded earlier patterns and words so you jump straight into ${best}.`,
+const LAB_ADJS = [
+  { m: 'bueno', f: 'buena', pre: 'buen', en: 'good', flip: '' },
+  { m: 'grande', f: 'grande', pre: 'gran', en: 'big / great', flip: 'Before noun = great (un gran hombre); after = physically big (un hombre grande).' },
+  { m: 'viejo', f: 'vieja', pre: 'viejo', en: 'old / longtime', flip: 'Before noun = longtime friend; after = elderly/old object.' },
+  { m: 'nuevo', f: 'nueva', pre: 'nuevo', en: 'new / brand-new', flip: 'Before noun = another/new-to-me; after = brand-new.' },
+  { m: 'frío', f: 'fría', pre: 'frío', en: 'cold', flip: '' },
+  { m: 'blanco', f: 'blanca', pre: 'blanco', en: 'white', flip: '' },
+  { m: 'pobre', f: 'pobre', pre: 'pobre', en: 'poor / unfortunate', flip: 'Before noun = unfortunate; after = without money.' },
+];
+function buildAgreementPhrase(det, num, adjIdx, nounIdx, place = 'after', sex = 'm') {
+  const n = LAB_NOUNS[nounIdx % LAB_NOUNS.length], a = LAB_ADJS[adjIdx % LAB_ADJS.length];
+  const fem = n.g === 'f' || n.g === 'fa' || (n.g === 'mf' && sex === 'f');
+  const pl = num === 'pl';
+  const useElA = !pl && n.g === 'fa' && place === 'after';
+  const detMap = {
+    def: pl ? (fem ? 'las' : 'los') : (fem && !useElA ? 'la' : 'el'),
+    indef: pl ? (fem ? 'unas' : 'unos') : (fem && !useElA ? 'una' : 'un'),
+    dem: pl ? (fem ? 'estas' : 'estos') : (fem && !useElA ? 'esta' : 'este'),
+    poss: pl ? 'mis' : 'mi',
   };
+  let adj = fem ? (a.f + (pl ? 's' : '')) : (a.m + (pl ? 's' : ''));
+  if (!pl && place === 'before' && !fem && (a.m === 'bueno' || a.m === 'grande')) adj = a.pre;
+  if (!pl && place === 'before' && fem && a.m === 'grande') adj = 'gran';
+  const noun = pl ? n.pl : n.es;
+  const full = place === 'before' ? `${detMap[det]} ${adj} ${noun}` : `${detMap[det]} ${noun} ${adj}`;
+  const why = n.g === 'fa' && !pl && place === 'after' ? 'Stressed initial a-/ha- uses el/un in singular, yet the adjective stays feminine!' : n.g === 'fa' && !pl && place === 'before' ? 'Because the adjective breaks up el + agua, la returns!' : a.flip || (fem ? 'Feminine agreement matches the noun.' : 'Masculine agreement matches the noun.');
+  return { full, det: detMap[det], adj, noun, fem, pl, g: n.g, en: `${{ def: 'the', indef: pl ? 'some' : 'a', dem: pl ? 'these' : 'this', poss: 'my' }[det]} ${a.en} ${pl ? n.enp : n.en}`, why };
 }
 
-function applyPlacement(state, res, now = Date.now()) {
-  const DAY = 24 * 36e5;
-  const targetIdx = LEVEL_IDX[res.level] ?? 0;
-  // Spread pre-cracked patterns cleanly across days 5..45 (~2-3/day), closer levels sooner.
-  const patsSorted = [...(res.preCrackIds || [])].sort((a, b) => LEVEL_IDX[PAT[b].level] - LEVEL_IDX[PAT[a].level]);
-  patsSorted.forEach((id, idx) => {
-    const s = state.p[id] ||= { n: 0, ok: 0, h: '', c: 0, t: 0, box: 0, due: 0 };
-    if (!s.c) {
-      const dist = Math.max(1, targetIdx - LEVEL_IDX[PAT[id].level]);
-      const dayOffset = 5 + Math.floor(idx / 2.5) + (dist - 1) * 7;
-      const jitter = ((idx * 7) % 18) * 36e5;
-      s.c = now;
-      s.box = Math.min(5, 1 + dist);
-      s.due = now + dayOffset * DAY + jitter;
-    }
-  });
-  // Mark earlier-level words as known and spread check-in reviews thinly (~6/day across weeks 2..26).
-  const wordsSorted = [...(res.preWordIds || [])].sort((a, b) => LEVEL_IDX[WORD[b].level] - LEVEL_IDX[WORD[a].level]);
-  wordsSorted.forEach((id, idx) => {
-    const curW = state.w[id];
-    const dist = Math.max(1, targetIdx - LEVEL_IDX[WORD[id].level]);
-    const box = Math.min(6, 3 + dist);
-    if (!curW || curW[0] < 3) {
-      const dayOffset = 10 + Math.floor(idx / 6) + (dist - 1) * 14;
-      const jitter = ((idx * 5) % 20) * 36e5;
-      state.w[id] = [box, now + dayOffset * DAY + jitter, now];
-    }
-  });
-  state.from = res.routeIndex || 0;
-  state.focus = '';
-  if (state.set) state.set.onboarded = true;
-  return state;
+function buildPronounStack(iop, dop, mode, verb = 'dar') {
+  const dopMap = { lo: ['lo', 'it (m.)'], la: ['la', 'it (f.)'], los: ['los', 'them (m.)'], las: ['las', 'them (f.)'] };
+  const iopMap = { me: ['me', 'to me'], te: ['te', 'to you'], le: ['le', 'to him/her/ud.'], nos: ['nos', 'to us'], les: ['les', 'to them/uds.'] };
+  const seFlip = iop === 'le' || iop === 'les';
+  const p1 = seFlip ? 'se' : iop, p2 = dop;
+  const verbForms = {
+    dar: { conj: 'di', inf: 'dar', ger: 'dando', cmd: 'da', cmdNeg: 'des', en: 'give / gave' },
+    decir: { conj: 'dije', inf: 'decir', ger: 'diciendo', cmd: 'di', cmdNeg: 'digas', en: 'tell / told' },
+    enviar: { conj: 'envié', inf: 'enviar', ger: 'enviando', cmd: 'envía', cmdNeg: 'envíes', en: 'send / sent' },
+    explicar: { conj: 'expliqué', inf: 'explicar', ger: 'explicando', cmd: 'explica', cmdNeg: 'expliques', en: 'explain / explained' },
+  }[verb] || { conj: 'di', inf: 'dar', ger: 'dando', cmd: 'da', cmdNeg: 'des', en: 'give / gave' };
+  const attachAccent = (base, v) => ({
+    dar: 'dár', dando: 'dándo', da: 'dá',
+    decir: 'decír', diciendo: 'diciéndo', di: 'dí',
+    enviar: 'enviár', enviando: 'enviándo', envía: 'envía',
+    explicar: 'explicár', explicando: 'explicándo', explica: 'explíca',
+  }[base] || base);
+  let out = '', note = '';
+  if (mode === 'conj') out = `${p1} ${p2} ${verbForms.conj}.`;
+  else if (mode === 'inf') out = `Voy a ${verbForms.inf}${p1}${p2}.  /  ${p1} ${p2} voy a ${verbForms.inf}.`;
+  else if (mode === 'ger') out = `Estoy ${attachAccent(verbForms.ger)}${p1}${p2}.  /  ${p1} ${p2} estoy ${verbForms.ger}.`;
+  else if (mode === 'cmd') out = `¡${attachAccent(verbForms.cmd)}${p1}${p2}!`;
+  else out = `¡No ${p1} ${p2} ${verbForms.cmdNeg}!`;
+  note = seFlip ? `le/les + ${dop} is forbidden in Spanish → shifts to "se ${dop}"! ` : `Indirect (${iop}) always precedes direct (${dop}). `;
+  if (mode === 'cmd' || mode === 'ger') note += 'Attached pronouns add a written tilde to preserve original stress.';
+  if (mode === 'neg') note += 'Negative commands pull pronouns BEFORE the verb.';
+  return { out, p1, p2, seFlip, note, meaning: `${verbForms.en} ${dopMap[dop][1]} ${iopMap[iop][1]}` };
 }
 
-/* ---------- Words ---------- */
+const REGIONAL_ATLAS = [
+  { id: 'mx', name: 'Mexico', flag: '🇲🇽', city: 'CDMX · Guadalajara · Oaxaca', you: 'tú / ustedes', sounds: 'Crisp final -s; warm melodic rise; distinctive x (/s/, /h/, /sh/ in place names: México, Oaxaca, Xola).', grammar: 'Heavy diminutives (ahorita, cafecito, corriendito), polite ¿mande?, "le" intensifiers (ándale, pásale, éntrale).', vocab: [['camión', 'bus'], ['alberca', 'pool'], ['popote', 'straw'], ['jitomate', 'red tomato'], ['platicar', 'to chat'], ['chido / padre', 'cool'], ['lana / feria', 'money'], ['chamaco', 'kid']] },
+  { id: 'co', name: 'Colombia', flag: '🇨🇴', city: 'Bogotá · Medellín · Cartagena', you: 'usted / tú / vos (Paisa)', sounds: 'Clear, rhythmic Andean consonants; softer coastal Caribbean cadence in Cartagena & Barranquilla.', grammar: 'Warm usted even between close friends & couples! Polite "¿me regala un tinto?" instead of "¿me da?".', vocab: [['tinto', 'black coffee'], ['parce / parcero', 'close friend'], ['chévere / bacano', 'awesome'], ['trancón', 'traffic jam'], ['maleta', 'backpack'], ['plata', 'money'], ['¡hágale!', 'go ahead!'], ['qué pena', 'excuse me / sorry']] },
+  { id: 'ar', name: 'Argentina & Uruguay', flag: '🇦🇷🇺🇾', city: 'Buenos Aires · Córdoba · Montevideo', you: 'vos / ustedes', sounds: 'Iconic sheísmo/zheísmo: ll & y sound like "sh" (calle = "cashe", yo = "sho"). Italian-inspired sing-song intonation.', grammar: 'Full voseo in present & affirmative commands: vos hablás, comés, vivís, sos, tenés, vení, decime, contame.', vocab: [['bondi / colectivo', 'city bus'], ['laburo', 'work / job'], ['pibe / piba', 'guy / girl'], ['re-', 'super (intensifier)'], ['dale', 'okay / let’s go'], ['bárbaro', 'great'], ['quilombo', 'chaos / mess'], ['mate', 'herbal infusion']] },
+  { id: 'car', name: 'Caribbean', flag: '🇨🇺🇵🇷🇩🇴', city: 'La Habana · San Juan · Santo Domingo', you: 'tú / ustedes', sounds: 'Fast rhythmic flow: final -s softens/aspirates (estás → ehtá), syllable-final r can sound like l (amor → amol), dropped -d- (cansao).', grammar: 'Non-inverted subject in questions! "¿Qué tú haces?", "¿Cómo tú estás?" (signature Caribbean syntax!).', vocab: [['guagua', 'bus'], ['pana', 'close friend'], ['brutal', 'amazing'], ['un chin', 'a tiny bit'], ['janguear', 'to hang out'], ['bregar', 'to deal with'], ['coroto', 'thing / stuff'], ['¡wepa! / qué bolá', 'hey! / what’s up?']] },
+  { id: 'cl', name: 'Andes & Chile', flag: '🇨🇱🇵🇪🇪🇨', city: 'Santiago · Lima · Quito · La Paz', you: 'tú / vos (Chilean) / usted', sounds: 'Clear highland Peruvian/Bolivian/Ecuadorian consonants; rapid Chilean cadence with dropped -s and final -po tag.', grammar: 'Chilean poetic tags (po, ¿cachai?) and hybrid voseo (tú cachai / hablái); Andean diminutives & "nomás" softener.', vocab: [['palta', 'avocado'], ['choclo', 'corn'], ['guagua', 'baby (Andes)'], ['bacán', 'awesome'], ['al tiro', 'right away [CL]'], ['fome', 'boring [CL]'], ['pololo / polola', 'bf / gf [CL]'], ['once', 'afternoon tea [CL]']] },
+  { id: 'es', name: 'Spain (passive ref.)', flag: '🇪🇸', city: 'Madrid · Barcelona · Sevilla', you: 'tú / vosotros (plural)', sounds: 'Distinción: z and ci/ce sound like English "th" (gracias = "grathias"); strong throaty j; crisp s.', grammar: 'Uses vosotros (habláis, tenéis, os), prefers present perfect ("hoy he comido") for recent past, and leísmo ("le veo" for men).', vocab: [['coche', 'car (LatAm: carro/auto)'], ['ordenador', 'computer (compu)'], ['móvil', 'phone (celular)'], ['zumo', 'juice (jugo)'], ['patata', 'potato (papa)'], ['piso', 'apt (depto/apto)'], ['tío / tía', 'dude / gal'], ['guay', 'cool']] },
+];
+
+/* ---------- Words loading ---------- */
 const THEMES = [], WORDS = [], WORD = {};
 for (const block of WORDLIST.trim().split(/\n(?=# )/)) {
-  const [head, ...rest] = block.split('\n'), [name, level, flag] = head.slice(2).split('|').map(s => s.trim()), theme = { name, level, casual: flag === 'casual', words: [] };
+  const [head, ...rest] = block.split('\n');
+  const [name, level, flag] = head.slice(2).split('|').map(s => s.trim());
+  const theme = { name, level, casual: flag === 'casual', words: [] };
   for (const raw of rest.join(';').split(';').map(s => s.trim()).filter(Boolean)) {
-    const [left, right] = raw.split('=').map(s => s.trim()), [en, note = ''] = right.split(' ~ ').map(s => s.trim()), m = left.match(/^([resp]) (.+)$/), w = { theme: name, level, en, g: m ? m[1] : '', note, casual: theme.casual, framed: THEMES.length < 33 }; // framed: the sentence templates below were written for the first 33 themes
-    [w.de, w.pl] = m ? m[2].split(',').map(s => s.trim()) : [left];
-    w.id = (w.g ? w.g + ' ' : '') + w.de;
-    w.pos = w.g ? 'n' : theme.casual && /[ ?!]/.test(w.de.replace(/^sich /, '')) ? 'p' : /^(to |can,|must,|should$|may,)/.test(en) ? 'v' : name.startsWith('Phrases') ? 'p' : 'o';
+    const eqAt = raw.indexOf('=');
+    if (eqAt < 0) continue;
+    const left = raw.slice(0, eqAt).trim(), right = raw.slice(eqAt + 1).trim();
+    const [en, note = ''] = right.split(' ~ ').map(s => s.trim());
+    const m = left.match(/^(fa|mf|m|f|p) (.+)$/);
+    const w = { theme: name, level, en, g: m ? m[1] : '', note, casual: theme.casual, framed: THEMES.length < 36 };
+    if (m) { const parts = m[2].split(',').map(s => s.trim()); w.es = parts[0]; w.pl = parts[1] || (m[1] === 'p' ? '' : pluralES(parts[0])); }
+    else { w.es = left; w.pl = ''; }
+    w.id = (w.g ? w.g + ' ' : '') + w.es;
+    w.pos = w.g ? 'n' : theme.casual && /[?!]/.test(w.es) ? 'p' : /^(to |can,|must,|should$|may,)/.test(en) ? 'v' : name.toLowerCase().includes('phrases') || w.es.includes(' ') ? 'p' : 'o';
     if (WORD[w.id]) continue;
     WORD[w.id] = w; WORDS.push(w); theme.words.push(w);
   }
   THEMES.push(theme);
 }
-/* Introduce words by level, with the casual ones spread evenly through each level. */
 {
   const spot = new Map();
-  for (const l of ['A1', 'A2', 'B1', 'B2', 'C1']) for (const casual of [false, true]) {
+  for (const l of LEVEL_ORDER) for (const casual of [false, true]) {
     const set = WORDS.filter(w => w.level === l && w.casual === casual);
-    set.forEach((w, i) => spot.set(w, 'A1A2B1B2C1'.indexOf(l) + (i + .5) / set.length));
+    set.forEach((w, i) => spot.set(w, LEVEL_IDX[l] + (i + .5) / Math.max(1, set.length)));
   }
-  WORDS.sort((a, b) => spot.get(a) - spot.get(b));
+  WORDS.sort((a, b) => (spot.get(a) ?? 0) - (spot.get(b) ?? 0));
 }
 const CASUAL = WORDS.filter(w => w.casual);
 const glosses = w => w.gl ??= w.en.toLowerCase().replace(/\(.*?\)/g, '').split(',').map(s => s.trim());
-const clash = (a, b) => a.de === b.de || glosses(a).some(g => glosses(b).includes(g));
-/* Text abbreviations (hdl, vllt) are read aloud in full: the long form comes from a note that starts "Short for". */
-for (const w of WORDS) w.long = (['Texting', 'Text abbreviations'].includes(w.theme) && w.note.match(/^Short for (.+?)(?:\. |\.?$)/)?.[1]) || '';
+const clash = (a, b) => a.es === b.es || glosses(a).some(g => glosses(b).includes(g));
+for (const w of WORDS) w.long = (/text/i.test(w.theme) && w.note.match(/^Short for (.+?)(?:\. |\.?$)/)?.[1]) || '';
 const sayOf = w => w.long || withArt(w);
-const withArt = w => (ART[w.g] ? ART[w.g] + ' ' : w.g === 'p' ? 'die ' : '') + w.de;
+const withArt = w => (ART[w.g] ? ART[w.g] + ' ' : w.g === 'p' ? 'los/las ' : '') + w.es;
 
-/* ---------- Words in context: written for the word (js/meet.js), then stories, patterns and curated sentences. No sentence beats a stiff one, so a word may have none. ---------- */
+/* ---------- Words in context ---------- */
 const ESC_RE = s => s.replace(/[.*+?^$|()[\]\\{}]/g, '\\$&');
+const WORD_RE = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g;
+const lineWords = line => String(line || '').match(WORD_RE) || [];
 function blankMatch(sentence, match) {
   if (!sentence || !match) return null;
-  const re = new RegExp(`(^|[^A-Za-zÄÖÜäöüß])(${ESC_RE(match)})(?=[^A-Za-zÄÖÜäöüß]|$)`, 'i');
+  const re = new RegExp(`(^|[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(${ESC_RE(match)})(?=[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]|$)`, 'i');
   const m = re.exec(sentence);
   if (!m) return null;
   const start = m.index + m[1].length, end = start + m[2].length;
-  return {
-    q: sentence.slice(0, start) + '___' + sentence.slice(end),
-    marked: sentence.slice(0, start) + '*' + m[2] + '*' + sentence.slice(end),
-    exact: m[2],
-  };
+  return { q: sentence.slice(0, start) + '___' + sentence.slice(end), marked: sentence.slice(0, start) + '*' + m[2] + '*' + sentence.slice(end), exact: m[2] };
 }
-/* ---------- Look-alike wrong answers ----------
-   Four options used to give the answer away: the right one was often the only one that looked like the question.
-   Now the wrong ones look like it too, and have the same shape, so you have to know the word. */
+
 const BY_POS = {}; for (const w of WORDS) (BY_POS[w.pos] ??= []).push(w);
-const plainOf = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/^\s*(to|sich|the|a|der|die|das) /, '').replace(/[^a-zäöüß ]/g, '').trim();
+const plainOf = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/^\s*(to|the|a|an|el|la|los|las) /, '').replace(/[^a-záéíóúüñ ]/g, '').trim();
 const alike = (a, b) => { const x = plainOf(a), y = plainOf(b); return x && y ? 1 - levenshtein(x, y) / Math.max(x.length, y.length) : 0; };
 const senses = w => w.sn ??= w.en.split(',').map(plainOf).filter(Boolean);
-const alikeEn = (de, w) => Math.max(0, ...senses(w).map(x => alike(de, x)));
-const looksEnglish = w => w.le ??= alikeEn(w.de, w) >= .7; // Hand, Wasser: the meaning is on the page, so ask for the German instead
-const shapeGap = (a, b) => Math.min(2, Math.abs(a.split(',').length - b.split(',').length)) + Math.min(3, Math.abs(a.split(' ').length - b.split(' ').length)) / 2 + (/[?!]/.test(a) !== /[?!]/.test(b) ? 2 : 0) + (/\(/.test(a) !== /\(/.test(b) ? .5 : 0);
+const alikeEn = (es, w) => Math.max(0, ...senses(w).map(x => alike(es, x)));
+const looksEnglish = w => w.le ??= alikeEn(w.es, w) >= .75;
+const shapeGap = (a, b) => Math.min(2, Math.abs(a.split(',').length - b.split(',').length)) + Math.min(3, Math.abs(a.split(' ').length - b.split(' ').length)) / 2 + (/[?!]/.test(a) !== /[?!]/.test(b) ? 2 : 0);
 function lookalikes(w, side, n = 3) {
-  const de = side === 'de', list = BY_POS[w.pos], ans = x => de ? x.de : x.en, right = ans(w), pool = new Set(THEMES.find(t => t.name === w.theme)?.words.filter(x => x.pos === w.pos).slice(0, 60));
-  for (let i = 0; i < 170; i++) pool.add(list[rnd(list.length)]);
-  const real = de ? senses(w).reduce((m, x) => Math.max(m, alike(x, w.de)), 0) : alikeEn(w.de, w);
+  const isEs = side === 'es', list = BY_POS[w.pos] || WORDS, ans = x => isEs ? x.es : x.en, right = ans(w);
+  const pool = new Set((THEMES.find(t => t.name === w.theme)?.words || []).filter(x => x.pos === w.pos).slice(0, 60));
+  for (let i = 0; i < 160; i++) pool.add(list[rnd(list.length)]);
   const scored = [...pool].filter(x => x !== w && ans(x) !== right && !clash(x, w)).map(x => {
-    const cue = de ? Math.max(0, ...senses(w).map(y => alike(y, x.de))) : alikeEn(w.de, x), twin = alike(right, ans(x));
-    return { t: ans(x), cue, s: Math.max(cue, twin * .9) + (x.theme === w.theme ? .14 : 0) - shapeGap(right, ans(x)) * .3 + Math.random() * .1 };
+    const twin = alike(right, ans(x));
+    return { t: ans(x), s: twin + (x.theme === w.theme ? .18 : 0) - shapeGap(right, ans(x)) * .28 + Math.random() * .1 };
   }).sort((a, b) => b.s - a.s);
-  const out = [], add = x => { if (x && !out.includes(x.t)) out.push(x.t); };
-  add(scored.slice(0, 40).filter(x => x.cue >= real - .05).sort(() => Math.random() - .5)[0]); // one that looks at least as much like the question as the answer does
-  for (const x of scored) { if (out.length >= n) break; add(x); }
+  const out = []; for (const x of scored) { if (out.length >= n) break; if (!out.includes(x.t)) out.push(x.t); }
   return out;
 }
 
-/* ---------- A spare tile: one that nearly fits, so a sentence cannot be built by using up what is left ---------- */
-const SPARE = { der: 'den', den: 'dem', dem: 'den', die: 'der', das: 'dem', ein: 'einen', eine: 'einer', einen: 'einem', einem: 'einen', ist: 'sind', sind: 'ist', bin: 'ist', bist: 'ist', hat: 'habe', habe: 'hat', haben: 'hat', nicht: 'kein', kein: 'nicht', keine: 'nicht', keinen: 'nicht', mir: 'mich', mich: 'mir', dir: 'dich', dich: 'dir', ihm: 'ihn', ihn: 'ihm', zum: 'zur', zur: 'zum', im: 'in', in: 'im', am: 'an', mein: 'meine', meine: 'meinen', meinen: 'meinem', dein: 'deine', weil: 'denn', dass: 'das', wenn: 'als', als: 'wenn', kann: 'können', will: 'wollen', muss: 'müssen', ich: 'mich', du: 'dich', wir: 'uns', er: 'ihn', sie: 'ihr' };
+const SPARE = { el: 'la', la: 'el', los: 'las', las: 'los', un: 'una', una: 'un', es: 'está', está: 'es', soy: 'estoy', estoy: 'soy', son: 'están', están: 'son', por: 'para', para: 'por', pero: 'sino', sino: 'pero', lo: 'le', le: 'lo', se: 'me', me: 'te', te: 'me', yo: 'tú', tú: 'tu', mi: 'mí', sí: 'si', si: 'sí', fue: 'era', era: 'fue', muy: 'mucho', mucho: 'muy', bien: 'bueno', bueno: 'bien' };
 function addSpare(c) {
   const have = c.toks.map(t => t.toLowerCase()), opts = uniq(have.filter(t => SPARE[t] && !have.includes(SPARE[t])));
   if (!opts.length) return c;
-  const t = any(opts), big = c.toks.some(x => x !== t && x.toLowerCase() === t), extra = big ? SPARE[t][0].toUpperCase() + SPARE[t].slice(1) : SPARE[t];
+  const t = any(opts), extra = SPARE[t];
   c.need = c.toks.length; c.spare = extra; c.toks = shuffle([...c.toks, extra]);
   return c;
 }
 
 let _WORD_EXS = null;
 function buildWordExamples() {
-  const best = Object.create(null);
-  const extra = Object.create(null);
+  const best = Object.create(null), extra = Object.create(null);
   const addExtra = (id, ex) => {
-    if (!id || !ex || !ex.de || ex.de.length > 110) return;
-    const arr = extra[id] ||= [];
-    const k = cleanText(ex.de);
-    if (arr.length < 4 && !arr.some(e => cleanText(e.de) === k)) arr.push(ex);
+    if (!id || !ex?.es || ex.es.length > 115) return;
+    const arr = extra[id] ||= [], k = cleanText(ex.es);
+    if (arr.length < 4 && !arr.some(e => cleanText(e.es) === k)) arr.push(ex);
   };
-  const put = (id, de, en, match, source = '', fromStory = false) => {
-    if (!id || !de || !en || !match) return;
-    const bm = blankMatch(de, match);
-    if (!bm) return;
-    const item = { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source, fromStory };
+  const put = (id, es, en, match, source = '', fromStory = false) => {
+    if (!id || !es || !en || !match) return;
+    const bm = blankMatch(es, match); if (!bm) return;
+    const item = { es, en, match: bm.exact, marked: bm.marked, q: bm.q, source, fromStory };
     addExtra(id, item);
     const prev = best[id];
     if (prev && prev.fromStory && !fromStory) return;
-    if (prev && prev.fromStory === fromStory && prev.de.length <= de.length && prev.de.length <= 85) return;
+    if (prev && prev.fromStory === fromStory && prev.es.length <= es.length && prev.es.length <= 85) return;
     best[id] = item;
   };
-
-  // 0. Sentences written for exactly this word (js/meet.js) beat everything that turns up by accident
-  const mine = typeof MEET !== 'undefined' ? MEET : {};
-  // 1. Stories first!
-  if (typeof STORIES !== 'undefined') {
-    for (const s of STORIES) {
-      for (const st of s.sentences) {
-        for (const [n, tok] of lineWords(st.de).entries()) {
-          const hit = lookupIn(tok, st.de, n, s);
-          if (hit?.word && !hit.sep && LEVEL_IDX[s.level] - LEVEL_IDX[hit.word.level] < 2) put(hit.word.id, st.de, st.en, tok, s.title, true);
-        }
-        for (const w of WORDS) {
-          if (w.de.includes(' ') && !w.de.includes('...') && st.de.toLowerCase().includes(w.de.toLowerCase()) && blankMatch(st.de, w.de)) {
-            put(w.id, st.de, st.en, w.de, s.title, true);
-          }
-        }
-      }
+  if (typeof STORIES !== 'undefined') for (const s of STORIES) for (const st of s.sentences) {
+    for (const [n, tok] of lineWords(st.es).entries()) {
+      const hit = lookupIn(tok, st.es, n, s);
+      if (hit?.word && (LEVEL_IDX[s.level] - LEVEL_IDX[hit.word.level]) < 2) put(hit.word.id, st.es, st.en, tok, s.title, true);
     }
   }
-
-  // 2. Pattern example sentences
-  if (typeof PATTERNS !== 'undefined') {
-    for (const p of PATTERNS) {
-      for (const x of p.items) {
-        let de = '', en = x.en || '';
-        if (x.k === 'build') de = x.de.replace(/_/g, ' ');
-        else if (x.k === 'gap' && en) {
-          const m = x.de.match(/^(.*)\[(.+?)\](.*)$/);
-          if (m) de = m[1] + m[2].split('/')[0] + m[3];
-        } else if (x.k === 'fix' && en) de = x.right;
-        if (!de || !en || de.length < 12) continue;
-        for (const [n, tok] of lineWords(de).entries()) {
-          const hit = lookupIn(tok, de, n, null);
-          if (hit?.word && !hit.sep) {
-            if (!best[hit.word.id]) put(hit.word.id, de, en, tok, '', false);
-            else {
-              const bm = blankMatch(de, tok);
-              if (bm) addExtra(hit.word.id, { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
-            }
-          }
-        }
-      }
+  if (typeof PATTERNS !== 'undefined') for (const p of PATTERNS) for (const x of p.items) {
+    let es = '', en = x.en || '';
+    if (x.k === 'build') es = x.es.replace(/_/g, ' ');
+    else if (x.k === 'gap' && en) { const m = x.es.match(/^(.*)\[(.+?)\](.*)$/); if (m) es = m[1] + m[2].split('/')[0] + m[3]; }
+    else if (x.k === 'fix' && en) es = x.right;
+    if (!es || !en || es.length < 12) continue;
+    for (const [n, tok] of lineWords(es).entries()) {
+      const hit = lookupIn(tok, es, n, null);
+      if (hit?.word) { if (!best[hit.word.id]) put(hit.word.id, es, en, tok, '', false); else { const bm = blankMatch(es, tok); if (bm) addExtra(hit.word.id, { es, en, match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false }); } }
     }
   }
-
-  // 3. Sentence practice bank (BENDS, REALS, REPLIES) as extra distinct contexts (never overwrites index 0!)
   const sentLines = [];
-  if (typeof BENDS !== 'undefined') for (const b of BENDS) for (const st of b.steps) sentLines.push([st.de, st.en]);
+  if (typeof BENDS !== 'undefined') for (const b of BENDS) for (const st of b.steps) sentLines.push([st.es, st.en]);
   if (typeof REALS !== 'undefined') for (const r of REALS) sentLines.push([r.real, r.en]);
-  if (typeof REPLIES !== 'undefined') for (const r of REPLIES) { sentLines.push([r.hear.de, r.hear.en]); sentLines.push([r.good.de, r.good.en]); }
-  for (const [de, en] of sentLines) {
-    if (!de || !en || de.length < 10 || de.length > 95) continue;
-    for (const [n, tok] of lineWords(de).entries()) {
-      const hit = lookupIn(tok, de, n, null);
-      if (hit?.word && !hit.sep) {
-        const arr = extra[hit.word.id];
-        if (!arr || arr.length < 4) {
-          const bm = blankMatch(de, tok);
-          if (bm) addExtra(hit.word.id, { de, en, match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
-        }
+  if (typeof REPLIES !== 'undefined') for (const r of REPLIES) { sentLines.push([r.hear.es, r.hear.en]); sentLines.push([r.good.es, r.good.en]); }
+  for (const [es, en] of sentLines) {
+    if (!es || !en || es.length < 10 || es.length > 95) continue;
+    for (const [n, tok] of lineWords(es).entries()) {
+      const hit = lookupIn(tok, es, n, null);
+      if (hit?.word && (!extra[hit.word.id] || extra[hit.word.id].length < 4)) {
+        const bm = blankMatch(es, tok);
+        if (bm) addExtra(hit.word.id, { es, en, match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
       }
     }
   }
-
-  // 4. Curated sentences for phrases, connectors, adverbs, idioms & special words
   const cur = typeof CURATED_EXAMPLES !== 'undefined' ? CURATED_EXAMPLES : {};
   for (const w of WORDS) {
-    const hit = cur[w.id] || cur[w.de];
-    if (hit) {
-      if (!best[w.id]) put(w.id, hit[0], hit[1], hit[2] || w.de, '', false);
-      else {
-        const bm = blankMatch(hit[0], hit[2] || w.de);
-        if (bm) addExtra(w.id, { de: hit[0], en: hit[1], match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false });
-      }
-    }
+    const hit = cur[w.id] || cur[w.es];
+    if (hit) { if (!best[w.id]) put(w.id, hit[0], hit[1], hit[2] || w.es, '', false); else { const bm = blankMatch(hit[0], hit[2] || w.es); if (bm) addExtra(w.id, { es: hit[0], en: hit[1], match: bm.exact, marked: bm.marked, q: bm.q, source: '', fromStory: false }); } }
   }
-
+  const mine = typeof MEET !== 'undefined' ? MEET : {};
   const map = Object.create(null);
   for (const w of WORDS) {
-    const m = mine[w.id];
-    const list = [];
+    const m = mine[w.id] || mine[w.es], list = [];
     if (m) {
-      const [marked, en] = m, at = marked.indexOf('*'), to = marked.indexOf('*', at + 1), de = marked.replace(/\*/g, '');
-      if (at >= 0 && to > at) list.push({ de, en, match: marked.slice(at + 1, to), marked, q: marked.slice(0, at) + '___' + marked.slice(to + 1), source: '', fromStory: false, own: true });
+      const [marked, en] = m, at = marked.indexOf('*'), to = marked.indexOf('*', at + 1), es = marked.replace(/\*/g, '');
+      if (at >= 0 && to > at) list.push({ es, en, match: marked.slice(at + 1, to), marked, q: marked.slice(0, at) + '___' + marked.slice(to + 1), source: '', fromStory: false, own: true });
     }
-    if (best[w.id] && (!list.length || cleanText(best[w.id].de) !== cleanText(list[0].de))) list.push(best[w.id]);
-    for (const ex of (extra[w.id] || [])) {
-      if (list.length >= 4) break;
-      if (!list.some(x => cleanText(x.de) === cleanText(ex.de))) list.push(ex);
-    }
+    if (best[w.id] && (!list.length || cleanText(best[w.id].es) !== cleanText(list[0].es))) list.push(best[w.id]);
+    for (const ex of (extra[w.id] || [])) { if (list.length >= 4) break; if (!list.some(x => cleanText(x.es) === cleanText(ex.es))) list.push(ex); }
     if (list.length) map[w.id] = list;
   }
   return map;
 }
-function getWordExamples(w) {
-  if (!w) return [];
-  if (!_WORD_EXS) _WORD_EXS = buildWordExamples();
-  return _WORD_EXS[w.id] || [];
-}
-function getWordExample(w) {
-  return getWordExamples(w)[0] || null;
-}
+function getWordExamples(w) { if (!w) return []; if (!_WORD_EXS) _WORD_EXS = buildWordExamples(); return _WORD_EXS[w.id] || []; }
+function getWordExample(w) { return getWordExamples(w)[0] || null; }
 
-/* ---------- Whole-sentence cards, made from each word's example sentence ---------- */
-const sentToks = de => de.replace(/[.?!…]+$/, '').trim().split(/\s+/);
-const sentEnd = de => (de.match(/[.?!…]+$/) || [''])[0];
+const sentToks = es => es.replace(/[.?!…]+$/, '').trim().split(/\s+/);
+const sentEnd = es => (es.match(/[.?!…]+$/) || [''])[0];
 let _EX_POOL = null;
-const exPool = () => _EX_POOL ??= uniq(WORDS.map(getWordExample).filter(e => e && e.de && e.en)).filter((e, i, a) => a.findIndex(x => x.de === e.de) === i);
-// Wrong meanings for a heard sentence: other example sentences that share German words with it, so you have to
-// actually hear the difference. Then sentences from the same theme, then any.
+const exPool = () => _EX_POOL ??= uniq(WORDS.map(getWordExample).filter(e => e?.es && e.en)).filter((e, i, a) => a.findIndex(x => x.es === e.es) === i);
 const _EX_KEYS = new Map();
-const exKeys = e => { let k = _EX_KEYS.get(e); if (!k) _EX_KEYS.set(e, k = new Set(cleanText(e.de).split(' ').filter(t => t.length >= 3))); return k; };
+const exKeys = e => { let k = _EX_KEYS.get(e); if (!k) _EX_KEYS.set(e, k = new Set(cleanText(e.es).split(' ').filter(t => t.length >= 3))); return k; };
 function sentDecoys(w, ex) {
-  const ok = e => e && e.de !== ex.de && cleanText(e.en) !== cleanText(ex.en);
+  const ok = e => e && e.es !== ex.es && cleanText(e.en) !== cleanText(ex.en);
   const mine = exKeys(ex), pool = exPool().filter(ok);
   const overlap = shuffle(pool.map(e => [e, [...exKeys(e)].filter(t => mine.has(t)).length]).filter(([, n]) => n > 0)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e]) => e);
   const near = shuffle(WORDS.filter(x => x !== w && x.theme === w.theme).map(getWordExample).filter(ok));
   return [...overlap, ...near.slice(0, 2), ...shuffle(pool).slice(0, 3)].map(e => e.en);
 }
 
-const chip = s => esc(s).replace(/^(der|die|das)(?= )/, m => `<i class="chip ${{ der: 'r', die: 'e', das: 's' }[m]}">${m}</i>`);
+const chip = s => esc(s).replace(/^(el\/la|el|la|los|las)(?= )/, m => `<i class="chip ${{ el: 'm', la: 'f', los: 'm', las: 'f', 'el/la': 'mf' }[m] || 'm'}">${m}</i>`);
 function wordCard(w, box = 0, { type = false, typeMore = false, audio = false, speak = false, tap = false, forceMode = '', exIdx = -1, cold = false } = {}) {
   const exs = getWordExamples(w);
-  const ex = !exs.length ? null
-    : exIdx >= 0 ? exs[exIdx % exs.length]
-    : (cold || box >= 3) && exs.length >= 2 && !forceMode ? exs[1 + rnd(exs.length - 1)]
-    : exs[0];
+  const ex = !exs.length ? null : exIdx >= 0 ? exs[exIdx % exs.length] : (cold || box >= 3) && exs.length >= 2 && !forceMode ? exs[1 + rnd(exs.length - 1)] : exs[0];
   const phrase = w.pos === 'p';
-  const c = { key: 'w:' + w.id, src: { t: 'w', id: w.id }, kind: 'pick', say: sayOf(w), full: withArt(w) + (w.pl && w.pl !== '-' ? `, die ${w.pl}` : ''), en: w.en, g: w.g, sub: '', example: ex };
+  const c = { key: 'w:' + w.id, src: { t: 'w', id: w.id }, kind: 'pick', say: sayOf(w), full: withArt(w) + (w.pl && w.pl !== '-' ? `, ${ART_PL[w.g] || 'los'} ${w.pl}` : ''), en: w.en, g: w.g, sub: '', example: ex };
   c.ev = `${withArt(w)} = ${w.en}`;
-  const nWords = w.de.replace(/^sich /, '').split(' ').length, open = w.de.includes('...');
-  const canCloze = !!(ex && ex.q && ex.match && ex.match.length >= 2 && !phrase);
-  const canTypeWord = type && !open && !w.long && (phrase ? nWords <= 3 && w.de.length <= 24 : nWords < 3);
+  const nWords = w.es.split(' ').length, open = w.es.includes('...');
+  const canCloze = !!(ex?.q && ex.match && ex.match.length >= 2 && !phrase);
+  const canTypeWord = type && !open && !w.long && (phrase ? nWords <= 3 && w.es.length <= 28 : nWords < 3);
   const canDictate = audio && canTypeWord;
   const canSpeakWord = speak && !w.long && !open;
-  const own = phrase && !open && nWords >= 3 ? { de: w.de, en: w.en, marked: w.de } : null, good = ex && ex.de && ex.en ? ex : null;
-  const sent = box <= 1 ? own || good : good || own, nToks = sent ? sentToks(sent.de).length : 0; // a phrase is its own sentence until you know it
-  const canBuild = !tap && nToks >= (sent === own ? 3 : 4) && nToks <= 9;
+  const own = phrase && !open && nWords >= 3 ? { es: w.es, en: w.en, marked: w.es } : null, good = ex?.es && ex.en ? ex : null;
+  const sent = box <= 1 ? own || good : good || own, nToks = sent ? sentToks(sent.es).length : 0;
+  const canBuild = !tap && nToks >= (sent === own ? 3 : 4) && nToks <= 10;
   const canHearSent = audio && !!sent && sent !== own && nToks >= 3;
-  const canDictSent = audio && type && nToks >= 3 && nToks <= 8 && sent.de.length <= 60;
-  const isNoun = !!ART[w.g], canPl = w.pl && w.pl !== '-';
+  const canDictSent = audio && type && nToks >= 3 && nToks <= 8 && sent.es.length <= 65;
+  const isNoun = !!ART[w.g] && w.g !== 'mf', canPl = !!w.pl && w.pl !== '-' && w.g !== 'p';
 
   let modes;
-  if (box <= 0) {
-    // First meeting: inside a sentence people say. A word that looks like its English is guessed the other way round, into the gap.
-    modes = [canCloze && nToks >= 2 ? looksEnglish(w) ? 'gap' : 'meet' : looksEnglish(w) && !phrase ? 'en' : 'de'];
-  } else if (box === 1) {
-    // Second meeting, a few cards after the first: pull it out of memory instead of recognising it again.
-    modes = [...(canCloze ? ['cloze', 'cloze'] : []), ...(canBuild ? ['sbuild', 'sbuild'] : []), ...(canTypeWord ? ['type', ...(typeMore ? ['type'] : [])] : [])];
-    if (!modes.length) modes = ['en', ...(isNoun ? ['art'] : [])];
-  } else if (box === 2) {
-    modes = [
-      ...(canTypeWord ? ['type'] : canBuild ? [] : ['en']),
-      ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []),
-      ...(canBuild ? ['sbuild', 'sbuild'] : []),
-      ...(canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio && !canTypeWord ? ['hear'] : []),
-      ...(canSpeakWord ? ['speak'] : []),
-      ...(isNoun ? ['art'] : []),
-      ...(canPl ? ['pl'] : []),
-    ];
-  } else {
-    // Strong words are used in sentences: build, cloze, sentence dictation, speaking and typed plurals
-    modes = [
-      ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []),
-      ...(canBuild ? ['sbuild', 'sbuild', 'sbuild'] : []),
-      ...(canDictSent ? ['sdict', 'sdict'] : canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : audio ? ['hear'] : []),
-      ...(canTypeWord ? ['type'] : canBuild ? [] : ['en']),
-      ...(canSpeakWord ? ['speak'] : []),
-      ...(isNoun && !canTypeWord ? ['art'] : []),
-      ...(canPl ? ['pl'] : []),
-    ];
-  }
-  if (!modes.length) modes = ['de'];
+  if (box <= 0) modes = [canCloze && nToks >= 2 ? (looksEnglish(w) ? 'gap' : 'meet') : (looksEnglish(w) && !phrase ? 'en' : 'es')];
+  else if (box === 1) modes = [...(canCloze ? ['cloze', 'cloze'] : []), ...(canBuild ? ['sbuild', 'sbuild'] : []), ...(canTypeWord ? ['type', ...(typeMore ? ['type'] : [])] : [])];
+  else if (box === 2) modes = [...(canTypeWord ? ['type'] : canBuild ? [] : ['en']), ...(canCloze ? ['cloze', 'cloze', 'cloze'] : []), ...(canBuild ? ['sbuild', 'sbuild'] : []), ...(canHearSent ? ['shear', 'shear'] : canDictate ? ['dictate'] : []), ...(canSpeakWord ? ['speak'] : []), ...(isNoun ? ['art'] : []), ...(canPl ? ['pl'] : [])];
+  else modes = [...(canCloze ? ['cloze', 'cloze', 'cloze'] : []), ...(canBuild ? ['sbuild', 'sbuild', 'sbuild'] : []), ...(canDictSent ? ['sdict', 'sdict'] : canHearSent ? ['shear', 'shear'] : []), ...(canTypeWord ? ['type'] : []), ...(canSpeakWord ? ['speak'] : []), ...(canPl ? ['pl'] : [])];
+  if (!modes.length) modes = ['es'];
   const mode = forceMode || any(modes);
   c.mode = mode;
   if (!['art', 'pl'].includes(mode)) {
-    c.lit = literalOf(w); // what the parts say, under the answer
-    if (w.note && noteBeside(w.note, c.lit)) { c.why = noteBeside(w.note, c.lit); c.note = box < 2; }
-    // The first time, the parts come with the question: work the meaning out before you are told it
-    if (box <= 0 && c.lit && ['de', 'meet'].includes(mode)) c.guess = true;
+    c.lit = typeof literalOf === 'function' ? literalOf(w) : null;
+    if (w.note && (typeof noteBeside !== 'function' || noteBeside(w.note, c.lit))) { c.why = typeof noteBeside === 'function' ? noteBeside(w.note, c.lit) : w.note; c.note = box < 2; }
+    if (box <= 0 && c.lit && ['es', 'meet'].includes(mode)) c.guess = true;
   }
-
-  if (mode === 'de') {
-    Object.assign(c, { ask: c.guess ? 'Word for word it says this. So what does it mean?' : 'What does it mean?', dir: 'de-en', q: withArt(w), opts: few(w.en, lookalikes(w, 'en')), a: w.en, contextDe: phrase ? '' : ex?.marked || '' });
-  }
+  if (mode === 'es') Object.assign(c, { ask: c.guess ? 'Word for word it says this. So what does it mean?' : 'What does it mean?', dir: 'es-en', q: withArt(w), opts: few(w.en, lookalikes(w, 'en')), a: w.en, contextEs: phrase ? '' : ex?.marked || '' });
   if (mode === 'meet') {
-    const form = isNoun ? withArt(w) + (canPl ? `, die ${w.pl}` : '') : cleanText(ex.match) !== cleanText(w.de) ? withArt(w) : '';
-    Object.assign(c, { ask: 'What does the marked word mean?', dir: 'de-en', q: ex.de, marked: ex.marked, sub: form ? chip(form) : '', opts: few(w.en, lookalikes(w, 'en')), a: w.en, say: ex.de, sent: true });
+    const form = isNoun ? withArt(w) + (canPl ? `, ${ART_PL[w.g]} ${w.pl}` : '') : cleanText(ex.match) !== cleanText(w.es) ? withArt(w) : '';
+    Object.assign(c, { ask: 'What does the marked word mean?', dir: 'es-en', q: ex.es, marked: ex.marked, sub: form ? chip(form) : '', opts: few(w.en, lookalikes(w, 'en')), a: w.en, say: ex.es, sent: true });
   }
-  if (mode === 'gap') {
-    Object.assign(c, { ask: 'Complete the sentence', q: ex.q, sub: esc(ex.en), opts: few(ex.match, lookalikes(w, 'de', 4).filter(d => cleanText(d) !== cleanText(ex.match))), a: ex.match, full: ex.marked, say: ex.de, sent: true });
-  }
-  if (mode === 'hear') {
-    Object.assign(c, { ask: 'Listen. What did you hear?', dir: 'de-en', q: '', hear: true, opts: few(w.en, lookalikes(w, 'en')), a: w.en });
-  }
-  if (mode === 'en') {
-    Object.assign(c, { ask: 'Say it in German', dir: 'en-de', q: w.en, opts: few(w.de, lookalikes(w, 'de')), a: w.de });
-  }
-  if (mode === 'art') {
-    Object.assign(c, { ask: 'der, die or das?', q: w.de, sub: esc(w.en), opts: ['der', 'die', 'das'], a: ART[w.g] });
-  }
+  if (mode === 'gap') Object.assign(c, { ask: 'Complete the sentence', q: ex.q, sub: esc(ex.en), opts: few(ex.match, lookalikes(w, 'es', 4).filter(d => cleanText(d) !== cleanText(ex.match))), a: ex.match, full: ex.marked, say: ex.es, sent: true });
+  if (mode === 'hear') Object.assign(c, { ask: 'Listen. What did you hear?', dir: 'es-en', q: '', hear: true, opts: few(w.en, lookalikes(w, 'en')), a: w.en });
+  if (mode === 'en') Object.assign(c, { ask: 'Say it in Spanish', dir: 'en-es', q: w.en, opts: few(w.es, lookalikes(w, 'es')), a: w.es });
+  if (mode === 'art') Object.assign(c, { ask: 'el, la or el*?', q: w.es, sub: esc(w.en), opts: w.g === 'fa' ? ['el', 'la', 'el*'] : ['el', 'la'], a: w.g === 'fa' ? 'el*' : ART[w.g] });
   if (mode === 'pl') {
-    if (type && box >= 4) {
-      Object.assign(c, { kind: 'type', ask: 'Type the plural', q: withArt(w), sub: esc(w.en), a: [w.pl] });
-    } else {
-      Object.assign(c, { ask: 'Make it plural', q: withArt(w), sub: esc(w.en), opts: few(w.pl, pluralDecoys(w.de)), a: w.pl });
-    }
+    if (type && box >= 4) Object.assign(c, { kind: 'type', ask: 'Type the plural', q: withArt(w), sub: esc(w.en), a: [w.pl] });
+    else Object.assign(c, { ask: 'Make it plural', q: withArt(w), sub: esc(w.en), opts: few(w.pl, pluralDecoys(w.es)), a: w.pl });
   }
   if (mode === 'type') {
-    const same = BY_POS[w.pos].filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g)));
-    // A noun is typed with its article. A phrase has many translations, so it says how the wanted one starts.
-    if (isNoun) Object.assign(c, { kind: 'type', ask: 'Type it in German', dir: 'en-de', q: w.en, needArt: true, sub: 'with der, die or das', a: uniq([withArt(w), ...same.filter(x => ART[x.g]).map(withArt)]) });
-    else Object.assign(c, { kind: 'type', ask: 'Type it in German', dir: 'en-de', q: w.en, sub: phrase ? esc(nWords > 1 ? `${nWords} words, starts with “${w.de[0]}”` : `Starts with “${w.de[0]}”`) : '', a: uniq([w.de, ...same.map(x => x.de)]) });
+    const same = (BY_POS[w.pos] || []).filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g)));
+    if (isNoun) Object.assign(c, { kind: 'type', ask: 'Type it in Spanish', dir: 'en-es', q: w.en, needArt: true, sub: 'with el or la', a: uniq([withArt(w), ...same.filter(x => ART[x.g] && x.g !== 'mf').map(withArt)]) });
+    else Object.assign(c, { kind: 'type', ask: 'Type it in Spanish', dir: 'en-es', q: w.en, sub: phrase ? esc(nWords > 1 ? `${nWords} words, starts with “${w.es[0]}”` : `Starts with “${w.es[0]}”`) : '', a: uniq([w.es, ...same.map(x => x.es)]) });
   }
   if (mode === 'dictate') {
-    const syms = BY_POS[w.pos].filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
-    Object.assign(c, { kind: 'type', hear: true, ask: 'Listen and type what you hear', q: '', a: [w.de, ...syms], say: withArt(w) });
+    const syms = (BY_POS[w.pos] || []).filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.es);
+    Object.assign(c, { kind: 'type', hear: true, ask: 'Listen and type what you hear', q: '', a: [w.es, ...syms], say: withArt(w) });
   }
   if (mode === 'speak') {
     const recall = box >= 3;
-    Object.assign(c, {
-      kind: 'speak',
-      ask: recall ? 'Say it in German' : 'Read it aloud',
-      dir: recall ? 'en-de' : '',
-      q: recall ? w.en : withArt(w),
-      sub: recall ? (ex ? esc(ex.en) : '') : esc(w.en),
-      a: uniq([withArt(w), w.de]),
-      say: withArt(w),
-    });
+    Object.assign(c, { kind: 'speak', ask: recall ? 'Say it in Spanish' : 'Read it aloud', dir: recall ? 'en-es' : '', q: recall ? w.en : withArt(w), sub: recall ? (ex ? esc(ex.en) : '') : esc(w.en), a: uniq([withArt(w), w.es]), say: withArt(w) });
   }
   if (mode === 'sbuild') {
-    const toks = sentToks(sent.de);
-    Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-de', q: sent.en, toks: shuffle(toks), end: sentEnd(sent.de), a: [toks.join(' '), ...alsoTurned(sent.de).map(d => { const left = [...toks]; return sentToks(d).map(t => left.splice(left.findIndex(x => cleanText(x) === cleanText(t)), 1)[0]).join(' '); })], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, sub: '', sent: true });
+    const toks = sentToks(sent.es);
+    Object.assign(c, { kind: 'build', ask: 'Build the sentence', dir: 'en-es', q: sent.en, toks: shuffle(toks), end: sentEnd(sent.es), a: [toks.join(' ')], full: sent.marked, ev: `${sent.es} = ${sent.en}`, say: sent.es, sub: '', sent: true });
     if (box >= 2) addSpare(c);
   }
-  if (mode === 'shear') {
-    Object.assign(c, { ask: 'Listen. What does it mean?', dir: 'de-en', q: '', hear: true, opts: few(sent.en, sentDecoys(w, sent)), a: sent.en, full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, en: sent.en, sent: true });
-  }
-  if (mode === 'sdict') {
-    Object.assign(c, { kind: 'type', hear: true, ask: 'Listen and type the sentence', q: '', a: [sent.de], full: sent.marked, ev: `${sent.de} = ${sent.en}`, say: sent.de, en: sent.en, sent: true });
-  }
+  if (mode === 'shear') Object.assign(c, { ask: 'Listen. What does it mean?', dir: 'es-en', q: '', hear: true, opts: few(sent.en, sentDecoys(w, sent)), a: sent.en, full: sent.marked, ev: `${sent.es} = ${sent.en}`, say: sent.es, en: sent.en, sent: true });
+  if (mode === 'sdict') Object.assign(c, { kind: 'type', hear: true, ask: 'Listen and type the sentence', q: '', a: [sent.es], full: sent.marked, ev: `${sent.es} = ${sent.en}`, say: sent.es, en: sent.en, sent: true });
   if (mode === 'cloze') {
     if (canCloze) {
-      const target = ex.match;
-      const inflected = cleanText(target) !== cleanText(w.de);
-      const hintParts = [esc(ex.en)];
+      const target = ex.match, inflected = cleanText(target) !== cleanText(w.es), hintParts = [esc(ex.en)];
       if (inflected) hintParts.push(`(${esc(withArt(w))})`);
-      const decoys = lookalikes(w, 'de', 4).filter(d => cleanText(d) !== cleanText(target));
-      if (type) {
-        const syms = BY_POS[w.pos].filter(x => x !== w && glosses(x).some(g => glosses(w).includes(g))).map(x => x.de);
-        const accepted = uniq([target, ...(inflected ? [] : [w.de, ...syms])]);
-        Object.assign(c, {
-          kind: 'type',
-          ask: 'Use it in the sentence',
-          q: ex.q,
-          sub: hintParts.join(' · '),
-          a: accepted,
-          full: ex.marked,
-          say: ex.de,
-        });
-      } else {
-        Object.assign(c, {
-          kind: 'pick',
-          ask: 'Complete the sentence',
-          q: ex.q,
-          sub: hintParts.join(' · '),
-          opts: few(target, decoys),
-          a: target,
-          full: ex.marked,
-          say: ex.de,
-        });
-      }
-    } else {
-      Object.assign(c, { ask: 'Say it in German', dir: 'en-de', q: w.en, opts: few(w.de, lookalikes(w, 'de')), a: w.de });
-    }
+      const decoys = lookalikes(w, 'es', 4).filter(d => cleanText(d) !== cleanText(target));
+      if (type) Object.assign(c, { kind: 'type', ask: 'Use it in the sentence', q: ex.q, sub: hintParts.join(' · '), a: uniq([target, ...(inflected ? [] : [w.es])]), full: ex.marked, say: ex.es });
+      else Object.assign(c, { kind: 'pick', ask: 'Complete the sentence', q: ex.q, sub: hintParts.join(' · '), opts: few(target, decoys), a: target, full: ex.marked, say: ex.es });
+    } else Object.assign(c, { ask: 'Say it in Spanish', dir: 'en-es', q: w.en, opts: few(w.es, lookalikes(w, 'es')), a: w.es });
   }
   return c;
 }
 
-/* ---------- Balanced Curriculum: Vocabulary Gating & Multi-Device CRDT Merge ---------- */
+/* ---------- Curriculum Gating & CRDT Merge ---------- */
 function levelWordStats(state, lv) {
   const list = WORDS.filter(w => w.level === lv);
   const knownCount = list.filter(w => (state.w?.[w.id]?.[0] ?? 0) >= 3).length;
   const metCount = list.filter(w => !!state.w?.[w.id]).length;
   const required = Math.max(1, Math.min(WORD_GATE_CAP, Math.ceil(list.length * WORD_GATE_RATIO)));
-  return { level: lv, total: list.length, known: knownCount, met: metCount, required, unlocked: knownCount >= required };
+  return { level: lv, total: list.length, known: knownCount, met: metCount, required, unlocked: !list.length || knownCount >= required };
 }
 function maxUnlockedLevelIdx(state) {
   let maxIdx = 0;
@@ -1195,9 +785,8 @@ function maxUnlockedLevelIdx(state) {
   return maxIdx;
 }
 function frontierInfo(state) {
-  const maxLvIdx = maxUnlockedLevelIdx(state);
+  const maxLvIdx = maxUnlockedLevelIdx(state), skipShifts = decoderDone(state);
   let blockedCandidate = null;
-  const skipShifts = decoderDone(state);
   for (let i = 0; i < ROUTE.length; i++) {
     const id = ROUTE[(state.from + i) % ROUTE.length], s = state.p?.[id];
     if (skipShifts && isShift(PAT[id])) continue;
@@ -1208,19 +797,13 @@ function frontierInfo(state) {
     }
   }
   if (blockedCandidate) {
-    const prevLv = LEVEL_ORDER[Math.max(0, (LEVEL_IDX[blockedCandidate.level] ?? 1) - 1)];
-    const st = levelWordStats(state, prevLv);
+    const prevLv = LEVEL_ORDER[Math.max(0, (LEVEL_IDX[blockedCandidate.level] ?? 1) - 1)], st = levelWordStats(state, prevLv);
     return { id: null, blockedBy: { nextLevel: blockedCandidate.level, prevLevel: prevLv, known: st.known, required: st.required, total: st.total } };
   }
   return { id: null, blockedBy: null };
 }
-function nextUnseenWords(state, limit = 8) {
-  const unseen = WORDS.filter(w => !state.w?.[w.id]);
-  if (!unseen.length) return [];
-  return unseen.slice(0, limit);
-}
+function nextUnseenWords(state, limit = 8) { return WORDS.filter(w => !state.w?.[w.id]).slice(0, limit); }
 
-/* ---------- Per-device G-Counter helpers & Conflict-Free State Merge ---------- */
 function ensureDevSlot(state, devId) {
   state.dev ||= {};
   const d = state.dev[devId] ||= { ans: 0, ok: 0, xp: 0, printOk: 0, days: {}, newDays: {}, strands: {}, p: {}, conf: {} };
@@ -1230,481 +813,235 @@ function ensureDevSlot(state, devId) {
 function hydrateBaseDev(state) {
   state.dev ||= {};
   let sumAns = 0, sumOk = 0, sumXp = 0, sumPrintOk = 0;
-  for (const d of Object.values(state.dev)) {
-    sumAns += d.ans || 0; sumOk += d.ok || 0; sumXp += d.xp || 0; sumPrintOk += d.printOk || 0;
-  }
-  const remAns = Math.max(0, (state.ans || 0) - sumAns);
-  const remOk = Math.max(0, (state.ok || 0) - sumOk);
-  const remXp = Math.max(0, (state.xp || 0) - sumXp);
-  const curPrintTotal = (Array.isArray(state.posters) ? state.posters.length : 0) * 20 + (state.fill || 0);
-  const remPrint = Math.max(0, curPrintTotal - sumPrintOk);
-  if (remAns > 0 || remOk > 0 || remXp > 0 || remPrint > 0) {
-    const b = ensureDevSlot(state, '_base');
-    b.ans += remAns; b.ok += remOk; b.xp += remXp; b.printOk += remPrint;
-  }
-  for (const [day, cnt] of Object.entries(state.days || {})) {
-    let s = 0; for (const d of Object.values(state.dev)) s += d.days?.[day] || 0;
-    if (cnt > s) { const b = ensureDevSlot(state, '_base'); b.days[day] = (b.days[day] || 0) + (cnt - s); }
-  }
-  for (const [day, cnt] of Object.entries(state.newDays || {})) {
-    let s = 0; for (const d of Object.values(state.dev)) s += d.newDays?.[day] || 0;
-    if (cnt > s) { const b = ensureDevSlot(state, '_base'); b.newDays[day] = (b.newDays[day] || 0) + (cnt - s); }
-  }
-  for (const [wk, obj] of Object.entries(state.strands || {})) {
-    if (!obj || typeof obj !== 'object') continue;
-    for (const ax of ['l', 'i', 'o', 'f']) {
-      let s = 0; for (const d of Object.values(state.dev)) s += d.strands?.[wk]?.[ax] || 0;
-      const cur = obj[ax] || 0;
-      if (cur > s) {
-        const b = ensureDevSlot(state, '_base');
-        b.strands[wk] ||= { l: 0, i: 0, o: 0, f: 0 };
-        b.strands[wk][ax] = Math.round(((b.strands[wk][ax] || 0) + (cur - s)) * 2) / 2;
-      }
-    }
-  }
-  for (const [pid, ps] of Object.entries(state.p || {})) {
-    let sn = 0, sok = 0;
-    for (const d of Object.values(state.dev)) { sn += d.p?.[pid]?.n || 0; sok += d.p?.[pid]?.ok || 0; }
-    if ((ps.n || 0) > sn || (ps.ok || 0) > sok) {
-      const b = ensureDevSlot(state, '_base');
-      b.p[pid] ||= { n: 0, ok: 0 };
-      b.p[pid].n += Math.max(0, (ps.n || 0) - sn);
-      b.p[pid].ok += Math.max(0, (ps.ok || 0) - sok);
-    }
-  }
-  for (const [tag, cf] of Object.entries(state.conf || {})) {
-    let sn = 0, sm = 0;
-    for (const d of Object.values(state.dev)) { sn += d.conf?.[tag]?.n || 0; sm += d.conf?.[tag]?.miss || 0; }
-    if ((cf.n || 0) > sn || (cf.miss || 0) > sm) {
-      const b = ensureDevSlot(state, '_base');
-      b.conf[tag] ||= { n: 0, miss: 0 };
-      b.conf[tag].n += Math.max(0, (cf.n || 0) - sn);
-      b.conf[tag].miss += Math.max(0, (cf.miss || 0) - sm);
-    }
-  }
+  for (const d of Object.values(state.dev)) { sumAns += d.ans || 0; sumOk += d.ok || 0; sumXp += d.xp || 0; sumPrintOk += d.printOk || 0; }
+  const remAns = Math.max(0, (state.ans || 0) - sumAns), remOk = Math.max(0, (state.ok || 0) - sumOk), remXp = Math.max(0, (state.xp || 0) - sumXp);
+  const remPrint = Math.max(0, ((Array.isArray(state.posters) ? state.posters.length : 0) * 20 + (state.fill || 0)) - sumPrintOk);
+  if (remAns || remOk || remXp || remPrint) { const b = ensureDevSlot(state, '_base'); b.ans += remAns; b.ok += remOk; b.xp += remXp; b.printOk += remPrint; }
+  for (const [day, cnt] of Object.entries(state.days || {})) { let s = 0; for (const d of Object.values(state.dev)) s += d.days?.[day] || 0; if (cnt > s) { const b = ensureDevSlot(state, '_base'); b.days[day] = (b.days[day] || 0) + (cnt - s); } }
+  for (const [day, cnt] of Object.entries(state.newDays || {})) { let s = 0; for (const d of Object.values(state.dev)) s += d.newDays?.[day] || 0; if (cnt > s) { const b = ensureDevSlot(state, '_base'); b.newDays[day] = (b.newDays[day] || 0) + (cnt - s); } }
+  for (const [wk, obj] of Object.entries(state.strands || {})) if (obj && typeof obj === 'object') for (const ax of ['l', 'i', 'o', 'f']) { let s = 0; for (const d of Object.values(state.dev)) s += d.strands?.[wk]?.[ax] || 0; if ((obj[ax] || 0) > s) { const b = ensureDevSlot(state, '_base'); b.strands[wk] ||= { l: 0, i: 0, o: 0, f: 0 }; b.strands[wk][ax] = Math.round(((b.strands[wk][ax] || 0) + (obj[ax] - s)) * 2) / 2; } }
+  for (const [pid, ps] of Object.entries(state.p || {})) { let sn = 0, sok = 0; for (const d of Object.values(state.dev)) { sn += d.p?.[pid]?.n || 0; sok += d.p?.[pid]?.ok || 0; } if ((ps.n || 0) > sn || (ps.ok || 0) > sok) { const b = ensureDevSlot(state, '_base'); b.p[pid] ||= { n: 0, ok: 0 }; b.p[pid].n += Math.max(0, (ps.n || 0) - sn); b.p[pid].ok += Math.max(0, (ps.ok || 0) - sok); } }
+  for (const [tag, cf] of Object.entries(state.conf || {})) { let sn = 0, sm = 0; for (const d of Object.values(state.dev)) { sn += d.conf?.[tag]?.n || 0; sm += d.conf?.[tag]?.miss || 0; } if ((cf.n || 0) > sn || (cf.miss || 0) > sm) { const b = ensureDevSlot(state, '_base'); b.conf[tag] ||= { n: 0, miss: 0 }; b.conf[tag].n += Math.max(0, (cf.n || 0) - sn); b.conf[tag].miss += Math.max(0, (cf.miss || 0) - sm); } }
   return state;
 }
-/* Sentences: remembered like words (plus how many steps of a bend you have seen), the ones you wrote yourself, what you have written about,
-   and your place in each book as [sentence, when, furthest]. The same function is in api/progress.mjs. */
 function mergeSentences(s, a, b) {
   const keys = k => new Set([...Object.keys(a[k] || {}), ...Object.keys(b[k] || {})]);
   s.s = {}; s.own = {}; s.made = {}; s.books = {};
-  for (const k of keys('s')) {
-    const x = a.s?.[k], y = b.s?.[k], late = !x ? y : !y ? x : (y[2] || 0) > (x[2] || 0) ? y : x, out = [...late];
-    if (x && y) { out[3] = Math.max(x[3] || 0, y[3] || 0); const seen = Math.max(x[6] || 0, y[6] || 0); if (seen) out[6] = seen; }
-    s.s[k] = out;
-  }
+  for (const k of keys('s')) { const x = a.s?.[k], y = b.s?.[k], late = !x ? y : !y ? x : (y[2] || 0) > (x[2] || 0) ? y : x, out = [...late]; if (x && y) { out[3] = Math.max(x[3] || 0, y[3] || 0); const seen = Math.max(x[6] || 0, y[6] || 0); if (seen) out[6] = seen; } s.s[k] = out; }
   for (const k of keys('own')) { const x = a.own?.[k], y = b.own?.[k]; s.own[k] = { ...(!x ? y : !y ? x : y.gone ? y : x) }; }
   for (const k of keys('made')) s.made[k] = Math.max(a.made?.[k] || 0, b.made?.[k] || 0);
   for (const k of keys('books')) { const x = a.books?.[k] || [0, 0, 0], y = b.books?.[k] || [0, 0, 0], late = (y[1] || 0) > (x[1] || 0) ? y : x; s.books[k] = [late[0] || 0, late[1] || 0, Math.max(x[2] || 0, y[2] || 0)]; }
-}
-/* State v4 fields: measured Pienemann stage, cold-transfer calibration, checkup history, 4-strand weekly minutes, fluency best.
-   Mirrored verbatim in api/progress.mjs. */
-function mergeV4(s, a, b, totStrands) {
-  const sa = a.stageAt || 0, sb = b.stageAt || 0;
-  if (sb > sa) { s.stage = b.stage || 1; s.stageAt = sb; }
-  else if (sa > sb) { s.stage = a.stage || 1; s.stageAt = sa; }
-  else { s.stage = Math.max(a.stage || 1, b.stage || 1); s.stageAt = sa; }
-  const ta = a.transfer || {}, tb = b.transfer || {};
-  s.transfer = (tb.at || 0) > (ta.at || 0)
-    ? { r: String(tb.r || '').replace(/[^01]/g, '').slice(-36), pred: +tb.pred || 0, gap: +tb.gap || 0, at: tb.at || 0 }
-    : { r: String(ta.r || '').replace(/[^01]/g, '').slice(-36), pred: +ta.pred || 0, gap: +ta.gap || 0, at: ta.at || 0 };
-  const byAt = new Map();
-  for (const c of [...(Array.isArray(a.checkups) ? a.checkups : []), ...(Array.isArray(b.checkups) ? b.checkups : [])]) {
-    if (!c || typeof c !== 'object' || !c.at) continue;
-    const prev = byAt.get(c.at);
-    if (!prev || Object.keys(c).length >= Object.keys(prev).length) byAt.set(c.at, { ...c });
-  }
-  s.checkups = [...byAt.values()].sort((x, y) => x.at - y.at).slice(-40);
-  const wkKeys = Object.keys(totStrands || {}).sort().slice(-16);
-  s.strands = {};
-  for (const k of wkKeys) s.strands[k] = totStrands[k];
-  const fa = a.fluency || {}, fb = b.fluency || {};
-  s.fluency = {
-    bestWpm: Math.max(fa.bestWpm || 0, fb.bestWpm || 0),
-    runs: Math.max(fa.runs || 0, fb.runs || 0),
-    lastAt: Math.max(fa.lastAt || 0, fb.lastAt || 0),
-  };
 }
 function mergeStates(aRaw, bRaw) {
   const clone = o => JSON.parse(JSON.stringify(o || {}));
   const a = hydrateBaseDev(clone(aRaw)), b = hydrateBaseDev(clone(bRaw));
   const lead = (a.ans || 0) > (b.ans || 0) || ((a.ans || 0) === (b.ans || 0) && (a.at || 0) >= (b.at || 0)) ? a : b;
   const s = clone(lead);
-  s.at = Math.max(a.at || 0, b.at || 0);
-  s.best = Math.max(a.best || 0, b.best || 0);
-  s.combo = (a.at || 0) >= (b.at || 0) ? (a.combo || 0) : (b.combo || 0);
-
+  s.at = Math.max(a.at || 0, b.at || 0); s.best = Math.max(a.best || 0, b.best || 0); s.combo = (a.at || 0) >= (b.at || 0) ? (a.combo || 0) : (b.combo || 0);
   s.dev = {};
-  const devIds = new Set([...Object.keys(a.dev || {}), ...Object.keys(b.dev || {})]);
-  for (const id of devIds) {
+  for (const id of new Set([...Object.keys(a.dev || {}), ...Object.keys(b.dev || {})])) {
     const da = a.dev?.[id] || {}, db = b.dev?.[id] || {};
-    const out = {
-      ans: Math.max(da.ans || 0, db.ans || 0),
-      ok: Math.max(da.ok || 0, db.ok || 0),
-      xp: Math.max(da.xp || 0, db.xp || 0),
-      printOk: Math.max(da.printOk || 0, db.printOk || 0),
-      days: {}, newDays: {}, strands: {}, p: {}, conf: {},
-    };
-    for (const dk of new Set([...Object.keys(da.days || {}), ...Object.keys(db.days || {})])) {
-      out.days[dk] = Math.max(da.days?.[dk] || 0, db.days?.[dk] || 0);
-    }
-    for (const dk of new Set([...Object.keys(da.newDays || {}), ...Object.keys(db.newDays || {})])) {
-      out.newDays[dk] = Math.max(da.newDays?.[dk] || 0, db.newDays?.[dk] || 0);
-    }
-    for (const wk of new Set([...Object.keys(da.strands || {}), ...Object.keys(db.strands || {})])) {
-      const sa = da.strands?.[wk] || {}, sb = db.strands?.[wk] || {};
-      out.strands[wk] = { l: Math.max(sa.l || 0, sb.l || 0), i: Math.max(sa.i || 0, sb.i || 0), o: Math.max(sa.o || 0, sb.o || 0), f: Math.max(sa.f || 0, sb.f || 0) };
-    }
-    for (const pid of new Set([...Object.keys(da.p || {}), ...Object.keys(db.p || {})])) {
-      out.p[pid] = { n: Math.max(da.p?.[pid]?.n || 0, db.p?.[pid]?.n || 0), ok: Math.max(da.p?.[pid]?.ok || 0, db.p?.[pid]?.ok || 0) };
-    }
-    for (const tag of new Set([...Object.keys(da.conf || {}), ...Object.keys(db.conf || {})])) {
-      out.conf[tag] = { n: Math.max(da.conf?.[tag]?.n || 0, db.conf?.[tag]?.n || 0), miss: Math.max(da.conf?.[tag]?.miss || 0, db.conf?.[tag]?.miss || 0) };
-    }
+    const out = { ans: Math.max(da.ans || 0, db.ans || 0), ok: Math.max(da.ok || 0, db.ok || 0), xp: Math.max(da.xp || 0, db.xp || 0), printOk: Math.max(da.printOk || 0, db.printOk || 0), days: {}, newDays: {}, strands: {}, p: {}, conf: {} };
+    for (const dk of new Set([...Object.keys(da.days || {}), ...Object.keys(db.days || {})])) out.days[dk] = Math.max(da.days?.[dk] || 0, db.days?.[dk] || 0);
+    for (const dk of new Set([...Object.keys(da.newDays || {}), ...Object.keys(db.newDays || {})])) out.newDays[dk] = Math.max(da.newDays?.[dk] || 0, db.newDays?.[dk] || 0);
+    for (const wk of new Set([...Object.keys(da.strands || {}), ...Object.keys(db.strands || {})])) { const sa = da.strands?.[wk] || {}, sb = db.strands?.[wk] || {}; out.strands[wk] = { l: Math.max(sa.l || 0, sb.l || 0), i: Math.max(sa.i || 0, sb.i || 0), o: Math.max(sa.o || 0, sb.o || 0), f: Math.max(sa.f || 0, sb.f || 0) }; }
+    for (const pid of new Set([...Object.keys(da.p || {}), ...Object.keys(db.p || {})])) out.p[pid] = { n: Math.max(da.p?.[pid]?.n || 0, db.p?.[pid]?.n || 0), ok: Math.max(da.p?.[pid]?.ok || 0, db.p?.[pid]?.ok || 0) };
+    for (const tag of new Set([...Object.keys(da.conf || {}), ...Object.keys(db.conf || {})])) out.conf[tag] = { n: Math.max(da.conf?.[tag]?.n || 0, db.conf?.[tag]?.n || 0), miss: Math.max(da.conf?.[tag]?.miss || 0, db.conf?.[tag]?.miss || 0) };
     s.dev[id] = out;
   }
-
   let totAns = 0, totOk = 0, totXp = 0, totPrintOk = 0;
   const totDays = {}, totNewDays = {}, totStrands = {}, totP = {}, totConf = {};
   for (const d of Object.values(s.dev)) {
     totAns += d.ans; totOk += d.ok; totXp += d.xp; totPrintOk += d.printOk;
     for (const [k, v] of Object.entries(d.days)) totDays[k] = (totDays[k] || 0) + v;
     for (const [k, v] of Object.entries(d.newDays)) totNewDays[k] = (totNewDays[k] || 0) + v;
-    for (const [wk, st] of Object.entries(d.strands || {})) {
-      totStrands[wk] ||= { l: 0, i: 0, o: 0, f: 0 };
-      for (const ax of ['l', 'i', 'o', 'f']) totStrands[wk][ax] = Math.round((totStrands[wk][ax] + (st?.[ax] || 0)) * 2) / 2;
-    }
-    for (const [pid, pv] of Object.entries(d.p)) {
-      totP[pid] ||= { n: 0, ok: 0 };
-      totP[pid].n += pv.n; totP[pid].ok += pv.ok;
-    }
-    for (const [tag, cv] of Object.entries(d.conf)) {
-      totConf[tag] ||= { n: 0, miss: 0 };
-      totConf[tag].n += cv.n; totConf[tag].miss += cv.miss;
-    }
+    for (const [wk, st] of Object.entries(d.strands || {})) { totStrands[wk] ||= { l: 0, i: 0, o: 0, f: 0 }; for (const ax of ['l', 'i', 'o', 'f']) totStrands[wk][ax] = Math.round((totStrands[wk][ax] + (st?.[ax] || 0)) * 2) / 2; }
+    for (const [pid, pv] of Object.entries(d.p)) { totP[pid] ||= { n: 0, ok: 0 }; totP[pid].n += pv.n; totP[pid].ok += pv.ok; }
+    for (const [tag, cv] of Object.entries(d.conf)) { totConf[tag] ||= { n: 0, miss: 0 }; totConf[tag].n += cv.n; totConf[tag].miss += cv.miss; }
   }
-  s.ans = Math.max(totAns, a.ans || 0, b.ans || 0);
-  s.ok = Math.max(totOk, a.ok || 0, b.ok || 0);
-  s.xp = Math.max(totXp, a.xp || 0, b.xp || 0);
-  s.days = totDays;
-  s.newDays = totNewDays;
-  s.conf = totConf;
-
-  const finishedPrints = Math.floor(totPrintOk / 20);
-  const basePosters = (a.posters?.length || 0) >= (b.posters?.length || 0) ? (a.posters || []) : (b.posters || []);
-  const posters = [...basePosters];
-  while (posters.length < finishedPrints) posters.push(posters.length % 6 + 1); // one of the six landscapes that are never locked
-  s.posters = posters.slice(-400);
-  s.seed = Math.max(a.seed || 1, b.seed || 1, posters.length + 1);
-  s.fill = totPrintOk % 20;
-
+  s.ans = Math.max(totAns, a.ans || 0, b.ans || 0); s.ok = Math.max(totOk, a.ok || 0, b.ok || 0); s.xp = Math.max(totXp, a.xp || 0, b.xp || 0);
+  s.days = totDays; s.newDays = totNewDays; s.conf = totConf;
+  const finishedPrints = Math.floor(totPrintOk / 20), basePosters = (a.posters?.length || 0) >= (b.posters?.length || 0) ? (a.posters || []) : (b.posters || []), posters = [...basePosters];
+  while (posters.length < finishedPrints) posters.push(posters.length % 6 + 1);
+  s.posters = posters.slice(-400); s.seed = Math.max(a.seed || 1, b.seed || 1, posters.length + 1); s.fill = totPrintOk % 20;
   s.p = {};
   for (const pid of new Set([...Object.keys(a.p || {}), ...Object.keys(b.p || {})])) {
-    const pa = a.p?.[pid], pb = b.p?.[pid];
-    const latest = !pa ? pb : !pb ? pa : ((pa.t || 0) >= (pb.t || 0) ? pa : pb);
-    const crackedAt = pa?.c && pb?.c ? Math.min(pa.c, pb.c) : (pa?.c || pb?.c || 0);
-    s.p[pid] = {
-      ...latest,
-      n: Math.max(totP[pid]?.n || 0, pa?.n || 0, pb?.n || 0),
-      ok: Math.max(totP[pid]?.ok || 0, pa?.ok || 0, pb?.ok || 0),
-      c: crackedAt,
-    };
+    const pa = a.p?.[pid], pb = b.p?.[pid], latest = !pa ? pb : !pb ? pa : ((pa.t || 0) >= (pb.t || 0) ? pa : pb);
+    s.p[pid] = { ...latest, n: Math.max(totP[pid]?.n || 0, pa?.n || 0, pb?.n || 0), ok: Math.max(totP[pid]?.ok || 0, pa?.ok || 0, pb?.ok || 0), c: pa?.c && pb?.c ? Math.min(pa.c, pb.c) : (pa?.c || pb?.c || 0) };
   }
-
   s.w = {};
   for (const wid of new Set([...Object.keys(a.w || {}), ...Object.keys(b.w || {})])) {
     const wa = a.w?.[wid], wb = b.w?.[wid];
-    if (!wa) s.w[wid] = [...wb];
-    else if (!wb) s.w[wid] = [...wa];
-    else {
-      const maxMiss = Math.max(wa[3] || 0, wb[3] || 0);
-      const base = wb[2] > wa[2] || (wb[2] === wa[2] && wb[0] > wa[0]) ? wb : wa;
-      s.w[wid] = [...base]; if (maxMiss > 0) s.w[wid][3] = maxMiss;
-    }
+    if (!wa) s.w[wid] = [...wb]; else if (!wb) s.w[wid] = [...wa];
+    else { const base = wb[2] > wa[2] || (wb[2] === wa[2] && wb[0] > wa[0]) ? wb : wa; s.w[wid] = [...base]; const mx = Math.max(wa[3] || 0, wb[3] || 0); if (mx) s.w[wid][3] = mx; }
   }
   mergeSentences(s, a, b);
-  mergeV4(s, a, b, totStrands);
-
-  const late = (a.at || 0) >= (b.at || 0) ? a : b, early = late === a ? b : a;
-  for (const k of ['fit', 'rw', 'ink']) if ((late[k] ?? early[k]) !== undefined) s[k] = late[k] ?? early[k];
-  for (const k in s.conf) { const r = late.conf?.[k]?.r || early.conf?.[k]?.r; if (r) s.conf[k].r = r; }
-  s.v = Math.max(4, a.v || 0, b.v || 0);
-
-  // Merge confusion pairs, bookmarks, personal bests, stories, daily run
-  if (a.pairs || b.pairs) {
-    s.pairs = {};
-    for (const k of new Set([...Object.keys(a.pairs || {}), ...Object.keys(b.pairs || {})])) {
-      s.pairs[k] = Math.max(a.pairs?.[k] || 0, b.pairs?.[k] || 0);
-    }
-  }
-  if (a.bm || b.bm) {
-    s.bm = { ...(b.bm || {}), ...(a.bm || {}) };
-  }
-  s.pb = {};
-  for (const k of new Set([...Object.keys(a.pb || {}), ...Object.keys(b.pb || {})])) {
-    const ba = a.pb?.[k], bb = b.pb?.[k];
-    s.pb[k] = !ba ? bb : !bb ? ba : (ba.s >= bb.s ? ba : bb);
-  }
-  s.stories = {};
-  for (const k of new Set([...Object.keys(a.stories || {}), ...Object.keys(b.stories || {})])) {
-    const sa = a.stories?.[k], sb = b.stories?.[k];
-    if (!sa) s.stories[k] = { ...sb };
-    else if (!sb) s.stories[k] = { ...sa };
-    else s.stories[k] = { done: !!(sa.done || sb.done), score: Math.max(sa.score || 0, sb.score || 0) };
-  }
-  if (a.daily || b.daily) {
-    const da = a.daily, db = b.daily;
-    if (da && db && da.day === db.day) {
-      const stageOrder = { review: 0, new: 1, talk: 2, make: 3, story: 4, done: 5 };
-      const st = (stageOrder[da.stage] ?? 0) >= (stageOrder[db.stage] ?? 0) ? da.stage : db.stage;
-      s.daily = {
-        day: da.day,
-        stage: st,
-        reviewDone: Math.max(da.reviewDone || 0, db.reviewDone || 0),
-        reviewTarget: Math.max(da.reviewTarget || 0, db.reviewTarget || 0),
-        newDone: Math.max(da.newDone || 0, db.newDone || 0),
-        newTarget: Math.max(da.newTarget || 0, db.newTarget || 0),
-        ...Object.fromEntries(['talkDone', 'talkTarget', 'makeDone', 'makeTarget', 'coldDone', 'turn'].map(k => [k, Math.max(da[k] || 0, db[k] || 0)])),
-        storyId: da.storyId || db.storyId || '',
-        storyDone: !!(da.storyDone || db.storyDone),
-        storyScore: Math.max(da.storyScore || 0, db.storyScore || 0),
-        n: Math.max(da.n || 0, db.n || 0),
-        ok: Math.max(da.ok || 0, db.ok || 0),
-        xp: Math.max(da.xp || 0, db.xp || 0),
-        base: Math.min(da.base ?? db.base ?? 0, db.base ?? da.base ?? 0),
-        newWordIds: uniq([...(da.newWordIds || []), ...(db.newWordIds || [])]).slice(0, 60),
-        crackedIds: uniq([...(da.crackedIds || []), ...(db.crackedIds || [])]).slice(0, 40),
-      };
-    } else {
-      s.daily = (!da || (db && db.day > da.day)) ? db : da;
-    }
-  }
-
-  const crackedCount = x => Object.values(x.p || {}).filter(p => p.c).length;
-  s.from = crackedCount(a) >= crackedCount(b) ? (a.from || 0) : (b.from || 0);
-  s.set = { ...((a.at || 0) >= (b.at || 0) ? a.set : b.set) };
-  s.focus = a.focus || '';
-  s.mode = a.mode || 'daily';
+  s.stage = (b.stageAt || 0) > (a.stageAt || 0) ? (b.stage || 1) : (a.stageAt || 0) > (b.stageAt || 0) ? (a.stage || 1) : Math.max(a.stage || 1, b.stage || 1);
+  s.stageAt = Math.max(a.stageAt || 0, b.stageAt || 0);
+  s.transfer = (b.transfer?.at || 0) > (a.transfer?.at || 0) ? b.transfer : a.transfer;
+  const byAt = new Map(); for (const c of [...(a.checkups || []), ...(b.checkups || [])]) if (c?.at) byAt.set(c.at, c);
+  s.checkups = [...byAt.values()].sort((x, y) => x.at - y.at).slice(-40);
+  s.strands = {}; for (const k of Object.keys(totStrands).sort().slice(-16)) s.strands[k] = totStrands[k];
+  s.fluency = { bestWpm: Math.max(a.fluency?.bestWpm || 0, b.fluency?.bestWpm || 0), runs: Math.max(a.fluency?.runs || 0, b.fluency?.runs || 0), lastAt: Math.max(a.fluency?.lastAt || 0, b.fluency?.lastAt || 0) };
+  const late = (a.at || 0) >= (b.at || 0) ? a : b;
+  s.fit = late.fit ?? 1; s.rw = late.rw ?? ''; s.ink = late.ink ?? 0; s.v = 5;
+  s.pairs = {}; for (const k of new Set([...Object.keys(a.pairs || {}), ...Object.keys(b.pairs || {})])) s.pairs[k] = Math.max(a.pairs?.[k] || 0, b.pairs?.[k] || 0);
+  s.pb = {}; for (const k of new Set([...Object.keys(a.pb || {}), ...Object.keys(b.pb || {})])) { const ba = a.pb?.[k], bb = b.pb?.[k]; s.pb[k] = !ba ? bb : !bb ? ba : (ba.s >= bb.s ? ba : bb); }
+  s.stories = {}; for (const k of new Set([...Object.keys(a.stories || {}), ...Object.keys(b.stories || {})])) { const sa = a.stories?.[k], sb = b.stories?.[k]; s.stories[k] = !sa ? { ...sb } : !sb ? { ...sa } : { done: !!(sa.done || sb.done), score: Math.max(sa.score || 0, sb.score || 0) }; }
+  s.set = { ...late.set }; s.focus = a.focus || ''; s.mode = a.mode || 'daily';
   return s;
 }
 
-/* ---------- Inflected word lookup for Read Studio ---------- */
+/* ---------- Spanish Function Words & Dictionary Lookup ---------- */
 const FUNC_WORDS = {
-  der: ['der', '', 'the (masc. nom / fem. dat/gen)'], die: ['die', '', 'the (fem / plural)'], das: ['das', '', 'the (neuter) / that'],
-  den: ['den', '', 'the (masc. acc / plural dat)'], dem: ['dem', '', 'the (masc/neut. dat)'], des: ['des', '', 'of the (masc/neut. gen)'],
-  ein: ['ein', '', 'a, an (masc/neut)'], eine: ['eine', '', 'a, an (fem)'], einen: ['einen', '', 'a, an (masc. acc)'], einem: ['einem', '', 'a, an (dat)'], einer: ['einer', '', 'a, an (fem. dat/gen)'], eines: ['eines', '', 'of a (gen)'],
-  kein: ['kein', '', 'no, not a'], keine: ['keine', '', 'no, not a (fem/pl)'], keinen: ['keinen', '', 'no, not a (masc. acc)'], keinem: ['keinem', '', 'no (dat)'], keiner: ['keiner', '', 'no (fem. dat/gen)'],
-  ich: ['ich', '', 'I'], du: ['du', '', 'you (informal)'], er: ['er', '', 'he'], sie: ['sie / Sie', '', 'she, her / they, them / you (formal)'], es: ['es', '', 'it'], wir: ['wir', '', 'we'], ihr: ['ihr', '', 'you all / her / their'],
-  mich: ['mich', '', 'me (acc)'], mir: ['mir', '', 'to me (dat)'], dich: ['dich', '', 'you (acc)'], dir: ['dir', '', 'to you (dat)'], ihn: ['ihn', '', 'him (acc)'], ihm: ['ihm', '', 'to him/it (dat)'], uns: ['uns', '', 'us'], euch: ['euch', '', 'you all'], ihnen: ['ihnen / Ihnen', '', 'to them / to you (formal)'], sich: ['sich', '', 'oneself / himself / herself / themselves'], man: ['man', '', 'one, people in general'],
-  mein: ['mein', '', 'my'], meine: ['meine', '', 'my (fem/pl)'], meinen: ['meinen', '', 'my (acc/dat pl)'], meinem: ['meinem', '', 'my (dat)'], meiner: ['meiner', '', 'my (fem. dat/gen)'],
-  dein: ['dein', '', 'your'], deine: ['deine', '', 'your'], sein: ['sein', '', 'his / its / to be'], seine: ['seine', '', 'his / its'], seinem: ['seinem', '', 'his / its (dat)'], seinen: ['seinen', '', 'his / its'], seiner: ['seiner', '', 'his / its (fem. dat/gen)'],
-  unser: ['unser', '', 'our'], unsere: ['unsere', '', 'our'], unserem: ['unserem', '', 'our (dat)'], ihren: ['ihren', '', 'her / their / your (formal)'], ihrem: ['ihrem', '', 'her / their / your (formal)'], ihrer: ['ihrer', '', 'her / their / your (formal)'],
-  dieser: ['dieser', '', 'this'], diese: ['diese', '', 'this / these'], dieses: ['dieses', '', 'this'], diesen: ['diesen', '', 'this (acc/dat pl)'], diesem: ['diesem', '', 'this (dat)'],
-  welcher: ['welcher', '', 'which'], welche: ['welche', '', 'which'], welches: ['welches', '', 'which'], alle: ['alle', '', 'all, everyone'], alles: ['alles', '', 'everything'], viele: ['viele', '', 'many'], vielen: ['vielen', '', 'many (dat/acc)'], jeder: ['jeder', '', 'every, each'], jede: ['jede', '', 'every, each'], jedes: ['jedes', '', 'every, each'], jeden: ['jeden', '', 'every (acc)'], jedem: ['jedem', '', 'every (dat)'], selbst: ['selbst', '', 'oneself / even'], sofort: ['sofort', '', 'immediately'], direkt: ['direkt', '', 'directly'], dran: ['dran', '', 'up / at it (colloquial)'], euro: ['der Euro', 'r', 'euro'],
-  und: ['und', '', 'and'], oder: ['oder', '', 'or'], aber: ['aber', '', 'but'], sondern: ['sondern', '', 'but rather'], denn: ['denn', '', 'because / (question softener)'],
-  weil: ['weil', '', 'because (verb to end)'], dass: ['dass', '', 'that (verb to end)'], wenn: ['wenn', '', 'if, when (verb to end)'], als: ['als', '', 'when (past) / than / as'], ob: ['ob', '', 'whether, if'], obwohl: ['obwohl', '', 'although'], während: ['während', '', 'while, during'], bevor: ['bevor', '', 'before'], nachdem: ['nachdem', '', 'after'], damit: ['damit', '', 'so that'], indem: ['indem', '', 'by (doing)'], sodass: ['sodass', '', 'so that'], sofern: ['sofern', '', 'provided that'],
-  deshalb: ['deshalb', '', 'therefore'], trotzdem: ['trotzdem', '', 'nevertheless'], dennoch: ['dennoch', '', 'nonetheless'], allerdings: ['allerdings', '', 'however'], dann: ['dann', '', 'then'], danach: ['danach', '', 'afterwards'], zuerst: ['zuerst', '', 'first'], schließlich: ['schließlich', '', 'finally'],
-  in: ['in', '', 'in, into'], im: ['in dem', '', 'in the (masc/neut. dat)'], ins: ['in das', '', 'into the (neut. acc)'], an: ['an', '', 'at, on (vertical)'], am: ['an dem', '', 'at/on the (dat)'], ans: ['an das', '', 'to/onto the (acc)'], auf: ['auf', '', 'on, onto'], aufs: ['auf das', '', 'onto the'],
-  aus: ['aus', '', 'out of, from'], bei: ['bei', '', 'at, near, with'], beim: ['bei dem', '', 'at/during the'], mit: ['mit', '', 'with'], nach: ['nach', '', 'after, to (cities/countries)'], seit: ['seit', '', 'since, for'], von: ['von', '', 'from, of, by'], vom: ['von dem', '', 'from/of the'], zu: ['zu', '', 'to, too'], zum: ['zu dem', '', 'to the (masc/neut)'], zur: ['zu der', '', 'to the (fem)'],
-  für: ['für', '', 'for'], fürs: ['für das', '', 'for the'], durch: ['durch', '', 'through'], gegen: ['gegen', '', 'against, around'], ohne: ['ohne', '', 'without'], um: ['um', '', 'around, at (clock time)'], bis: ['bis', '', 'until, to'],
-  über: ['über', '', 'over, about'], unter: ['unter', '', 'under, among'], vor: ['vor', '', 'in front of, ago'], hinter: ['hinter', '', 'behind'], neben: ['neben', '', 'next to'], zwischen: ['zwischen', '', 'between'],
-  wegen: ['wegen', '', 'because of (gen)'], trotz: ['trotz', '', 'despite (gen)'], statt: ['statt', '', 'instead of (gen)'], aufgrund: ['aufgrund', '', 'due to (gen)'],
-  nicht: ['nicht', '', 'not'], nichts: ['nichts', '', 'nothing'], nie: ['nie', '', 'never'], nur: ['nur', '', 'only'], auch: ['auch', '', 'also, too'], noch: ['noch', '', 'still, yet'], schon: ['schon', '', 'already'], sehr: ['sehr', '', 'very'], so: ['so', '', 'so, like this'], wie: ['wie', '', 'how, like, as'], wo: ['wo', '', 'where'], wer: ['wer', '', 'who'], was: ['was', '', 'what'], warum: ['warum', '', 'why'], wann: ['wann', '', 'when'],
-  ja: ['ja', '', 'yes / (as you know)'], nein: ['nein', '', 'no'], doch: ['doch', '', 'yes! (after negative) / really'], mal: ['mal', '', 'once / (softens requests)'], halt: ['halt', '', 'just (how it is)'], eben: ['eben', '', 'just, simply'], wohl: ['wohl', '', 'probably'],
-  hier: ['hier', '', 'here'], dort: ['dort', '', 'there'], da: ['da', '', 'there / since'], heute: ['heute', '', 'today'], gestern: ['gestern', '', 'yesterday'], morgen: ['morgen', '', 'tomorrow'], jetzt: ['jetzt', '', 'now'], immer: ['immer', '', 'always'], oft: ['oft', '', 'often'], manchmal: ['manchmal', '', 'sometimes'], bald: ['bald', '', 'soon'], spät: ['spät', '', 'late'], früh: ['früh', '', 'early'],
-  gern: ['gern', '', 'gladly, like to'], gerne: ['gerne', '', 'gladly, like to'], bitte: ['bitte', '', 'please / you’re welcome'], danke: ['danke', '', 'thanks'], dank: ['der Dank', 'r', 'thanks, gratitude'],
-  mehr: ['mehr', '', 'more'], weniger: ['weniger', '', 'less'], gut: ['gut', '', 'good, well'], besser: ['besser', '', 'better'], viel: ['viel', '', 'much, a lot'], ganz: ['ganz', '', 'quite, completely'], genau: ['genau', '', 'exactly'], wirklich: ['wirklich', '', 'really'], eigentlich: ['eigentlich', '', 'actually'], vielleicht: ['vielleicht', '', 'maybe'], leider: ['leider', '', 'unfortunately'],
-  ab: ['ab', '', 'off, from (separable prefix)'], ein: ['ein', '', 'a / in (separable prefix)'], los: ['los', '', 'off, going (prefix)'], weg: ['weg', '', 'away'], zurück: ['zurück', '', 'back'],
+  el: ['el', '', 'the (masc.) / he (él)'], la: ['la', '', 'the (fem.) / her, it (obj.)'], los: ['los', '', 'the (masc. pl.) / them'], las: ['las', '', 'the (fem. pl.) / them'], lo: ['lo', '', 'it (m.) / the (neuter)'],
+  un: ['un', '', 'a, an (masc.)'], una: ['una', '', 'a, an (fem.)'], unos: ['unos', '', 'some (masc. pl.)'], unas: ['unas', '', 'some (fem. pl.)'],
+  al: ['a + el', '', 'to the (contraction)'], del: ['de + el', '', 'of/from the (contraction)'],
+  yo: ['yo', '', 'I'], tú: ['tú', '', 'you (informal)'], vos: ['vos', '', 'you (LatAm voseo)'], usted: ['usted', '', 'you (formal)'], ustedes: ['ustedes', '', 'you all (LatAm)'],
+  él: ['él', '', 'he'], ella: ['ella', '', 'she'], nosotros: ['nosotros', '', 'we'], nosotras: ['nosotras', '', 'we (fem.)'], ellos: ['ellos', '', 'they'], ellas: ['ellas', '', 'they (fem.)'],
+  me: ['me', '', 'me / myself'], te: ['te', '', 'you / yourself'], se: ['se', '', 'oneself / him, her, them (before lo/la)'], le: ['le', '', 'to him/her/you (ud.)'], les: ['les', '', 'to them/you all'], nos: ['nos', '', 'us / ourselves'],
+  mi: ['mi', '', 'my'], mis: ['mis', '', 'my (pl.)'], tu: ['tu', '', 'your'], tus: ['tus', '', 'your (pl.)'], su: ['su', '', 'his/her/your/their'], sus: ['sus', '', 'his/her/your/their (pl.)'], nuestro: ['nuestro', '', 'our'], nuestra: ['nuestra', '', 'our (fem.)'], mí: ['mí', '', 'me (after prep.)'], ti: ['ti', '', 'you (after prep.)'],
+  este: ['este', '', 'this (m.)'], esta: ['esta', '', 'this (f.)'], estos: ['estos', '', 'these (m.)'], estas: ['estas', '', 'these (f.)'], esto: ['esto', '', 'this (idea)'], ese: ['ese', '', 'that (m.)'], esa: ['esa', '', 'that (f.)'], esos: ['esos', '', 'those (m.)'], esas: ['esas', '', 'those (f.)'], eso: ['eso', '', 'that (idea)'], aquel: ['aquel', '', 'that over there'],
+  y: ['y', '', 'and'], e: ['e', '', 'and (before i-/hi-)'], o: ['o', '', 'or'], u: ['u', '', 'or (before o-/ho-)'], pero: ['pero', '', 'but'], sino: ['sino', '', 'but rather'], ni: ['ni', '', 'neither, nor'], que: ['que', '', 'that, which, than'], qué: ['qué', '', 'what'],
+  quien: ['quien', '', 'who (relative)'], quién: ['quién', '', 'who?'], cual: ['cual', '', 'which'], cuál: ['cuál', '', 'which?'], cuyo: ['cuyo', '', 'whose'], como: ['como', '', 'as, like'], cómo: ['cómo', '', 'how?'], cuando: ['cuando', '', 'when'], cuándo: ['cuándo', '', 'when?'], donde: ['donde', '', 'where'], dónde: ['dónde', '', 'where?'], porque: ['porque', '', 'because'], porqué: ['porqué', '', 'reason (noun)'],
+  de: ['de', '', 'of, from'], a: ['a', '', 'to, at, personal a'], en: ['en', '', 'in, on, at'], con: ['con', '', 'with'], sin: ['sin', '', 'without'], por: ['por', '', 'by, through, for (cause/exchange)'], para: ['para', '', 'for (purpose/destination/deadline)'],
+  sobre: ['sobre', '', 'on, about'], entre: ['entre', '', 'between, among'], hasta: ['hasta', '', 'until, even'], hacia: ['hacia', '', 'towards'], desde: ['desde', '', 'since, from'], según: ['según', '', 'according to'], contra: ['contra', '', 'against'], bajo: ['bajo', '', 'under'], tras: ['tras', '', 'after, behind'], ante: ['ante', '', 'before, facing'], mediante: ['mediante', '', 'by means of'], durante: ['durante', '', 'during'], conmigo: ['conmigo', '', 'with me'], contigo: ['contigo', '', 'with you'],
+  no: ['no', '', 'no, not'], sí: ['sí', '', 'yes / oneself (prep.)'], si: ['si', '', 'if, whether'], muy: ['muy', '', 'very'], más: ['más', '', 'more'], menos: ['menos', '', 'less'], tan: ['tan', '', 'so, as'], ya: ['ya', '', 'already, now'], aún: ['aún', '', 'still, yet'], aun: ['aun', '', 'even'], también: ['también', '', 'also, too'], tampoco: ['tampoco', '', 'neither'], siempre: ['siempre', '', 'always'], nunca: ['nunca', '', 'never'], jamás: ['jamás', '', 'never ever'],
+  aquí: ['aquí', '', 'here'], acá: ['acá', '', 'over here'], allí: ['allí', '', 'there'], allá: ['allá', '', 'over there'], hoy: ['hoy', '', 'today'], ayer: ['ayer', '', 'yesterday'], mañana: ['mañana', '', 'tomorrow / morning'], ahora: ['ahora', '', 'now'], ahorita: ['ahorita', '', 'right now / soon [LatAm]'], luego: ['luego', '', 'then, later'], después: ['después', '', 'after, later'], antes: ['antes', '', 'before'], mientras: ['mientras', '', 'while'], aunque: ['aunque', '', 'although, even if'], pues: ['pues', '', 'well, then'], entonces: ['entonces', '', 'then, so'], además: ['además', '', 'besides, moreover'], ojalá: ['ojalá', '', 'I hope, hopefully'], quizá: ['quizá', '', 'maybe'], quizás: ['quizás', '', 'maybe'],
+  todo: ['todo', '', 'all, everything'], toda: ['toda', '', 'all, every (f.)'], todos: ['todos', '', 'everyone, all'], todas: ['todas', '', 'all (f.)'], nada: ['nada', '', 'nothing'], nadie: ['nadie', '', 'nobody'], algo: ['algo', '', 'something'], alguien: ['alguien', '', 'someone'],
+  algún: ['algún', '', 'some, any (masc. sg.)'], alguna: ['alguna', '', 'some, any (fem. sg.)'], algunos: ['algunos', '', 'some (m. pl.)'], algunas: ['algunas', '', 'some (f. pl.)'], ningún: ['ningún', '', 'no, none (masc. sg.)'], ninguna: ['ninguna', '', 'no, none (fem. sg.)'], cualquier: ['cualquier', '', 'any'], cualquiera: ['cualquiera', '', 'anyone, whichever'],
+  mucho: ['mucho', '', 'a lot, much'], poco: ['poco', '', 'little, few'], tanto: ['tanto', '', 'so much'], tanta: ['tanta', '', 'so much (f.)'], tantos: ['tantos', '', 'so many'], tantas: ['tantas', '', 'so many (f.)'], otro: ['otro', '', 'other, another'], otra: ['otra', '', 'other, another (f.)'], otros: ['otros', '', 'other (m. pl.)'], otras: ['otras', '', 'other (f. pl.)'], mismo: ['mismo', '', 'same, self'], misma: ['misma', '', 'same, self (f.)'], mismos: ['mismos', '', 'same (m. pl.)'], mismas: ['mismas', '', 'same (f. pl.)'], cada: ['cada', '', 'each, every'], bien: ['bien', '', 'well, good'], mal: ['mal', '', 'badly / bad (before m. sg.)'], buen: ['bueno', '', 'good (before m. sg.)'], gran: ['grande', '', 'great (before sg.)'], primer: ['primero', '', 'first (before m. sg.)'], tercer: ['tercero', '', 'third (before m. sg.)'],
+  alrededor: ['alrededor', '', 'around'], detrás: ['detrás', '', 'behind'], encima: ['encima', '', 'on top, above'], adentro: ['adentro', '', 'inside'], afuera: ['afuera', '', 'outside'], atrás: ['atrás', '', 'back, behind'], adelante: ['adelante', '', 'forward, ahead'], adónde: ['adónde', '', 'where to?'], así: ['así', '', 'like this, thus'], recién: ['recién', '', 'just, recently'], mas: ['mas', '', 'but (literary)'], consigo: ['consigo', '', 'with oneself / him / her'], cuya: ['cuyo', '', 'whose (f.)'], cuyos: ['cuyo', '', 'whose (m. pl.)'], cuyas: ['cuyo', '', 'whose (f. pl.)'], quienes: ['quien', '', 'who (pl.)'], cuánto: ['cuánto', '', 'how much?'], cuánta: ['cuánta', '', 'how much? (f.)'], cuántos: ['cuántos', '', 'how many?'], cuántas: ['cuántas', '', 'how many? (f.)'],
+  casi: ['casi', '', 'almost'], solo: ['solo', '', 'only / alone'], sólo: ['solo', '', 'only'], medio: ['medio', '', 'half / middle'], media: ['media', '', 'half (f.)'], propio: ['propio', '', 'own'], propia: ['propia', '', 'own (f.)'], junto: ['junto', '', 'together / next to'], junta: ['junta', '', 'together (f.)'], juntos: ['juntos', '', 'together (pl.)'], juntas: ['juntas', '', 'together (f. pl.)'], favor: ['favor', '', 'favor (por favor = please)'], dicho: ['decir', '', 'said / told (participle)'], hay: ['haber', '', 'there is / there are'],
+  es: ['ser', '', 'is (essence)'], soy: ['ser', '', 'I am'], eres: ['ser', '', 'you are'], sos: ['ser', '', 'you are (vos)'], somos: ['ser', '', 'we are'], son: ['ser', '', 'are / they are'], fue: ['ser/ir', '', 'was / went'], era: ['ser', '', 'was (ongoing)'], sea: ['ser', '', 'be (subj.)'],
+  está: ['estar', '', 'is (state/place)'], estoy: ['estar', '', 'I am'], estás: ['estar', '', 'you are'], están: ['estar', '', 'are / they are'], estamos: ['estar', '', 'we are'],
+  va: ['ir', '', 'goes'], voy: ['ir', '', 'I go'], vas: ['ir', '', 'you go'], vamos: ['ir', '', 'we go / let’s go'], van: ['ir', '', 'they go'], iba: ['ir', '', 'used to go'],
+  he: ['haber', '', 'I have (aux.)'], has: ['haber', '', 'you have (aux.)'], ha: ['haber', '', 'has (aux.)'], hemos: ['haber', '', 'we have (aux.)'], han: ['haber', '', 'they have (aux.)'], había: ['haber', '', 'had / there was'], hubo: ['haber', '', 'there was (event)'],
+  deme: ['dar', '', 'give me (usted)'], dame: ['dar', '', 'give me (tú)'], dime: ['decir', '', 'tell me'], ponle: ['poner', '', 'put on it / add'], órale: ['órale', '', 'alright / come on [MX]'], uy: ['uy', '', 'oh / whoa'], ay: ['ay', '', 'oh / ouch'],
 };
-/* More small words that turn up in every text: forms > base = meaning */
-for (const l of `nun=now, well then|gar=at all, even|erst=only, not until, first|heim=home|bisschen=a little|selber=oneself / himself / herself|deswegen=therefore|weshalb=why|wieso=why, how come
-anderen,andere,anderer,anderes,anderem,andern>andere=other, others|beiden,beide,beides>beide=both|einige,einigen,einiges,einiger>einige=some|manche,manchen,mancher,manches>manch=some, many a|solche,solchen,solcher,solches>solche=such|mehrere,mehreren>mehrere=several
-irgendein,irgendeine,irgendeinen,irgendeiner,irgendeinem>irgendein=some, any|irgendwann=sometime|irgendwo=somewhere|jemanden,jemandem>jemand=someone|niemanden,niemandem>niemand=nobody|allen,aller,allem>alle=all, everyone
-ihre=her / their / your (formal)|ihres=of her / of their|deinen,deinem,deiner,deines>dein=your|unseren,unserer,unseres>unser=our|eure,euren,eurem,eurer>euer=your (all of you)|meines=of my|seines=of his|dessen=whose, of which|deren=whose, of them|denen=whom, to whom|wen=who (acc)|wem=who (dat)|wessen=whose
-daran=on it, about it|darauf=on it, for it|daraus=out of it|dafür=for it, in return|darin=in it|darüber=about it, over it|darum=about it, that's why|darunter=under it, among them|davon=of it, from it|davor=in front of it, before that|dazu=to it, in addition|dazwischen=in between
-woran=on what, about what|worauf=on what, for what|woraus=out of what|wofür=for what|womit=with what, with which|worin=in what|worüber=about what|wovon=of what, about what|wozu=what for
-herein=in (towards me)|hinein=in, into|heraus=out|hinaus=out|herunter=down|hinunter=down|herauf=up|hinauf=up|hervor=out, forth|herüber=over here|hinüber=across, over there|vorbei=past, over|entgegen=towards|nieder=down
-erste,ersten,erster,erstes>erste=first|letzte,letzten,letzter,letztes>letzte=last|nächste,nächsten,nächster,nächstes>nächste=next|zweite,zweiten,zweiter,zweites>zweite=second|dritte,dritten,dritter,drittes>dritte=third|vierte,vierten,vierter,viertes>vierte=fourth|steht>stehen=stands, is written|läuft>laufen=runs, walks|beste,besten,bester,bestes>gut=best|meiste,meisten>viel=most|größte,größten>groß=biggest|größer,größere,größeren>groß=bigger
-sei,seien>sein=be, is (reported speech)|wären,wärst>sein=would be|hätten,hättest>haben=would have|würden,würdest>werden=would|gib>geben=give!|nimm>nehmen=take!|lies>lesen=read!|sieh>sehen=look!|iss>essen=eat!|hilf>helfen=help!|sprich>sprechen=speak!|vergiss>vergessen=forget!|komm>kommen=come!|geh>gehen=go!|steh>stehen=stand!|bleib>bleiben=stay!|schau>schauen=look!|sag>sagen=say!|hör>hören=listen!|lass>lassen=let, leave!|mach>machen=do, make!|sitz>sitzen=sit!|zeig>zeigen=show!`.split(/[|\n]/)) {
-  const [, forms, base, en] = l.match(/^([^>=]+)(?:>([^=]+))?=(.+)$/);
-  for (const f of forms.split(',')) FUNC_WORDS[f] ??= [base || f, '', en];
-}
-
 
 const VERB_FORMS = (() => {
   const m = Object.create(null);
-  const put = (form, inf, en) => {
-    const k = String(form || '').toLowerCase().trim();
-    if (!k || k.includes(' ') || k.includes('(') || k === '—' || m[k]) return;
-    m[k] = [inf, en];
+  const put = (form, inf, en) => { const k = String(form || '').toLowerCase().trim(); if (!k || k.includes(' ') || k === '—' || m[k]) return; m[k] = [inf, en]; };
+  const addStrong = sg => {
+    const inf = sg.inf, en = sg.en, kind = inf.slice(-2);
+    put(inf, inf, en); put(sg.stem, inf, en); put(sg.pret, inf, en); put(sg.part, inf, en); put(sg.fut, inf, en); put(sg.subj, inf, en);
+    const bs = sg.stem.slice(0, -1);
+    if (bs.length >= 2) {
+      put(bs + 'o', inf, en); put(bs + (kind === 'ar' ? 'as' : 'es'), inf, en); put(bs + (kind === 'ar' ? 'an' : 'en'), inf, en);
+      if (kind === 'ar') put(bs + 'a', inf, en); else put(bs + 'e', inf, en);
+    }
+    const ss = sg.subj.slice(0, -1);
+    if (ss.length >= 2) {
+      const se = kind === 'ar' ? 'e' : 'a';
+      for (const end of [se, se + 's', se + 'n']) put(ss + end, inf, en);
+    }
+    const v = conjugateFull(inf);
+    put(v.vos, inf, en); put(v.gerund, inf, en);
+    for (const arr of [v.present, v.preterite, v.imperfect, v.future, v.conditional, v.subjPres, v.subjImp, v.impAff]) for (const f of arr) put(f, inf, en);
   };
-  const all = uniq([...Object.keys(SPECIAL_VERBS), ...REG.map(v => v[0]), ...STEM.map(v => v[0]), ...STRONG.filter(v => !v.inf.includes(' ')).map(v => v.inf)]);
+  const all = uniq([...Object.keys(SPECIAL_ES), ...REG_AR.map(v => v[0]), ...REG_ER.map(v => v[0]), ...REG_IR.map(v => v[0])]);
   for (const inf of all) {
     const v = conjugateFull(inf);
-    put(v.inf, v.inf, v.en);
-    for (const f of v.present) put(f.split(' ')[0], v.inf, v.en);
-    for (const f of v.past) put(f.split(' ')[0], v.inf, v.en);
-    const pp = v.perfect.split(' ').slice(1).join(' ');
-    if (pp && !pp.includes('(')) put(pp, v.inf, v.en);
-    if (v.konj2 && !v.konj2.startsWith('würde ')) put(v.konj2.split(' ')[0], v.inf, v.en);
+    put(inf, inf, v.en); put(v.vos, inf, v.en); put(v.participle, inf, v.en); put(v.gerund, inf, v.en);
+    for (const arr of [v.present, v.preterite, v.imperfect, v.future, v.conditional, v.subjPres, v.subjImp, v.impAff]) for (const f of arr) put(f, inf, v.en);
   }
-  put('worden', 'werden', 'been (passive participle)');
-  put('möchte', 'mögen', 'would like'); put('möchtest', 'mögen', 'would like'); put('möchten', 'mögen', 'would like');
+  if (typeof STRONG_ES !== 'undefined') for (const sg of STRONG_ES) addStrong(sg);
+  if (typeof WORDS !== 'undefined') for (const w of WORDS) {
+    const inf = w.es.toLowerCase().trim();
+    if (w.pos === 'v' && /^[a-záéíóúüñ]+(ar|er|ir)$/.test(inf)) {
+      const v = conjugateReg(inf, inf.slice(-2));
+      put(inf, inf, w.en); put(v.vos, inf, w.en); put(v.participle, inf, w.en); put(v.gerund, inf, w.en);
+      for (const arr of [v.present, v.preterite, v.imperfect, v.future, v.conditional, v.subjPres, v.subjImp, v.impAff]) for (const f of arr) put(f, inf, w.en);
+    }
+  }
   return m;
 })();
-
-/* What a separable prefix does to its verb. The longest come first, so "hinaus" is not read as "hin" + "aus". */
-const PREFIX_EN = { gegenüber: 'opposite', auseinander: 'apart', zusammen: 'together', herunter: 'down', hinunter: 'down', herüber: 'over here', hinüber: 'over there', zurück: 'back', vorüber: 'past', vorwärts: 'forwards', herein: 'in', hinein: 'in', heraus: 'out', hinaus: 'out', herauf: 'up', hinauf: 'up', hervor: 'out, forward', herum: 'around', weiter: 'on, further', vorbei: 'past', entgegen: 'towards', nieder: 'down', empor: 'up', durch: 'through', nach: 'after', fest: 'firmly', fern: 'far', fort: 'away', heran: 'up close', los: 'off', her: 'here', hin: 'there', weg: 'away', mit: 'along, with', vor: 'forward, before', auf: 'up, open', aus: 'out', ein: 'in', ab: 'off, away', an: 'on, to', um: 'around, over', zu: 'to, shut' };
-/* Verbs whose prefix changes what they mean: "umbringen" is not "to bring around" */
-const SEP_EN = Object.fromEntries(`abbiegen=to turn off|abgeben=to hand in|abhauen=to clear off|abholen=to pick up|ablassen=to let go of, stop|ablehnen=to turn down|abmachen=to agree on, take off|abnehmen=to take off, lose weight|absagen=to cancel|abschließen=to lock, finish|abstellen=to put down, turn off|abwenden=to turn away|anbieten=to offer|anblicken=to look at|andauern=to go on|anfassen=to touch|angehen=to go on, concern|angucken=to look at|anhalten=to stop|anhören=to listen to|anklopfen=to knock|ankommen=to arrive|anlegen=to put on, lay against|anmachen=to turn on|annehmen=to accept, assume|anrühren=to touch|anschalten=to switch on|anschauen=to look at|anschlagen=to strike, ring out|ansehen=to look at|ansprechen=to speak to|anstarren=to stare at|anstoßen=to bump into, clink glasses|antreffen=to find, come across|anziehen=to put on, dress|anzünden=to light
-aufatmen=to breathe again|aufblicken=to look up|aufbrechen=to set off, break open|aufessen=to eat up|auffallen=to stand out, be noticed|auffliegen=to fly open|aufgeben=to give up|aufgehen=to open, to rise|aufhalten=to hold open, hold up|aufheben=to pick up, keep|aufklären=to clear up|aufmachen=to open|aufnehmen=to take in, record|aufpassen=to watch out, look after|aufregen=to upset|aufreißen=to tear open|aufrichten=to straighten up|aufrufen=to call up|aufschlagen=to open wide, hit|aufschließen=to unlock|aufschreien=to cry out|aufspringen=to jump up|aufwachen=to wake up|aufwecken=to wake|aufziehen=to pull open, wind up|ausdenken=to think up|ausfallen=to be cancelled|ausgeben=to spend|ausgehen=to go out|aushalten=to bear, stand|auslachen=to laugh at|ausmachen=to turn off, matter|ausreichen=to be enough|ausruhen=to rest|ausschalten=to switch off|ausschlafen=to sleep in|aussprechen=to pronounce, say out loud|aussteigen=to get off|ausstrecken=to stretch out|ausweichen=to dodge|ausziehen=to take off, move out
-einatmen=to breathe in|einbrechen=to break in|einfallen=to occur to|eingehen=to go in, shrink|einholen=to catch up with|einladen=to invite|einrichten=to furnish, arrange|einschalten=to switch on|einschließen=to lock in|einsehen=to see, realise|einsperren=to lock up|eintreten=to come in|einziehen=to move in|fortfahren=to carry on|fortgehen=to go away|herkommen=to come from, come here|hinfallen=to fall over|hinlegen=to lie down, put down|hinsetzen=to sit down|hinstellen=to put down|losfahren=to set off|losgehen=to start, set off|loslassen=to let go|mitgehen=to go along|mitkommen=to come along|mitmachen=to join in|mitnehmen=to take along|mitspielen=to play along|mitteilen=to inform|nachdenken=to think about it|nachfragen=to ask, enquire|nachgeben=to give in|nachgehen=to follow, be slow (clock)|nachlassen=to ease off|nachsehen=to check, look
-umbringen=to kill|umdrehen=to turn round|umkehren=to turn back|umsehen=to look around|umsteigen=to change trains|umziehen=to move house|vorbeikommen=to drop by|vorbeiziehen=to go past|vorhaben=to have plans|vorkommen=to happen, seem|vorlesen=to read aloud|vorspielen=to play for someone|vorstellen=to introduce, imagine|vortreten=to step forward|wegwerfen=to throw away|zufallen=to fall shut|zugeben=to admit|zugehen=to close, go towards|zuhören=to listen|zukommen=to come towards|zulassen=to allow|zumachen=to close|zunehmen=to increase, put on weight|zurufen=to call to|zusagen=to accept|zuschauen=to watch|zuschlagen=to slam shut, strike|zusehen=to watch|zustimmen=to agree|zuwenden=to turn towards`.split(/[|\n]/).map(l => l.split('=')));
-const FAR_PREFIX = /^(?:.{4,}|fort)$/; // zurück, hinein … say plainly what they add, an or auf do not
-const PREFIX_RE = new RegExp(`^(${Object.keys(PREFIX_EN).sort((a, b) => b.length - a.length).join('|')})(.{3,})$`);
-
-/* Words in running text, with the é of Café. Every place that cuts a line into words uses this one. */
-const WORD_RE = /[A-Za-zÀ-ÖØ-öø-ÿ]+/g, lineWords = line => line.match(WORD_RE) || [];
 
 const wordIndex = keep => {
   const m = Object.create(null);
   for (const w of Object.values(WORD)) {
     if (!keep(w)) continue;
-    const k = w.de.toLowerCase();
+    const k = w.es.toLowerCase();
     if (!m[k]) m[k] = w;
-    if (k.startsWith('sich ')) {
-      const bareV = k.slice(5);
-      if (!m[bareV]) m[bareV] = w;
-    }
     if (w.pl && w.pl !== '-' && !m[w.pl.toLowerCase()]) m[w.pl.toLowerCase()] = w;
   }
   return m;
 };
 const WORD_BY_LC = wordIndex(() => true), NOUN_BY_LC = wordIndex(w => w.pos === 'n'), OTHER_BY_LC = wordIndex(w => w.pos !== 'n');
-
-const NUM_BY_WORD = (() => {
-  const m = Object.create(null);
-  for (let i = 0; i <= 100; i++) m[numDE(i)] = String(i);
-  return m;
-})();
+const WORD_BY_FOLD = (() => { const m = Object.create(null); for (const [k, w] of Object.entries(WORD_BY_LC)) { const fk = stripVowels(k); if (!m[fk]) m[fk] = w; } return m; })();
+const NUM_BY_WORD = (() => { const m = Object.create(null); for (let i = 0; i <= 100; i++) m[numES(i)] = String(i); for (const [w, n] of [['doscientos', '200'], ['trescientos', '300'], ['cuatrocientos', '400'], ['quinientos', '500'], ['seiscientos', '600'], ['setecientos', '700'], ['ochocientos', '800'], ['novecientos', '900'], ['mil', '1000']]) m[w] = n; return m; })();
 
 function lookupWord(raw, story) {
-  const clean = String(raw || '').trim();
-  if (!clean) return null;
+  const clean = String(raw || '').trim(); if (!clean) return null;
   const lc = clean.toLowerCase();
-  if (story?.cast && Object.entries(story.cast).some(([de, [, en]]) => lineWords(de).at(-1) === clean && lineWords(en).at(-1) === clean)) return { base: clean, g: '', en: 'a name', word: null };
-  const findDict = key => WORD_BY_LC[String(key || '').toLowerCase()] || null;
-
-  // 1. Story-specific gloss (exact or case-insensitive)
   if (story?.vocab) {
     const sk = story.vocab[clean] ? clean : Object.keys(story.vocab).find(k => k.toLowerCase() === lc);
-    if (sk) {
-      const [base, g, en] = story.vocab[sk];
-      const dictWord = findDict(clean) || findDict(base.replace(/^(der|die|das) /i, ''));
-      return { base, g, en, word: dictWord };
-    }
+    if (sk) { const [base, g, en] = story.vocab[sk]; return { base, g: g === 'r' ? 'm' : g === 'e' ? 'f' : g, en, word: WORD_BY_LC[base.replace(/^(el\/la|el|la|los|las) /i, '').toLowerCase()] || null }; }
   }
-  // 2. Direct WORDS dictionary hit (singular, plural, or reflexive base). German marks its nouns: "waren" is never "Waren",
-  //    so a small word only counts as a noun when nothing else fits.
-  const small = /^[a-zäöüß]/.test(clean), noun = NOUN_BY_LC[lc], asNoun = noun && { base: withArt(noun), g: noun.g, en: noun.en, word: noun };
-  if (FUNC_WORDS[lc] && (small || !noun)) { // the little words have meanings written for reading
-    const [base, g, en] = FUNC_WORDS[lc];
-    return { base, g, en, word: OTHER_BY_LC[lc] || findDict(base) };
-  }
-  const exact = small ? OTHER_BY_LC[lc] : noun || findDict(lc);
-  if (exact && !(small && /^[A-ZÄÖÜ]/.test(exact.de))) return { base: withArt(exact), g: exact.g, en: exact.en, word: exact };
-
-  // 3. Numbers (0-100)
+  if (FUNC_WORDS[lc]) { const [base, g, en] = FUNC_WORDS[lc]; return { base, g, en, word: OTHER_BY_LC[lc] || WORD_BY_LC[base] || null }; }
+  const exact = WORD_BY_LC[lc];
+  if (exact) return { base: withArt(exact), g: exact.g, en: exact.en, word: exact };
   if (NUM_BY_WORD[lc]) return { base: clean, g: '', en: NUM_BY_WORD[lc], word: null };
-
-  // 4. Conjugated verb table hit (SPECIAL_VERBS, STRONG, STEM, REG)
   const vf = VERB_FORMS[lc];
-  if (vf) {
-    const dictWord = OTHER_BY_LC[vf[0]] || null;
-    return { base: vf[0], g: '', en: dictWord ? dictWord.en : vf[1], word: dictWord };
-  }
-
-  // 5. Noun dative plural (-n) or genitive (-s / -es)
-  if (/^[A-ZÄÖÜ]/.test(clean) && lc.length >= 4) {
-    for (const cand of [lc.replace(/en$/, ''), lc.replace(/n$/, ''), lc.replace(/es$/, ''), lc.replace(/s$/, '')]) {
-      const w = NOUN_BY_LC[cand];
+  if (vf) { const dw = OTHER_BY_LC[vf[0]] || null; return { base: vf[0], g: '', en: dw ? dw.en : vf[1], word: dw }; }
+  if (story?.cast && story.cast[clean]) return { base: clean, g: story.cast[clean][0], en: story.cast[clean][1] || 'character', word: null };
+  if (lc.length >= 4) {
+    const cands = [
+      lc.replace(/ces$/, 'z'), lc.replace(/es$/, ''), lc.replace(/s$/, ''),
+      lc.replace(/a$/, 'o'), lc.replace(/as$/, 'o'), lc.replace(/os$/, 'o'),
+      stripVowels(lc).replace(/es$/, ''), stripVowels(lc).replace(/s$/, ''),
+    ];
+    for (const cand of cands) {
+      const w = WORD_BY_LC[cand] || WORD_BY_FOLD[cand];
       if (w) return { base: withArt(w), g: w.g, en: w.en, word: w };
     }
-  }
-
-  // 6. Inflected adjective (-e, -en, -er, -es, -em), separable verb prefix, or regular verb stem in WORDS
-  if (lc.length >= 4) {
-    for (const suf of ['en', 'er', 'es', 'em', 'e']) {
-      if (lc.endsWith(suf) && lc.length - suf.length >= 3) {
-        const w = OTHER_BY_LC[lc.slice(0, -suf.length)];
-        if (w && w.pos === 'o') return { base: w.de, g: '', en: w.en, word: w };
+    if (lc.endsWith('mente') && lc.length >= 8) {
+      const adj = lc.slice(0, -5);
+      for (const c of [adj, adj.replace(/a$/, 'o'), stripVowels(adj), stripVowels(adj.replace(/a$/, 'o'))]) {
+        const w = WORD_BY_LC[c] || WORD_BY_FOLD[c];
+        if (w) return { base: lc, g: '', en: w.en + ' (-ly)', word: w };
       }
     }
-    const vStems = [];
-    if (lc.startsWith('ge') && lc.endsWith('t') && lc.length >= 6) vStems.push(lc.slice(2, -1) + 'en', lc.slice(2, -2) + 'en');
-    for (const suf of ['ten', 'tet', 'test', 'te', 'est', 'et', 'st', 't', 'e']) {
-      if (lc.endsWith(suf) && lc.length - suf.length >= 3) vStems.push(lc.slice(0, -suf.length) + 'en', lc.slice(0, -suf.length) + 'n');
+    for (const [rx, rep] of [[/ísim[oa]s?$/, 'o'], [/ísim[oa]s?$/, 'e'], [/ísim[oa]s?$/, ''], [/cit[oa]s?$/, ''], [/it[oa]s?$/, 'o'], [/it[oa]s?$/, 'a'], [/it[oa]s?$/, 'e'], [/it[oa]s?$/, '']]) {
+      if (rx.test(lc) && lc.length >= 6) {
+        const st = lc.replace(rx, rep);
+        const w = WORD_BY_LC[st] || WORD_BY_FOLD[stripVowels(st)];
+        if (w) return { base: withArt(w), g: w.g, en: (rx.source.includes('ísim') ? 'very ' : 'little / warm ') + w.en, word: w };
+      }
     }
-    for (const cand of vStems) {
-      const w = OTHER_BY_LC[cand];
-      if (w && w.pos === 'v') return { base: w.de, g: '', en: w.en, word: w };
+    const noClitic = lc.replace(/(melo|mela|telo|tela|selo|sela|selos|selas|me|te|se|le|les|lo|la|los|las|nos)$/, '');
+    if (noClitic.length >= 3 && noClitic !== lc) {
+      const ncFold = stripVowels(noClitic);
+      const hit = VERB_FORMS[noClitic] || VERB_FORMS[ncFold];
+      if (hit) return { base: hit[0], g: '', en: hit[1], word: OTHER_BY_LC[hit[0]] || null };
+      if (WORD_BY_LC[noClitic] || WORD_BY_FOLD[ncFold]) { const w = WORD_BY_LC[noClitic] || WORD_BY_FOLD[ncFold]; return { base: w.es, g: '', en: w.en, word: w }; }
     }
-    const sepMatch = lc.match(PREFIX_RE);
-    if (sepMatch) {
-      const pre = sepMatch[1], rest = sepMatch[2].startsWith('zu') && VERB_FORMS[sepMatch[2].slice(2)] ? sepMatch[2].slice(2) : sepMatch[2]; // "aufzumachen" is "aufmachen"
-      const baseV = VERB_FORMS[rest]?.[0] || (rest.startsWith('ge') && rest.endsWith('t') ? rest.slice(2, -1) + 'en' : '');
-      if (baseV) {
-        const fullV = pre + baseV;
-        const w = OTHER_BY_LC[fullV], part = OTHER_BY_LC[baseV];
-        if (w) return { base: w.de, g: '', en: w.en, word: w };
-        if (SEP_EN[fullV]) return { base: fullV, g: '', en: SEP_EN[fullV], word: null };
-        if (part || VERB_FORMS[rest]) return { base: fullV, g: '', en: `${part ? part.en : VERB_FORMS[rest][1]} (${pre}- = ${PREFIX_EN[pre]})`, word: part || null };
+    for (const suf of ['ando', 'iendo', 'yendo', 'ado', 'ido', 'aba', 'aban', 'ábamos', 'ía', 'ías', 'íamos', 'ían', 'aron', 'ieron', 'aste', 'iste', 'amos', 'emos', 'imos', 'ará', 'erá', 'irá', 'aría', 'ería', 'iría', 'ó', 'é', 'í', 'ió', 'o', 'as', 'a', 'an', 'es', 'e', 'en']) {
+      if (lc.endsWith(suf) && lc.length - suf.length >= 2) {
+        const stem = lc.slice(0, -suf.length);
+        for (const end of ['ar', 'er', 'ir']) {
+          const w = OTHER_BY_LC[stem + end]; if (w && w.pos === 'v') return { base: w.es, g: '', en: w.en, word: w };
+        }
+        for (const [pat, rep] of [['ie', 'e'], ['ue', 'o'], ['i', 'e']]) {
+          if (stem.includes(pat)) {
+            const st2 = stem.replace(pat, rep);
+            for (const end of ['ar', 'er', 'ir']) { const w = OTHER_BY_LC[st2 + end]; if (w && w.pos === 'v') return { base: w.es, g: '', en: w.en, word: w }; }
+          }
+        }
       }
     }
   }
-  return asNoun || null;
+  return null;
 }
-
-/* The same with the line around the word, n being its place in it. German spreads a verb over the whole clause ("macht den Schirm auf"
-   is aufmachen), and capitals mean something: "Sie" in mid-sentence is only ever the polite you. */
-const PRONOUN = new Set('ich du er sie Sie es wir ihr man wer niemand jeder jemand'.split(' '));
-const NO_PREFIX = new Set(['sein', 'haben', 'werden', 'können', 'müssen', 'dürfen', 'wollen', 'sollen', 'mögen']);
-function lookupIn(raw, line, n, story) {
-  const toks = [...line.matchAll(WORD_RE)], lc = raw.toLowerCase();
-  if (toks[n]?.[0] !== raw) return lookupWord(raw, story);
-  const gap = i => line.slice(toks[i][0].length + toks[i].index, toks[i + 1]?.index), stop = i => i < 0 || i >= toks.length - 1 || /[^\s’'-]/.test(gap(i)); // stop(i): the clause ends after word i
-  const first = n === 0 || /[.!?:„“"»«‚]/.test(gap(n - 1)), next = stop(n) ? '' : toks[n + 1][0], prev = n && !stop(n - 1) ? toks[n - 1][0] : '';
-  // A prefix alone at the end of its clause belongs to the verb before it
-  const split = (v, p) => {
-    const pre = toks[p][0], form = toks[v][0], inf = VERB_FORMS[form.toLowerCase()][0], w = OTHER_BY_LC[pre + inf], both = `${form} … ${pre}`;
-    if (pre + inf === 'abhängen' && /\b(da|wo)?vo[nm]\b/.test(line)) return { base: 'abhängen von', g: '', en: `to depend on (${both})`, word: null, sep: true };
-    if (w || SEP_EN[pre + inf]) return { base: pre + inf, g: '', en: `${w ? w.en : SEP_EN[pre + inf]} (${both})`, word: w || null, sep: true };
-    if (!FAR_PREFIX.test(pre) || NO_PREFIX.has(inf)) return null;
-    return { base: pre + inf, g: '', en: `${(OTHER_BY_LC[inf]?.en || VERB_FORMS[form.toLowerCase()][1])} (${both}: ${pre}- = ${PREFIX_EN[pre]})`, word: null, sep: true };
-  };
-  const isVerb = i => { const w = toks[i][0], l = w.toLowerCase(), inf = VERB_FORMS[l]?.[0]; return !!inf && (w === l || i === 0 || /[.!?:„“"»«‚]/.test(gap(i - 1))) && !/^(mein|dein|sein|unser|bitte$)/.test(l) && !(l.startsWith('ge') && !inf.startsWith('ge')) && !/^(be|er|ver|zer|ent|emp|miss)/.test(inf.replace(/^(essen|erben|ernten|beten|bellen|betteln|beißen|bersten)$/, '')); };
-  const isPrefix = i => Object.hasOwn(PREFIX_EN, toks[i][0]) && (stop(i) || /^(und|oder|aber|als|wie)$/.test(toks[i + 1][0]) && !Object.hasOwn(PREFIX_EN, toks[i + 2]?.[0] || '')); // "hin und her" belongs to no verb
-  if (isPrefix(n)) for (let v = n - 1; v >= 0 && !stop(v); v--) if (isVerb(v)) { const hit = split(v, n); if (hit) return hit; break; }
-  if (isVerb(n)) {
-    let p = n; while (!stop(p) && !isPrefix(p + 1) && !isVerb(p + 1)) p++;
-    if (!stop(p) && isPrefix(p + 1)) { const hit = split(n, p + 1); if (hit) return hit; }
-  }
-  if (lc === 'weiß' && (PRONOUN.has(prev.toLowerCase()) || PRONOUN.has(next) || next === 'nicht')) return { base: 'wissen', g: '', en: OTHER_BY_LC.wissen.en, word: OTHER_BY_LC.wissen };
-  if (first && raw !== lc && (VERB_FORMS[lc] || OTHER_BY_LC[lc]?.pos === 'v') && PRONOUN.has(next)) return lookupWord(lc, story); // "Zahlen Sie" is no noun
-  const found = lookupWord(raw, story), polite = / \/ (?:to )?you[r]? \(formal\)/;
-  if (found && !first && polite.test(found.en)) return raw === lc ? { ...found, base: lc, en: found.en.replace(polite, '') } : { ...found, base: raw, en: /^to them/.test(found.en) ? 'to you (polite)' : lc === 'sie' ? 'you (polite)' : 'your (polite)' };
-  return found;
-}
-
+function lookupIn(raw, line, n, story) { return lookupWord(raw, story); }
 function verbPatternId(inf) {
-  if (['können', 'müssen', 'dürfen', 'wollen', 'sollen', 'mögen'].includes(inf)) return 'v4';
-  if (['sein', 'haben', 'werden'].includes(inf)) return 'v3';
-  const sg = STRONG.find(v => v.inf === inf);
-  if (sg) {
-    const map = { '1a': 's1', '1b': 's1', 2: 's2', '3a': 's3', '3b': 's3', 4: 's4', 5: 's4', 6: 's5', 7: 's6', x: 't9' };
-    return map[sg.cls] || 't9';
-  }
-  if (STEM.some(v => v[0] === inf)) return 'v2';
-  return 'v1';
+  if (['ser', 'estar'].includes(inf)) return 'pr4';
+  if (inf === 'ir') return 'pr8';
+  if (['tener', 'poner', 'salir', 'venir', 'hacer', 'decir', 'oír', 'traer'].includes(inf)) return 'pr13';
+  const sg = typeof STRONG_ES !== 'undefined' ? STRONG_ES.find(v => v.inf === inf) : null;
+  if (sg?.cls === 'e-ie') return 'pr10';
+  if (sg?.cls === 'o-ue' || sg?.cls === 'u-ue') return 'pr11';
+  if (sg?.cls === 'e-i') return 'pr12';
+  return inf.endsWith('er') ? 'pr2' : inf.endsWith('ir') ? 'pr3' : 'pr1';
 }

@@ -1,786 +1,1217 @@
-// Pattern content (part 2 of 3): Cases, Past Tense, and Word Order.
+// Pattern content (part 2 of 3): Present, Pronouns, Past, Future, and Imperative.
 // Line formats are explained at the top of patterns-1.js.
+// Latin American Spanish standard throughout: ustedes (no vosotros).
 
-/* ---------- Cases ---------- */
-P('c1', 'cases', 'A1', 'der Hund, den Hund', 'Object case: only der changes, to den',
-  'When the noun is the thing being acted on, *der* becomes *den* and *ein* becomes *einen*. die, das and the plural do not change.', '', {
-  gen: 'acc',
-  formula: 'der → den  |  ein → einen  |  die, das, plural stay the same',
-  hook: 'Only masculine changes in the accusative. Remember: *n* for object (de*n*, eine*n*).',
-  trap: 'After *sein* (Das ist … / Wo ist …), ALWAYS use nominative (der/ein), never den/einen!',
-  tag: 'case',
+/* ---------- Present Tense ---------- */
+P('pr1', 'present', 'A1', 'hablo, hablas, habla', 'Regular -ar verbs in the present',
+  'Drop *-ar* and add *-o, -as, -a, -amos, -an*. Notice Latin American Spanish uses *ustedes* for all plural "you" groups, sharing *-an* with *ellos/ellas*.', `
+hablar (yo) = hablo / hablas / habla|I speak
+hablar (tú) = hablas / hablo / habla|you speak
+hablar (ella) = habla / hablas / hablan|she speaks
+hablar (nosotros) = hablamos / hablan / hablo|we speak
+hablar (ustedes) = hablan / hablamos / habla|you all speak
+Yo [trabajo/trabajas/trabaja] en una oficina.|I work in an office.
+Tú [caminas/camino/camina] muy rápido.|You walk very fast.
+María [compra/compras/compran] pan fresco.|María buys fresh bread.
+Nosotros [estudiamos/estudian/estudio] español.|We study Spanish.
+Ustedes [cantan/cantamos/canta] muy bien.|You all sing very well.
+Ellos [bailan/bailamos/baila] salsa los viernes.|They dance salsa on Fridays.
+¿Usted [necesita/necesitas/necesitan] ayuda?|Do you need help? (formal)
+> Nosotros escuchamos música cada_día.|We listen to music every day.|Escuchamos música cada día.
+! Yo hablar español todos los días.|Yo hablo español todos los días.|Drop -ar and add -o for yo.|I speak Spanish every day.|Yo hablas español todos los días./Yo habla español todos los días.`, {
+  gen: 'arPres',
+  formula: '-ar  →  -o, -as, -a, -amos, -an (yo, tú, él/ella/usted, nosotros, ellos/ellas/ustedes)',
+  hook: 'Every -ar ending except yo carries the vowel a: -as, -a, -amos, -an.',
+  trap: 'Usted (formal singular) uses the él/ella ending (-a), and ustedes (all plural you) uses the ellos ending (-an). Never use vosotros endings in Latin America.',
+  tag: 'verb',
 });
-P('c2', 'cases', 'A1', 'ich, mich, mir', 'Pronouns: -ch for objects, -r for "to me"',
-  'mi*ch*, di*ch* are direct objects; mi*r*, di*r* mean to me, to you. ih*n* and ih*m* carry the same n and m as de*n* and de*m*.', `
-Er liebt [mich/mir/ich].|He loves me.
-Ich sehe [dich/dir/du].|I see you.
-Kennst du [ihn/ihm/er]?|Do you know him?
-Ich höre [sie/ihr/ihnen].|I hear her.
-Er besucht [uns/wir/unser].|He is visiting us.
-Ich rufe [euch/ihr/ihnen] an.|I will call you (all).
-Das Buch? Ich lese [es/ihm/ihn].|The book? I am reading it.
-Der Kuchen? Ich esse [ihn/es/ihm].|The cake? I am eating it.
-Hilf [mir/mich/ich] bitte!|Please help me!
-Ich danke [dir/dich/du].|I thank you.
-Wir helfen [ihm/ihn/er].|We are helping him.
-Ich gebe [ihr/sie/ihn] das Buch.|I give her the book.
-Das Auto gehört [uns/wir/unser].|The car belongs to us.
-Ich glaube [euch/ihr/euer].|I believe you (all).
-Er antwortet [ihnen/sie/ihn].|He answers them.
-Kann ich [Ihnen/Sie/Ihr] helfen?|Can I help you? (formal)
-Wie geht es [dir/dich/du]?|How are you?
-Für [mich/mir/ich] einen Kaffee, bitte.|A coffee for me, please.
-Kommst du mit [mir/mich/ich]?|Are you coming with me?`, {
-  formula: 'Acc: mich, dich, ihn, sie, es  |  Dat: mir, dir, ihm, ihr, ihm, ihnen',
-  hook: 'Pronouns mirror the articles: de*n* → ih*n*, de*m* → ih*m*, de*r* (fem dat) → ih*r*, de*n* (pl dat) → ih*nen*.',
-  trap: 'After *helfen, danken, gehören, gefallen* always jump to the dative row (*mir, dir, ihm, ihr*).',
-  tag: 'case',
+P('pr2', 'present', 'A1', 'como, comes, come', 'Regular -er verbs in the present',
+  'Drop *-er* and add *-o, -es, -e, -emos, -en*. It is the exact mirror of *-ar*, just swapping every *a* for *e*.', `
+comer (yo) = como / comes / come|I eat
+comer (tú) = comes / como / comas|you eat
+comer (él) = come / coma / comes|he eats
+comer (nosotros) = comemos / comimos / comen|we eat
+comer (ustedes) = comen / comemos / come|you all eat
+Yo [bebo/bebes/bebe] café sin azúcar.|I drink coffee without sugar.
+Tú [lees/lee/leas] el periódico cada mañana.|You read the newspaper every morning.
+Él [corre/corres/corra] por el parque.|He runs through the park.
+Nosotros [aprendemos/aprendamos/aprenden] rápido.|We learn fast.
+Ustedes [comprenden/comprendemos/comprende] la idea.|You all understand the idea.
+Ellas [venden/vendemos/vende] flores en el mercado.|They sell flowers at the market.
+Usted [responde/respondes/responden] muy rápido.|You answer very quickly. (formal)
+> Ellos comen tacos en la_esquina.|They eat tacos on the corner.
+! Nosotros comamos en casa hoy.|Nosotros comemos en casa hoy.|Regular present of -er uses -emos, not -amos.|We eat at home today.|Nosotros comamos ayer en casa./Nosotros comen en casa hoy.`, {
+  gen: 'erPres',
+  formula: '-er  →  -o, -es, -e, -emos, -en',
+  hook: 'One vowel swap unlocks every -er verb: take the -ar endings and trade every a for e.',
+  trap: 'Spanish present tense covers both "I eat" and "I am eating" — you do not need estar unless emphasizing right this second.',
+  tag: 'verb',
 });
-P('c3', 'cases', 'A2', 'dem Mann, der Frau, den Kindern', 'Dative: m, r, m, n',
-  'Masculine and neuter de*m*, feminine de*r*, plural de*n* and the noun adds *-n*. The same m, r, m, n shows up on ein-, mein-, kein- and dies-.', '', {
-  gen: 'dat',
-  formula: 'der → dem  |  die → der  |  das → dem  |  pl → den (+n)',
-  hook: 'Four-letter chant for dative: **M - R - M - N** (de*m*, de*r*, de*m*, de*n*+n).',
-  trap: 'Feminine *der* in dative looks identical to masculine nominative — context tells you who is doing what.',
-  tag: 'case',
+P('pr3', 'present', 'A1', 'vivo, vives, vive', 'Regular -ir verbs in the present',
+  'Drop *-ir* and add *-o, -es, -e, -imos, -en*. They match *-er* verbs everywhere *except nosotros*, which keeps the *i* (*-imos*).', `
+vivir (yo) = vivo / vives / vive|I live
+vivir (tú) = vives / vivas / vivo|you live
+vivir (usted) = vive / viva / viven|you live (formal)
+vivir (nosotros) = vivimos / vivemos / viven|we live
+vivir (ustedes) = viven / vivimos / vive|you all live
+Yo [escribo/escribes/escribe] un mensaje.|I am writing a message.
+Tú [abres/abras/abre] la ventana.|You open the window.
+Ella [recibe/recibas/reciben] muchas cartas.|She receives many letters.
+Nosotros [vivimos/vivemos/viven] en Lima.|We live in Lima.
+Ustedes [comparten/compartimos/comparte] la mesa.|You all share the table.
+Ellos [deciden/decidimos/decide] mañana.|They decide tomorrow.
+¿Tú [subes/subas/sube] por las escaleras?|Are you going up the stairs?
+> Nosotros abrimos la_tienda a_las_ocho.|We open the store at eight.|Abrimos la tienda a las ocho.
+! Nosotros vivemos en Bogotá.|Nosotros vivimos en Bogotá.|Regular -ir verbs use -imos for nosotros, not -emos.|We live in Bogotá.|Nosotros viven en Bogotá./Nosotros vivamos en Bogotá.`, {
+  gen: 'irPres',
+  formula: '-ir  →  -o, -es, -e, -imos, -en',
+  hook: 'Remember the sole difference from -er: WE keep the I (vivimos, abrimos, escribimos).',
+  trap: 'In the present tense, nosotros -imos looks identical to preterite nosotros -imos — time words like hoy vs ayer tell them apart.',
+  tag: 'verb',
 });
-P('c4', 'cases', 'A2', 'mit, von, zu', 'aus, bei, mit, nach, seit, von, zu always take dative',
-  'These seven never take anything else: *aus, bei, mit, nach, seit, von, zu*. So the next word ends in m, r or n. Short forms: zum, zur, vom, beim.', `
-Ich fahre mit [dem/den/der] Bus.|I go by bus.
-Sie kommt aus [der/die/dem] Schweiz.|She comes from Switzerland.
-Er wohnt bei [seinen/seine/seiner] Eltern.|He lives with his parents.
-Nach [dem/den/das] Essen gehen wir.|After the meal we will go.
-Seit [einem/einen/einer] Jahr lerne ich Deutsch.|I have been learning German for a year.
-Das ist ein Geschenk von [meiner/meine/meinem] Oma.|That is a present from my grandma.
-Ich gehe [zum/zur/zu den] Arzt.|I am going to the doctor.
-Wir gehen [zur/zum/zu die] Schule.|We go to school.
-Sie spielt mit [dem/das/der] Kind.|She is playing with the child.
-Er kommt [vom/von der/von den] Bahnhof.|He is coming from the station.
-Ich wohne bei [einer/eine/einem] Freundin.|I am staying with a (female) friend.
-Er trinkt aus [der/die/dem] Flasche.|He drinks from the bottle.
-Ich rede mit [den/dem/die] Kindern.|I am talking to the children.
-Ich bin [beim/bei der/bei den] Bäcker.|I am at the baker's.`, {
-  formula: 'aus, bei, mit, nach, seit, von, zu  +  DATIVE (m, r, m, n)',
-  hook: 'Always glue short forms: zu+dem = zum, zu+der = zur, von+dem = vom, bei+dem = beim.',
-  trap: 'Even *nach* and *zu* (which feel like movement) ALWAYS take dative — never accusative!',
-  tag: 'prep',
+P('pr4', 'present', 'A1', 'soy de México, estoy en casa', 'ser vs estar: identity vs state and location',
+  'Use *ser* for what defines someone or something (DOCTOR: Description, Occupation, Characteristic, Time, Origin, Relationship) and *for where events take place*. Use *estar* for states, moods, and physical location (PLACE: Position, Location, Action, Condition, Emotion).', `
+Yo [soy/estoy] de Colombia.|I am from Colombia.|Origin uses ser.
+Nosotros [estamos/somos] en el aeropuerto.|We are at the airport.|Physical location uses estar.
+La reunión [es/está] en la sala dos.|The meeting is in room two.|Events take place with ser.
+Mi hermana [es/está] ingeniera.|My sister is an engineer.|Occupations use ser.
+Hoy [estoy/soy] un poco cansado.|Today I am a bit tired.|Temporary condition uses estar.
+[Son/Están] las tres de la tarde.|It is three in the afternoon.|Clock time uses ser.
+Este reloj [es/está] de oro.|This watch is made of gold.|Material uses ser.
+El café [está/es] frío.|The coffee is cold.|Current temperature condition uses estar.
+La boda [es/está] el sábado en Oaxaca.|The wedding is Saturday in Oaxaca.|Events use ser for time and place.
+¿Dónde [está/es] el baño?|Where is the bathroom?|Location of objects and places uses estar.
+Ellos [son/están] mis primos.|They are my cousins.|Relationships use ser.
+La puerta [está/es] abierta.|The door is open.|Resulting state or position uses estar.
+¿Cómo [estás/eres] hoy?|How are you today?|Well-being and mood use estar.
+! El concierto está en el estadio.|El concierto es en el estadio.|Use ser for the location of an event, estar for objects and people.|The concert is at the stadium.|El concierto está en el estadio hoy./El concierto son en el estadio.
+! Soy en la oficina ahora.|Estoy en la oficina ahora.|Physical location of a person always uses estar.|I am at the office right now.|Es en la oficina ahora./Soy a la oficina ahora.`, {
+  formula: 'ser = DOCTOR + event locations  ·  estar = PLACE (position, location, action, condition, emotion)',
+  hook: 'Think: ser says WHAT or WHO it is (and WHERE an event happens); estar says HOW or WHERE a thing sits right now.',
+  trap: 'Saying está for an event (la fiesta está en mi casa) is a classic slip — events ALWAYS take ser (la fiesta es en mi casa). Also note muerto takes estar (está muerto), not ser.',
+  tag: 'serestar',
 });
-P('c5', 'cases', 'A2', 'für, ohne, durch', 'durch, für, gegen, ohne, um always take accusative',
-  '*Durch, für, gegen, ohne, um* take the object case, so only der changes, to den.', `
-Das ist für [den/dem/der] Lehrer.|That is for the teacher.
-Wir gehen durch [den/dem/der] Park.|We walk through the park.
-Ohne [meinen/meinem/meiner] Kaffee geht nichts.|Nothing works without my coffee.
-Er fährt gegen [einen/einem/einer] Baum.|He drives into a tree.
-Wir sitzen um [den/dem/der] Tisch.|We sit around the table.
-Ich kaufe Blumen für [meine/meiner/meinem] Mutter.|I am buying flowers for my mother.
-Sie geht ohne [ihren/ihrem/ihrer] Mann.|She is going without her husband.
-Das ist für [das/dem/den] Kind.|That is for the child.
-Er läuft durch [die/der/dem] Stadt.|He runs through the city.
-Wir spielen gegen [die/den/der] Nachbarn.|We are playing against the neighbours.
-Ohne [dich/dir/du] gehe ich nicht.|I am not going without you.
-Ich habe etwas gegen [den/dem/der] Plan.|I object to the plan.`, {
-  formula: 'durch, für, gegen, ohne, um, bis  +  ACCUSATIVE (der → den)',
-  hook: 'Acronym **D-O-G-F-U**: Durch, Ohne, Gegen, Für, Um — always accusative!',
-  trap: 'Never say *für mir or *ohne dir — always *für mich*, *ohne dich*.',
-  tag: 'prep',
+P('pr5', 'present', 'A2', 'es listo vs está listo', 'ser vs estar: adjectives that change meaning',
+  'Some adjectives completely flip meaning between *ser* (inherent trait) and *estar* (current state or reaction). Learn the pair together rather than memorizing one translation.', `
+Él [es/está] listo; resuelve todo rápido.|He is smart; he solves everything quickly.|ser listo means clever or smart.
+¿Ya [estás/eres] listo para salir?|Are you ready to leave yet?|estar listo means ready.
+La clase [es/está] muy aburrida.|The class is very boring.|ser aburrido describes what causes boredom.
+Los niños [están/son] aburridos en casa.|The kids are bored at home.|estar aburrido describes how someone feels.
+Esa familia [es/está] muy rica.|That family is very wealthy.|ser rico means rich.
+¡Este ceviche [está/es] riquísimo!|This ceviche is delicious!|estar rico means tasty.
+Este barrio [es/está] muy seguro.|This neighborhood is very safe.|ser seguro means safe or reliable.
+¿[Estás/Eres] seguro de la dirección?|Are you sure about the address?|estar seguro means certain.
+Los plátanos todavía [están/son] verdes.|The bananas are still unripe.|estar verde means unripe.
+El gato [es/está] vivo; aprende trucos rápido.|The cat is sharp; it learns tricks fast.|ser vivo means clever or street-smart.
+El paciente [está/es] grave en el hospital.|The patient is in critical condition at the hospital.|estar grave means critically ill.
+Esta caminata [es/está] muy cansada.|This hike is very tiring.|ser cansado means tiring; estar cansado means tired.
+La comida [está/es] mala; huele raro.|The food is spoiled; it smells strange.|estar malo means spoiled or sick; ser malo means bad or evil.
+Mi mesero [es/está] muy atento con todos.|My waiter is very polite and attentive with everyone.|ser atento means courteous; estar atento means paying attention.
+! Él es orgulloso de su hija.|Él está orgulloso de su hija.|Being proud of someone uses estar orgulloso de; ser orgulloso means arrogant.|He is proud of his daughter.|Él está orgullosa de su hija./Él son orgulloso de su hija.
+La sopa [está/es] buena hoy.|The soup tastes good today.|estar bueno means tasty or attractive; ser bueno means kind or good quality.
+Las llantas [están/son] negras de lodo.|The tires are filthy with mud.|estar negro means filthy or furious; ser negro means black in color.`, {
+  formula: 'ser + adj = inherent trait  ·  estar + adj = current state, taste, or feeling',
+  hook: 'Four daily lifesavers: listo (smart vs ready), aburrido (boring vs bored), rico (wealthy vs tasty), bueno (kind vs delicious).',
+  trap: 'Watch out for ser orgulloso (arrogant) vs estar orgulloso de (proud of), and ser verde (green color) vs estar verde (unripe or inexperienced).',
+  tag: 'serestar',
 });
-P('c6', 'cases', 'A2', 'in die Küche, in der Küche', 'Two-way prepositions: moving to = accusative, being at = dative',
-  '*an, auf, hinter, in, neben, über, unter, vor, zwischen*. Going somewhere (wohin?) takes accusative. Already there (wo?) takes dative.', `
-Ich gehe in [die/der/dem] Küche.|I am going into the kitchen.
-Ich bin in [der/die/den] Küche.|I am in the kitchen.
-Er legt das Buch auf [den/dem/der] Tisch.|He puts the book on the table.
-Das Buch liegt auf [dem/den/der] Tisch.|The book is lying on the table.
-Sie stellt die Lampe neben [das/dem/den] Bett.|She puts the lamp next to the bed.
-Die Lampe steht neben [dem/das/den] Bett.|The lamp stands next to the bed.
-Wir fahren [ans/am/an der] Meer.|We are driving to the sea.
-Wir sind [am/ans/an das] Meer.|We are at the sea.
-Er hängt das Bild an [die/der/dem] Wand.|He hangs the picture on the wall.
-Das Bild hängt an [der/die/den] Wand.|The picture is hanging on the wall.
-Die Katze springt auf [den/dem/der] Stuhl.|The cat jumps onto the chair.
-Die Katze schläft unter [dem/den/die] Stuhl.|The cat is sleeping under the chair.
-Wir gehen [ins/im/in dem] Kino.|We are going to the cinema.
-Wir sitzen [im/ins/in das] Kino.|We are sitting in the cinema.
-Das Auto steht vor [der/die/den] Tür.|The car is outside the door.
-Ich stelle das Rad hinter [das/dem/der] Haus.|I put the bike behind the house.`, {
-  formula: 'Wohin? (crossing a border) → Acc   |   Wo? (staying put) → Dat',
-  hook: 'Shortcut: *ins/ans* = going into/to; *im/am* = already inside/at.',
-  trap: 'Walking *around inside* the park stays dative (*im Park*) because you aren’t entering a new place!',
-  tag: 'prep',
+P('pr6', 'present', 'A1', 'hay un banco, el banco está', 'hay (there is) vs está / están (it is located)',
+  'Use *hay* to introduce *existence* — paired with *un/una, unos, mucho, pocos, números*, or *no*. Once something is specific (*el/la, mi, tu, este*, or a name), switch to *está* or *están*.', `
+[Hay/Está] una farmacia cerca de aquí.|There is a pharmacy near here.|Indefinite noun (una farmacia) uses hay.
+La farmacia [está/hay] en la esquina.|The pharmacy is on the corner.|Specific noun (la farmacia) uses está.
+No [hay/están] sillas suficientes.|There are not enough chairs.|No / unspecific plural takes hay.
+Mis llaves [están/hay] sobre la mesa.|My keys are on the table.|Possessive (mis llaves) uses están.
+¿[Hay/Está] mucho tráfico hoy?|Is there a lot of traffic today?|Quantity (mucho tráfico) uses hay.
+¿Dónde [está/hay] Mateo?|Where is Mateo?|Proper names use está.
+En esta ciudad [hay/están] tres museos.|In this city there are three museums.|Numbers take hay, which never becomes plural.
+Los museos [están/hay] en el centro.|The museums are downtown.|Definite plural (los museos) takes están.
+[Hay/Están] pocos boletos para el sábado.|There are few tickets left for Saturday.|pocos introduces existence: hay.
+Tu pasaporte [está/hay] en el bolsillo.|Your passport is in the pocket.|Specific object takes está.
+No [hay/está] agua caliente.|There is no hot water.|Unmodified mass noun takes hay.
+¿[Están/Hay] listos los tacos?|Are the tacos ready?|Specific tacos + adjective takes están.
+> Hay un café bueno aquí_cerca.|There is a good café near here.|Aquí cerca hay un café bueno.
+! Hay el banco enfrente del parque.|El banco está enfrente del parque.|Never pair hay with el/la/los/las — use está or están.|The bank is across from the park.|Hay un banco está enfrente./El banco hay enfrente del parque.`, {
+  formula: 'hay + un/una/números/mucho/no (never plural!)  ·  el/la/mi/nombre + está/están',
+  hook: 'Hay never has a plural form — one taco or fifty tacos, it is always hay. Think of it as asking "does it exist?" while está asks "where is it?"',
+  trap: 'Never say hay el libro or hay mi amigo. The moment you use el, la, mi, tu, or a name, switch straight to está or están.',
+  tag: 'serestar',
 });
-P('c7', 'cases', 'A2', 'helfen, danken, gehören', 'Verbs that take dative',
-  'helfen, danken, gefallen, gehören, glauben, antworten, folgen, passen, schmecken, fehlen. Read them as doing something *to* someone.', `
-Ich helfe [dem/den/der] Mann.|I am helping the man.
-Das Kleid gefällt [der/die/dem] Frau.|The woman likes the dress.
-Das Auto gehört [meinem/meinen/mein] Vater.|The car belongs to my father.
-Der Hund folgt [dem/das/den] Kind.|The dog follows the child.
-Die Suppe schmeckt [mir/mich/ich].|I like the soup.
-Ich danke [Ihnen/Sie/Ihr] sehr.|Thank you very much. (formal)
-Du fehlst [mir/mich/ich].|I miss you.
-Die Schuhe passen [ihm/ihn/er] nicht.|The shoes do not fit him.
-Antworte [der/die/den] Lehrerin!|Answer the teacher!
-Glaubst du [mir/mich/ich] nicht?|Don't you believe me?
-Das Buch gefällt [den/die/der] Kindern.|The children like the book.
-Es tut [mir/mich/ich] leid.|I am sorry.
-Was ist [dir/dich/du] passiert?|What happened to you?`, {
-  formula: 'helfen, danken, gefallen, gehören, passen, schmecken, fehlen  +  DAT',
-  hook: 'With *gefallen / schmecken / fehlen*, the THING is the subject and the PERSON is dative!',
-  trap: 'Don’t translate "I like it" word-for-word — say *Es gefällt mir* ("It pleases to me").',
-  tag: 'case',
+P('pr7', 'present', 'A1', 'tengo hambre, tengo frío', 'tener idioms (to be hungry, cold, right...)',
+  'Where English says "I am" with an adjective, Spanish says *tengo* ("I have") with a *noun*: hunger, thirst, cold, heat, sleepiness, fear, reason, rush, care, luck, success, years, jealousy, shame.', `
+Yo [tengo/soy/estoy] hambre.|I am hungry.|Literally I have hunger.
+¿Tú [tienes/estás] sed?|Are you thirsty?|Literally do you have thirst?
+Aquí [tenemos/estamos] mucho frío.|We are very cold here.|Use mucho (not muy) because frío is a noun here.
+En julio [hace calor y tengo/estoy] calor.|In July it is hot and I feel hot.|People tener calor; weather hace calor.
+El niño [tiene/está] sueño.|The boy is sleepy.|tener sueño is to be sleepy.
+No [tengas/seas] miedo.|Do not be afraid.|tener miedo is to be scared.
+Usted [tiene/es] toda la razón.|You are completely right.|tener razón means to be right.
+Vamos, [tengo/estoy] prisa.|Come on, I am in a hurry.|tener prisa means to be in a rush.
+[Ten/Sé] cuidado al cruzar la calle.|Be careful when crossing the street.|tener cuidado means to be careful.
+Siempre [tienes/estás] mucha suerte.|You are always very lucky.|tener suerte uses mucho, not muy.
+Ella [tiene/es] éxito en su negocio.|She is successful in her business.|tener éxito means to succeed.
+[Tengo/Estoy] ganas de viajar a Perú.|I feel like traveling to Peru.|tener ganas de + infinitive.
+Mi abuela [tiene/es] ochenta años.|My grandmother is eighty years old.|Age always uses tener.
+Él [tiene/está] celos de su hermano.|He is jealous of his brother.|tener celos de means to be jealous of.
+Me da pena, [tengo/soy] vergüenza de hablar.|I feel embarrassed, I am shy about speaking.|tener vergüenza means to be embarrassed.
+! Estoy muy hambre ahora.|Tengo mucha hambre ahora.|Hambre is a feminine noun: use tener + mucha, never estar + muy.|I am very hungry right now.|Tengo muy hambre ahora./Soy mucha hambre ahora.`, {
+  formula: 'tener + (mucho/mucha) + noun  ·  tener ganas de + infinitive',
+  hook: 'Because these are nouns, intensify them with mucho/mucha (NOT muy): tengo mucha hambre, tengo mucho sueño, tengo mucha prisa.',
+  trap: 'Hambre is feminine (mucha hambre), and age is NEVER ser: say tengo veinte años, never soy veinte años.',
+  tag: 'verb',
 });
-P('c8', 'cases', 'B1', 'des Mannes, der Frau', 'Genitive: des + -s, and der',
-  'Possession. Masculine and neuter *des* plus *-s* or *-es* on the noun; feminine and plural *der* with nothing added. Also after wegen, trotz, während, statt.', '', {
-  gen: 'genv',
-  formula: 'der/das → des + Noun-(e)s   |   die/pl → der + Noun',
-  hook: 'Short 1-syllable der/das nouns take *-es* (des Mannes, des Kindes); longer ones take *-s* (des Lehrers).',
-  trap: 'Don’t forget the trailing -s on the noun itself (*des Mannes, NOT *des Mann).',
-  tag: 'case',
+P('pr8', 'present', 'A1', 'voy al cine, voy a estudiar', 'ir and ir a + infinitivo (going and near future)',
+  '*ir* (to go) is irregular: *voy, vas, va, vamos, van*. Remember *a + el* always glues into *al*. Follow *ir a* with any infinitive to express everyday near-future plans.', `
+ir (yo) = voy / vo / iré|I go
+ir (tú) = vas / va / vais|you go
+ir (ella) = va / vas / van|she goes
+ir (nosotros) = vamos / iremos / van|we go
+ir (ustedes) = van / vamos / va|you all go
+Mañana yo [voy al/voy a el/estoy] mercado.|Tomorrow I am going to the market.|a + el contracts to al.
+¿Adónde [vas/eres/estás] tan rápido?|Where are you going so fast?|¿Adónde? asks "to where?"
+Nosotros [vamos a/vamos/somos a] cocinar pasta.|We are going to cook pasta.|Keep the a between ir and the infinitive.
+Ellos [van a/van/vayan a] llegar tarde.|They are going to arrive late.|ir a + infinitive for future plans.
+Ella [va a la/va al/va en la] playa el domingo.|She is going to the beach on Sunday.|a + la stays two words.
+¿Ustedes [van a/van/irán a] estudiar hoy?|Are you all going to study today?|Everyday LatAm future uses ir a.
+> Mañana voy a llamar a_mi_mamá.|Tomorrow I am going to call my mom.|Voy a llamar a mi mamá mañana.
+> Nosotros vamos al_cine esta_noche.|We are going to the cinema tonight.|Esta noche vamos al cine.
+! Voy estudiar español mañana.|Voy a estudiar español mañana.|Never drop the a between voy and the infinitive.|I am going to study Spanish tomorrow.|Voy de estudiar español mañana./Voy en estudiar español mañana.
+! Ellos van a el parque.|Ellos van al parque.|Always contract a + el into al.|They are going to the park.|Ellos van el parque./Ellos van al la parque.`, {
+  formula: 'voy, vas, va, vamos, van  +  a + place / infinitive  (a + el = al)',
+  hook: 'Two rules lock this in forever: never drop the a before the next verb (voy a comer), and glue a + el into al (al parque).',
+  trap: 'In Latin America, ir a + infinitive replaces the simple future in normal conversation — saying voy a ir ("I am going to go") is completely natural!',
+  tag: 'verb',
 });
-P('c9', 'cases', 'A2', 'mein, meine, meinen', 'Possessives take the same endings as ein',
-  'mein, dein, sein, ihr, unser, euer all copy *ein/eine/einen/einem/einer*. Pick the owner first, then the ending from the noun that follows.', `
-Das ist [mein/meine/meinen] Bruder.|That is my brother.
-Das ist [meine/mein/meiner] Schwester.|That is my sister.
-Ich suche [meinen/mein/meinem] Schlüssel.|I am looking for my key.
-Er liebt [seine/seiner/sein] Frau.|He loves his wife.
-Sie liebt [ihren/seinen/ihr] Mann.|She loves her husband.
-Sie hilft [ihrem/ihren/ihr] Bruder.|She is helping her brother.
-Wir verkaufen [unser/unsere/unseren] Haus.|We are selling our house.
-Wo sind [deine/dein/deinen] Schuhe?|Where are your shoes?
-Ist das [dein/deine/deinen] Auto?|Is that your car?
-Ich fahre mit [meiner/meine/meinem] Freundin.|I am travelling with my girlfriend.
-Er sucht [seinen/ihren/sein] eigenen Hund.|He is looking for his own dog.
-Wo ist [euer/eure/euren] Lehrer?|Where is your (all) teacher?
-Das sind [unsere/unser/unseren] Kinder.|Those are our children.
-Das ist das Zimmer [meiner/meine/mein] Schwester.|That is my sister's room.`, {
-  formula: 'Owner (mein/dein/sein/ihr/unser/euer) + ein-ending from the NOUN',
-  hook: 'Two-step pick: WHO owns it? → base word. WHAT gender/case is the owned thing? → ending.',
-  trap: '*euer* drops its inner e whenever an ending is added: *eure*, *euren*, *eurem*.',
-  tag: 'case',
+P('pr9', 'present', 'A1', 'hace calor, hace viento', 'hacer: weather expressions and time elapsed',
+  'Spanish builds most weather phrases with *hace* ("it makes") plus a noun, and uses *hace + time + que* to say how long an action has been going on.', `
+Hoy [hace/está/es] mucho calor.|Today it is very hot.|Weather uses hacer + noun.
+En invierno [hace/está] frío en Santiago.|In winter it is cold in Santiago.|Use hace frío for weather.
+[Hace/Hay/Está] viento fuerte en la costa.|It is very windy on the coast.|hace viento means it is windy.
+¡Qué bueno, [hace/está] sol hoy!|How nice, it is sunny today!|hace sol means it is sunny.
+[Hace/Es] buen tiempo para caminar.|It is nice weather for walking.|buen/mal tiempo takes hacer.
+En otoño [hace/está] mal tiempo aquí.|In autumn the weather is bad here.|mal tiempo pairs with hacer.
+[Hace/Está] fresco esta noche.|It is cool and crisp tonight.|hace fresco describes mild cool air.
+[Hace/Es] dos años que vivo en Quito.|I have lived in Quito for two years.|hace + time + que + present = still happening.
+¿Cuánto tiempo [hace/está] que estudias español?|How long have you been studying Spanish?|Standard duration question.
+[Hace/Está] una semana que no llueve.|It has not rained for a week.|Note llover (to rain) stands alone: no hace lluvia.
+Ayer [hizo/fue] mucho calor.|Yesterday it was very hot.|Past weather uses hizo (preterite) or hacía (imperfect).
+Mañana [va a hacer/va a ser] sol.|Tomorrow it will be sunny.|Future weather uses va a hacer or hará.
+! Está muy calor hoy.|Hace mucho calor hoy.|Weather takes hacer + mucho/mucha, never estar + muy.|It is very hot today.|Es muy calor hoy./Hace muy calor hoy.
+> Hace tres meses que trabajo_aquí.|I have worked here for three months.|Trabajo aquí desde hace tres meses.`, {
+  formula: 'hace + (mucho) calor / frío / viento / sol / buen tiempo  ·  hace + time + que + present',
+  hook: 'Use hacer for temperature and wind conditions (hace calor, hace frío, hace sol), estar for cloudy/humid (está nublado), and standalone verbs for rain/snow (llueve, nieva).',
+  trap: 'Do not say hace lluvia — rain and snow are verbs (llueve, nieva). And with hace + tiempo + que + present, the action is STILL happening now!',
+  tag: 'verb',
 });
-P('a1', 'cases', 'B1', 'der große Hund, dem großen Hund', 'Adjectives after der/die/das: only -e and -en',
-  'The article already shows the case, so the adjective relaxes. *-e* in five basic spots (der, die, das as subject; die, das as object). *-en* everywhere else.', '', {
-  gen: 'weak',
-  formula: 'der/die/das + Adj + (-e in 5 basic spots, -en everywhere else)',
-  hook: 'Picture a **L-shaped pan** in the table: Nom (der, die, das) + Acc (die, das) = **-e**. Everything else = **-en**.',
-  trap: 'Plural after *die* is ALWAYS **-en**: die groß*en* Hunde (never -e)!',
-  tag: 'adj',
+P('pr10', 'present', 'A1', 'quiero, quieres, queremos', 'Stem-changers e → ie (boot verbs)',
+  'In "boot verbs", the stressed *e* splits into *ie* everywhere *inside the boot* (*yo, tú, él/ella/usted, ustedes/ellos*). *Nosotros* stays outside the boot and never changes.', `
+querer (yo) = quiero / quero / quere|I want
+pensar (tú) = piensas / pensas / pienso|you think
+empezar (él) = empieza / empeza / empiezas|he starts
+entender (ustedes) = entienden / entendemos / entenden|you all understand
+cerrar (nosotros) = cerramos / cierramos / cerran|we close
+Yo [quiero/quero] un café con leche.|I want a coffee with milk.
+Nosotros [queremos/quieremos] viajar pronto.|We want to travel soon.|Nosotros stays outside the boot: no stem change.
+¿Qué [piensas/pensas] tú de la película?|What do you think of the movie?
+La clase [empieza/empeza] a las nueve.|The class starts at nine.
+Ellos [entienden/entenden] todo muy bien.|They understand everything very well.
+Siempre [pierdes/perdes] tus llaves.|You always lose your keys.
+¿A qué hora [cierra/cerra] el banco?|What time does the bank close?
+Yo [siento/sento] mucho el retraso.|I am very sorry for the delay.
+¿[Prefieres/Preferes] té o café?|Do you prefer tea or coffee?
+Él nunca [miente/mente] a sus amigos.|He never lies to his friends.
+Me [despierto/desperto] a las seis.|I wake up at six.
+En julio [nieva/neva] en Bariloche.|In July it snows in Bariloche.|Weather verb nevar also changes e → ie.
+! Nosotros quieremos comer temprano.|Nosotros queremos comer temprano.|Nosotros never takes a stem change in the present tense.|We want to eat early.|Nosotros quieremos comer ayer./Nosotros queremos comemos temprano.`, {
+  formula: 'e → ie in yo, tú, él/ella/usted, ellos/ustedes  ·  nosotros keeps e',
+  hook: 'Draw a circle around yo, tú, él, ellos on a standard conjugation chart — it forms a boot! Only nosotros stays outside, unshifted.',
+  trap: 'With three-syllable verbs like preferir or empezar, always shift the LAST e before the ending: prefiero (never priefiero), empiezo.',
+  tag: 'verb',
 });
-P('a2', 'cases', 'B1', 'ein großer Hund, ein neues Auto', 'Adjectives after ein: the missing ending moves over',
-  '*ein* hides the gender in three spots, so the adjective shows it: ein groß*er* Hund, ein neu*es* Auto. Everywhere else it behaves like after der/die/das.', '', {
-  gen: 'mixed',
-  formula: 'ein (no ending) → Adj shows -er/-es  |  otherwise like der/die/das',
-  hook: 'German always wants the case/gender signal shown ONCE: ein groß*er* Mann, ein neu*es* Haus.',
-  trap: 'Watch out for *mein/kein/dein* in dative & genitive — always **-en**!',
-  tag: 'adj',
+P('pr11', 'present', 'A1', 'puedo, duermo, juego', 'Stem-changers o → ue and u → ue (boot verbs)',
+  'The stressed *o* splits into *ue* inside the boot (*yo, tú, él/ella/usted, ellos/ustedes*). One superstar verb, *jugar*, shifts *u → ue* by the exact same rule. *Nosotros* never changes.', `
+poder (yo) = puedo / podo / pueda|I can
+dormir (tú) = duermes / dormes / durmes|you sleep
+volver (nosotros) = volvemos / vuelvemos / volven|we return
+costar (eso) = cuesta / costa / cuestan|it costs
+Yo no [puedo/podo] ir hoy.|I cannot go today.
+Nosotros [podemos/puedemos] ayudarte mañana.|We can help you tomorrow.|Nosotros stays outside the boot.
+Mi perro [duerme/dorme] todo el día.|My dog sleeps all day.
+¿A qué hora [vuelves/volves] a casa?|What time do you get back home?
+Nunca [encuentro/encontro] mis lentes.|I never find my glasses.
+¿Cuánto [cuesta/costa] este sombrero?|How much does this hat cost?
+Nosotros [almorzamos/almuerzamos] a la una.|We eat lunch at one.|Keep the o in nosotros.
+¿[Recuerdas/Recordas] su nombre?|Do you remember her name?
+Mi abuelo [cuenta/conta] buenas historias.|My grandpa tells great stories.
+Muchas plantas [mueren/moren] sin agua.|Many plants die without water.
+Los niños [juegan/jugan] fútbol en el parque.|The kids play soccer in the park.|jugar is the only u → ue verb.
+Tú [pruebas/probas] comida nueva siempre.|You always try new food.
+Hoy [llueve/llove] toda la tarde.|Today it rains all afternoon.|llover shifts o → ue.
+! Nosotros puedemos dormir tarde.|Nosotros podemos dormir tarde.|Nosotros never changes stem in the present tense.|We can sleep in late.|Nosotros puedimos dormir tarde./Nosotros puedo dormir tarde.`, {
+  formula: 'o → ue (and jugar: u → ue) inside the boot  ·  nosotros stays o / u',
+  hook: 'Two famous store questions use o → ue every day: ¿Cuánto cuesta? (How much is it?) and ¿Puedo pagar con tarjeta? (Can I pay by card?)',
+  trap: 'Watch out for jugar — it changes u → ue (juego, juegas, juega, jugamos, juegan), so never say jugo ("juice") when you mean "I play"!',
+  tag: 'verb',
 });
-P('a3', 'cases', 'B1', 'kalter Kaffee, frisches Brot', 'Adjectives with no article wear the article\'s ending',
-  'No article at all, so the adjective takes the ending der/die/das would have: de*r* Kaffee, kalt*er* Kaffee; mit de*m* Wasser, mit kalt*em* Wasser.', '', {
-  gen: 'strongadj',
-  formula: 'no article  →  Adj steals the ending of der/die/das',
-  hook: 'Say the article in your head: mit (de*m*) kalt*em* Wasser, kalt*er* (de*r*) Kaffee.',
-  trap: 'Even *dative plural* steals *-n*: mit klein*en* Kindern.',
-  tag: 'adj',
+P('pr12', 'present', 'A2', 'pido, sirvo, sigo', 'Stem-changers e → i (only -ir verbs)',
+  'Only *-ir* verbs ever shift *e → i* inside the boot. Several also adjust spelling to keep their sound in *yo* (*sigo, digo, elijo, corrijo*). *Nosotros* stays unchanged.', `
+pedir (yo) = pido / pedo / piedo|I ask for / order
+servir (él) = sirve / serve / sierve|he serves
+repetir (ustedes) = repiten / repeten / repetimos|you all repeat
+seguir (yo) = sigo / siguo / sego|I follow / continue
+conseguir (ella) = consigue / consegue / consiga|she gets / finds
+Yo [pido/pedo/piedo] tacos al pastor.|I order tacos al pastor.
+El mesero [sirve/serve] el café caliente.|The waiter serves the hot coffee.
+¿[Repite/Repete] la pregunta, por favor?|Could you repeat the question, please?
+Nosotros [seguimos/siguimos] caminando.|We keep walking.|Nosotros stays e.
+Tú siempre [dices/deces] la verdad.|You always tell the truth.
+¿Dónde [consigues/consegues] ese pan?|Where do you get that bread?
+Me [visto/vesto] rápido por la mañana.|I get dressed quickly in the morning.
+La mesa [mide/mede] dos metros.|The table measures two meters.
+Ella siempre [sonríe/sonre] en las fotos.|She always smiles in photos.|Keep the tilde on sonríe.
+La profesora [corrige/correge] los exámenes.|The teacher corrects the exams.
+Ellos [compiten/competen] en la final.|They compete in the final.
+Yo [elijo/eligo/elejo] el sabor de mango.|I choose the mango flavor.|g changes to j before o.
+! Nosotros pidimos la cuenta.|Nosotros pedimos la cuenta.|Nosotros keeps the e in the present tense: pedimos.|We ask for the check.|Nosotros pedemos la cuenta./Nosotros piden la cuenta.`, {
+  formula: '-ir verbs only: e → i inside the boot  ·  nosotros keeps e',
+  hook: 'Memorize the restaurant trio: pedir (pido la cuenta), servir (sirve la comida), repetir (repito el plato).',
+  trap: 'Do not confuse e → i with e → ie: say pido and sigo, never piedo or siego. Also watch elegir → elijo and corregir → corrijo (g → j before o).',
+  tag: 'verb',
 });
-P('c10', 'cases', 'B1', 'den Studenten, dem Jungen', 'Some der-nouns add -(e)n outside the subject',
-  'Males in -e, and people in -ent, -ant, -ist, add *-n* or *-en* in every form except the subject: der Junge, den Junge*n*.', `
-Ich kenne den [Studenten/Student/Studente].|I know the student.
-Der [Student/Studenten/Studentes] schläft.|The student is asleep.
-Ich helfe dem [Jungen/Junge/Jungem].|I am helping the boy.
-Der [Junge/Jungen/Junger] spielt Fußball.|The boy is playing football.
-Wir fragen den [Polizisten/Polizist/Polizistes].|We ask the police officer.
-Sie spricht mit dem [Kollegen/Kollege/Kolleges].|She is talking to the colleague.
-Das ist das Haus des [Nachbarn/Nachbar/Nachbarem].|That is the neighbour's house.
-Kennen Sie [Herrn/Herr/Herren] Schmidt?|Do you know Mr Schmidt?
-Ich sehe einen [Elefanten/Elefant/Elefante].|I see an elephant.
-Der Arzt hilft dem [Patienten/Patient/Patiente].|The doctor helps the patient.
-Der [Löwe/Löwen/Löwer] ist müde.|The lion is tired.
-Er hat keinen [Namen/Name/Namens].|He has no name.`, {
-  formula: 'N-declension (male -e, -ent, -ant, -ist): add -(e)n in Acc/Dat/Gen',
-  hook: 'Only the nominative singular stays bare: *der* Student → den/dem/des Student*en*.',
-  trap: 'Notice *der Herr* takes only *-n* in singular (*Herrn* Schmidt), *-en* in plural (*die Herren*).',
-  tag: 'case',
+P('pr13', 'present', 'A1', 'tengo, pongo, salgo, hago', '-go yo verbs (irregular only in yo)',
+  'Ten core high-frequency verbs snap a *-go* onto the *yo* form and stay mostly normal for everyone else. Only *tener, venir, decir*, and *oír* also shift inside the rest of the boot.', `
+tener (yo) = tengo / teno / tienego|I have
+poner (yo) = pongo / pono / poneo|I put / set
+salir (yo) = salgo / salo / salio|I leave / go out
+venir (yo) = vengo / veno / viengo|I come
+hacer (yo) = hago / haco / haigo|I do / make
+decir (yo) = digo / deco / dizo|I say / tell
+oír (yo) = oigo / oo / oyo|I hear
+traer (yo) = traigo / trao / trago|I bring
+caer (yo) = caigo / cao / cago|I fall
+valer (yo) = valgo / valo / vale|I am worth
+Siempre [hago/haco] la cama temprano.|I always make the bed early.
+Yo [traigo/trago] el postre a la cena.|I am bringing dessert to dinner.|Never write trago (which means swallow).
+No [oigo/oo] bien; habla más fuerte.|I cannot hear well; speak louder.
+¿Dónde [pongo/pono] estas cajas?|Where do I put these boxes?
+Yo [vengo/viengo] con ustedes hoy.|I am coming with you all today.
+Si corro aquí, me [caigo/cao].|If I run here, I will fall.
+> Yo tengo un_amigo en Guatemala.|I have a friend in Guatemala.|Tengo un amigo en Guatemala.
+! Yo haco mi tarea por la noche.|Yo hago mi tarea por la noche.|Hacer becomes hago in yo (and hace for él/ella).|I do my homework at night.|Yo hago mi tarea ayer./Yo hace mi tarea por la noche.`, {
+  formula: 'yo → -go / -igo: tengo, pongo, salgo, vengo, hago, digo, oigo, traigo, caigo, valgo',
+  hook: 'Watch the twin pairs: traer → traigo and caer → caigo both slide in an extra i before -go!',
+  trap: 'Do not drag the g into other forms: yo salgo but tú sales, yo pongo but ella pone, yo hago but él hace, yo digo but tú dices.',
+  tag: 'verb',
 });
-P('c11', 'cases', 'A2', 'ich wasche mich', 'Reflexives: sich for er, sie, es and plural sie',
-  'Same as the object pronouns, except third person is always *sich*. If there is another object, yours goes dative: Ich wasche *mir* die Hände.', `
-Ich wasche [mich/mir/sich].|I wash myself.
-Er freut [sich/ihn/ihm].|He is happy.
-Wir treffen [uns/sich/wir] um acht.|We are meeting at eight.
-Setz [dich/dir/sich] bitte!|Please sit down!
-Sie interessieren [sich/uns/ihnen] für Musik.|They are interested in music.
-Erinnerst du [dich/dir/sich] an ihn?|Do you remember him?
-Ich wasche [mir/mich/sich] die Hände.|I wash my hands.
-Putz [dir/dich/sich] die Zähne!|Brush your teeth!
-Ihr müsst [euch/sich/ihr] beeilen.|You (all) have to hurry.
-Ich ziehe [mir/mich/sich] eine Jacke an.|I am putting on a jacket.
-Er zieht [sich/mich/ihm] an.|He is getting dressed.
-Ich kann [mir/mich/sich] das nicht vorstellen.|I can't imagine that.`, {
-  formula: 'mich / dich / sich / uns / euch / sich   (dative: mir / dir when there is an object)',
-  hook: 'Check if there is a body part or clothing item: if yes, use *mir/dir* (*Ich putze mir die Zähne*).',
-  trap: 'Don’t use *sich* for *wir* or *ihr* — it is *wir treffen uns* and *ihr beeilt euch*!',
-  tag: 'case',
+P('pr14', 'present', 'A2', 'conozco, escojo, construyo', '-zco, -jo, -go, and -uyo spelling shifts in yo',
+  'Many verbs tweak the *yo* form (or the whole boot for *-uir*) strictly to *preserve their sound* before *-o*. Notice the pattern: *-cer/-cir → -zco*, *-ger/-gir → -jo*, *-guir → -go*, and *-uir → -uyo*.', `
+conocer (yo) = conozco / conoco / conezo|I know (person/place)
+conducir (yo) = conduzco / conduco / condueco|I drive
+traducir (yo) = traduzco / traduco / tradujo|I translate
+ofrecer (yo) = ofrezco / ofreco / ofrecio|I offer
+parecer (yo) = parezco / pareco / parego|I seem / look like
+producir (yo) = produzco / produco / produgo|I produce
+escoger (yo) = escojo / escogo / escozco|I choose
+recoger (yo) = recojo / recogo / recozco|I pick up
+proteger (yo) = protejo / protego / protezco|I protect
+seguir (yo) = sigo / siguo / sico|I follow
+distinguir (yo) = distingo / distinguo / distinjo|I distinguish
+construir (yo) = construyo / construo / construgo|I build
+huir (yo) = huyo / huo / hugo|I flee
+Yo [traduzco/traduco] documentos al español.|I translate documents into Spanish.
+Siempre [escojo/escogo] la mesa junto a la ventana.|I always pick the table by the window.
+Ellos [construyen/construen] una escuela nueva.|They are building a new school.|In -uir verbs, y appears in the whole boot: construyo, construyes, construye, construyen.
+Nosotros [huimos/huyimos] del ruido de la ciudad.|We flee from the city noise.|Nosotros keeps the normal -imos ending.
+! Yo conoco a tu hermana.|Yo conozco a tu hermana.|Verbs ending in vowel + cer/cir add z before c in yo.|I know your sister.|Yo conozco tu hermana./Yo conoces a tu hermana.`, {
+  formula: 'vowel+cer/cir → -zco  ·  -ger/-gir → -jo  ·  -guir → -go  ·  -uir → -uy- (boot)',
+  hook: 'Spanish spelling protects the soft sound: before o, c would turn hard like k and g would turn hard like go — so c adds z (conozco) and g turns into j (protejo).',
+  trap: 'In -uir verbs like construir and huir, the y spreads across the WHOLE boot (construyo, construyes, construye, construyen) — only nosotros stays construimos.',
+  tag: 'verb',
 });
-P('c12', 'cases', 'B1', 'warten auf, denken an', 'Verb + fixed preposition',
-  'The preposition belongs to the verb. Learn the pair: warten *auf*, denken *an*, Angst *vor*, träumen *von*, sich freuen *auf* (coming up) or *über* (already here).', `
-Ich warte [auf/für/an] den Bus.|I am waiting for the bus.
-Sie denkt [an/für/zu] ihren Freund.|She is thinking of her boyfriend.
-Er hat Angst [vor/von/für] Spinnen.|He is afraid of spiders.
-Ich interessiere mich [für/in/an] Kunst.|I am interested in art.
-Ich freue mich [auf/für/an] morgen.|I am looking forward to tomorrow.
-Wir sprechen [über/an/für] das Wetter.|We are talking about the weather.
-Das hängt [von/an/auf] dir ab.|That depends on you.
-Er fragt [nach/für/um] dem Weg.|He asks the way.
-Sie bittet [um/für/nach] Hilfe.|She asks for help.
-Ich träume [von/über/an] einem Haus am Meer.|I dream of a house by the sea.
-Pass [auf/an/über] dich auf!|Take care of yourself!
-Ich bin stolz [auf/von/an] dich.|I am proud of you.
-Es riecht [nach/von/wie] Kaffee.|It smells of coffee.
-Glaubst du [an/in/auf] Geister?|Do you believe in ghosts?
-Er nimmt [an/in/auf] einem Kurs teil.|He is taking part in a course.
-Sie kümmert sich [um/für/über] die Kinder.|She looks after the children.`, {
-  formula: 'Verb + fixed prep (+ fixed case)',
-  hook: 'Compare: *sich freuen auf* (future excitement) vs *sich freuen über* (happy right now).',
-  trap: 'Don’t translate English prepositions literally (~~warten für~~ is wrong — always *warten auf*!).',
-  tag: 'prep',
+P('pr15', 'present', 'A2', 'sé nadar, conozco a Ana', 'saber vs conocer (facts/skills vs familiarity)',
+  'Both mean "to know", never swap them. *Saber* covers *facts, information, and skills* (saber + infinitive). *Conocer* covers *people (with personal a), places, and things* you are familiar with. Preview: in the preterite, *supe* = found out, *conocí* = met for the first time.', `
+Yo [sé/conozco] dónde vive Lucas.|I know where Lucas lives.|Facts and clauses take saber.
+¿Tú [sabes/conoces] tocar la guitarra?|Do you know how to play the guitar?|Skills (+ infinitive) take saber.
+Nosotros [conocemos/sabemos] muy bien Cartagena.|We know Cartagena very well.|Familiarity with a place takes conocer.
+Yo [conozco a/sé a/conozco] tu jefe.|I know your boss.|Knowing a person takes conocer + personal a.
+Ella no [sabe/conoce] la respuesta.|She does not know the answer.|Information takes saber.
+¿[Conoces/Sabes] un buen restaurante aquí?|Do you know a good restaurant here?|Being familiar with a place takes conocer.
+Ellos [saben/conocen] que llegamos hoy.|They know that we arrive today.|saber que + clause.
+Yo [conozco/sé] esta canción.|I am familiar with this song.|Recognizing a song or work takes conocer.
+¿[Sabes/Conoces] cuánto cuesta el boleto?|Do you know how much the ticket costs?|Indirect questions take saber.
+No [sé/conozco] nadar todavía.|I do not know how to swim yet.|Do NOT add cómo before the infinitive (sé nadar, not sé cómo nadar).
+Ayer [conocí/conocía] a Sofía en la fiesta.|Yesterday I met Sofía at the party.|Preterite of conocer means met for the first time.
+Anoche [supe/sabía] la noticia.|Last night I found out the news.|Preterite of saber means found out.
+! Conozco cómo hablar español.|Sé hablar español.|Skills take saber + bare infinitive (no cómo).|I know how to speak Spanish.|Sé cómo a hablar español./Conozco hablar español.
+! Yo sabo la verdad.|Yo sé la verdad.|The yo form of saber is irregular: sé (with tilde!).|I know the truth.|Yo se la verdad./Yo conozco la verdad.`, {
+  formula: 'saber = facts, que…, infinitive (skills)  ·  conocer = people (+ a), places, familiarity',
+  hook: 'Yo sé = I know a fact (never sabo!). Yo conozco = I know a person or place (add personal a before people: conozco a Ana).',
+  trap: 'Do not translate "know how to" as saber cómo + verb — drop cómo and say sé manejar, sé cocinar, sé nadar.',
+  tag: 'verb',
 });
-P('c13', 'cases', 'B1', 'damit, darauf, womit', 'da- and wo- replace "it" and "what"',
-  'For things, not people, glue *da-* (it, that) or *wo-* (what) to the preposition. Add an r before a vowel: da*r*auf, wo*r*an.', `
-Der Stift? Ich schreibe [damit/mit ihn/darauf].|The pen? I am writing with it.
-[Worauf/Wofür/Auf wen] wartest du? Auf den Bus.|What are you waiting for? The bus.
-[Auf wen/Worauf/Auf wem] wartest du? Auf Anna.|Who are you waiting for? Anna.
-Das Spiel? Ich freue mich [darauf/auf es/dafür].|The match? I am looking forward to it.
-[Woran/Wovon/An wen] denkst du? An die Arbeit.|What are you thinking about? Work.
-Dort ist ein Tisch. [Darunter/Unter ihn/Darin] liegt die Katze.|There is a table. The cat is lying under it.
-[Womit/Mit wem/Wofür] fährst du? Mit dem Zug.|How are you getting there? By train.
-[Mit wem/Womit/Mit wen] fährst du? Mit Paul.|Who are you going with? Paul.
-Ich habe nichts [dagegen/gegen es/dafür].|I have nothing against it.
-[Worüber/Worum/Über wen] lacht ihr? Über den Film.|What are you laughing about? The film.
-[Wovon/Von wem/Woran] träumst du? Vom Urlaub.|What are you dreaming of? The holidays.
-Hier ist eine Kiste. Was ist [darin/in sie/daran]?|Here is a box. What is in it?`, {
-  formula: 'Things: da(r)- / wo(r)- + prep   |   People: prep + wen/wem/ihn/sie',
-  hook: 'Insert the extra **r** whenever the preposition starts with a vowel: da*r*auf, wo*r*über, da*r*an.',
-  trap: 'Never use *damit* or *worauf* for a person — ask *Auf wen wartest du?* for Anna!',
-  tag: 'prep',
+P('pr16', 'present', 'A1', 'me gusta el café, me duele la cabeza', 'gustar and reverse-construction verbs',
+  'With *gustar* and its cousins, the *thing* is the grammatical subject, so the verb agrees with it (*gusta* singular or infinitive, *gustan* plural). The person experiencing it goes in front as an indirect pronoun (*me, te, le, nos, les*).', `
+A mí me [gusta/gustan/gusto] el café.|I like coffee.|Subject is el café (singular).
+Me [gustan/gusta/gusto] los tacos de pollo.|I like chicken tacos.|Subject is los tacos (plural).
+Nos [encanta/encantan] bailar salsa.|We love to dance salsa.|Infinitive actions always take singular.
+Me [duele/duelen] la cabeza hoy.|My head hurts today.|Literally: the head hurts to me.
+A él le [duelen/duele] las piernas.|His legs hurt.|Subject is las piernas (plural).
+Nos [faltan/falta] cinco dólares.|We are short five dollars (five dollars are missing).|Plural subject (cinco dólares) takes faltan.
+Me [sobra/sobran] tiempo esta tarde.|I have spare time this afternoon.|sobrar = to be left over / extra.
+No me [importa/importan] la lluvia.|I do not mind the rain.|importar = to matter to.
+¿Te [interesa/interesan] la historia?|Are you interested in history?|interesar = to interest.
+Me [parece/parecen] una excelente idea.|It seems like an excellent idea to me.|parecer = to seem.
+Esos zapatos te [quedan/queda] muy bien.|Those shoes fit you very well.|quedar = to fit or suit.
+Me [molesta/molestan] el ruido de la calle.|The street noise bothers me.|molestar = to bother.
+Tu primo me [cae/caigo] muy bien.|I really like your cousin (as a person).|caer bien/mal = to make a good/bad impression.
+Me [da/dan] igual adónde vamos.|It is all the same to me where we go.|dar igual = to not care either way.
+Me [dan/da] miedo las arañas.|Spiders scare me.|Plural subject las arañas takes dan.
+Hace [falta/faltan] más sal en la sopa.|More salt is needed in the soup.|hacer falta = to be needed / missing.
+! Yo gusto la música latina.|Me gusta la música latina.|Never conjugate gustar for the person: la música is the subject.|I like Latin music.|Yo me gusta la música latina./Me gusto la música latina.`, {
+  formula: '(A + person) + me/te/le/nos/les + gusta (sg/inf) / gustan (pl) + subject',
+  hook: 'Flip the English in your head: "The tacos please me" → Me gustan los tacos. Plural thing = -n on the verb.',
+  trap: 'With people you like as friends, use caer bien (tu hermana me cae bien), NOT gustar (gustar for a person usually means romantic attraction!).',
+  tag: 'verb',
 });
-P('c14', 'cases', 'A2', 'stellen / stehen, legen / liegen', 'Action vs position verb pairs',
-  'Movement verbs (*stellen, legen, setzen, hängen* = put) take **accusative**. Position verbs (*stehen, liegen, sitzen, hängen* = be) take **dative**.', '', {
-  gen: 'twoWay',
-  formula: 'stellen/legen/setzen + ACC (wohin?)   |   stehen/liegen/sitzen + DAT (wo?)',
-  hook: 'Action verbs are weak/regular (stellte/gestellt). Position verbs are strong/staying (stand/gestanden)!',
-  trap: 'Only *hängen* uses the same spelling for both — check if the sentence is moving it or just describing where it hangs.',
-  tag: 'prep',
-});
-P('c15', 'cases', 'B1', 'Ich gebe dem Kind das Buch / Ich gebe es ihm', 'Object order: Dative before Accusative for nouns; Acc first for pronouns',
-  'With two **nouns**, put **Dative before Accusative** (person first, thing second). When **both are pronouns**, flip it: **Accusative before Dative** (*es ihm*). If one is a pronoun, the pronoun goes first.', `
-> Ich gebe dem_Kind das_Buch.|I give the child the book.
-> Er kauft seiner_Frau einen_Ring.|He buys his wife a ring.
-> Ich gebe es ihm.|I give it to him.
-> Kannst du es mir geben?|Can you give it to me?
-> Sie zeigt ihn uns.|She shows it (masc) to us.
-> Wir schicken sie dir morgen.|We will send it (fem/pl) to you tomorrow.
-Ich gebe [es ihm/ihm es/es ihn].|I give it to him.|two pronouns: Accusative comes BEFORE Dative
-Ich erkläre [dem Schüler die Regel/die Regel dem Schüler/den Schüler der Regel].|I explain the rule to the pupil.|two nouns: Dative comes BEFORE Accusative
-Er zeigt [mir das Foto/das Foto mir/mich das Foto].|He shows me the photo.|one pronoun + one noun: pronoun comes first
-Kannst du [sie mir/mir sie/ihr sie] leihen?|Can you lend it (fem) to me?|two pronouns: Accusative before Dative`, {
-  formula: '2 nouns: Dat → Acc   |   2 pronouns: Acc → Dat   |   mixed: pronoun first',
-  hook: 'Easy mantra: **"I give it to him"** matches German **"Ich gebe es ihm"** word-for-word!',
-  trap: 'Never say ~~Ich gebe ihm es~~ — when both are pronouns, *es* must jump in front.',
-  tag: 'order',
-});
-P('c16', 'cases', 'A2', 'dieser, jeder, welcher, mancher', 'der-words copy the exact endings of der/die/das',
-  'Words like *dieser* (this), *jeder* (every), *welcher* (which), *mancher* (many a) and *alle* (all) wear the exact same endings as der, die, das, den, dem, des.', `
-[Dieser/Diesen/Diesem] Tisch ist neu.|This table is new.
-Ich kaufe [diesen/dieser/diesem] Mantel.|I am buying this coat.
-Wir fahren mit [diesem/diesen/dieser] Bus.|We are taking this bus.
-[Jede/Jeder/Jedes] Woche lerne ich etwas Neues.|Every week I learn something new.
-Ich trinke [jeden/jeder/jedem] Morgen Kaffee.|I drink coffee every morning.
-[Welches/Welcher/Welche] Buch liest du gerade?|Which book are you reading right now?
-In [welcher/welche/welchem] Stadt wohnst du?|In which city do you live?
-[Alle/Aller/Allen] Kinder spielen im Garten.|All the children are playing in the garden.
-Er spricht mit [allen/alle/aller] Kollegen.|He speaks with all the colleagues.
-[Manche/Mancher/Manches] Leute schlafen lange.|Some people sleep late.`, {
-  formula: 'dies-/jed-/welch-/manch-  +  r / e / s / n / m / s',
-  hook: 'Look at the last letter of *der/die/das/den/dem* and snap it onto *dies-*, *jed-*, *welch-*.',
-  trap: '*jeden Morgen* is accusative (time expression without a preposition)!',
-  tag: 'case',
-});
-P('c17', 'cases', 'C1', 'aufgrund, anhand, infolge, innerhalb', 'Formal genitive prepositions',
-  'Academic, legal, and news German uses genitive prepositions constantly: *aufgrund* (due to), *anhand* (using/based on), *infolge* (as a result of), *innerhalb* (within), *außerhalb* (outside), *mithilfe* (with the help of), *zugunsten* (in favour of).', `
-[Aufgrund/Wegen/Mit] des starken Regens fällt das Fest aus.|Due to the heavy rain the festival is cancelled.
-[Anhand/Innerhalb/Trotz] eines Beispiels wird die Regel klar.|By means of an example the rule becomes clear.
-[Infolge/Außerhalb/Statt] der Wirtschaftskrise stiegen die Preise.|As a result of the economic crisis prices rose.
-Bitte antworten Sie [innerhalb/außerhalb/aufgrund] einer Woche.|Please reply within one week.
-Die Wohnung liegt [außerhalb/innerhalb/mithilfe] des Zentrums.|The flat lies outside the city centre.
-[Mithilfe/Infolge/Zugunsten] moderner Technik arbeiten wir schneller.|With the help of modern technology we work faster.
-Die Entscheidung fiel [zugunsten/aufgrund/anhand] der Kinder.|The decision fell in favour of the children.
-Er handelte [trotz/wegen/während] des großen Risikos mutig.|He acted bravely despite the great risk.`, {
-  formula: 'aufgrund · anhand · infolge · innerhalb · außerhalb · mithilfe · zugunsten  +  GEN',
-  hook: 'Spot the noun ending: *des …-(e)s* (masc/neut) or *der …* (fem/pl).',
-  trap: 'With plural nouns lacking an article (e.g. *innerhalb drei Tagen*), German switches to dative so the case stays visible.',
-  tag: 'prep',
-});
-P('c18', 'cases', 'B1', 'etwas Gutes, nichts Neues, der Deutsche', 'Adjectival nouns keep their adjective endings',
-  'After *etwas, nichts, viel, wenig, alles*, adjectives become capitalized neuter nouns ending in *-es* (or *-en* in dative). People-adjectives like *der Deutsche, der Bekannte* change endings just like adjectives!', `
-Ich wünsche dir alles [Gute/Gutes/Guten]!|I wish you all the best!
-Gibt es etwas [Neues/Neue/Neuen]?|Is there anything new?
-Ich habe nichts [Interessantes/Interessante/Interessanten] gehört.|I heard nothing interesting.
-Wir haben viel [Schönes/Schöne/Schönen] gesehen.|We saw many lovely things.
-Er ist [Deutscher/Deutsche/Deutschen].|He is German.
-[Der Deutsche/Der Deutscher/Den Deutsche] spricht schnell.|The German man speaks fast.
-Ich kenne einen [Bekannten/Bekannte/Bekannter] in Wien.|I know an acquaintance in Vienna.
-Das ist das Buch einer [Bekannten/Bekannte/Bekannter].|That is the book of a (female) acquaintance.`, {
-  formula: 'etwas/nichts/viel + Adj-es (capital!)   |   der/ein + Bekannt-e/-er/-en',
-  hook: 'Capital letter because it acts as a noun — but the ending behaves 100% like an adjective!',
-  trap: 'Notice: *alles Gute* (weak -e after *alles*), vs *etwas Gutes / nichts Neues* (strong -es).',
-  tag: 'adj',
-});
-P('c19', 'cases', 'A2', 'Mir ist kalt, Mir tut der Kopf weh', 'Dative of sensation and body parts',
-  'To say how you feel physically or what hurts, German puts the **person in dative** (*mir, dir, ihm, ihr*), NOT nominative! *Mir ist kalt* = "To me it is cold".', `
-[Mir/Ich/Mich] ist kalt.|I am cold.|Mir ist kalt = I feel cold (Ich bin kalt = I am an unfriendly person!)
-[Ist dir/Bist du/Ist dich] warm genug?|Are you warm enough?
-[Ihm/Er/Ihn] ist plötzlich schwindelig.|He suddenly feels dizzy.
-[Mir/Ich/Mich] tut der Rücken weh.|My back hurts.|weh tun puts the owner in dative
-[Ihr/Sie/Ihnen] tut der Kopf weh.|Her head hurts.
-[Mir/Mich/Ich] ist schlecht.|I feel sick (nauseous).
-Tut [dir/dich/du] das Knie weh?|Does your knee hurt?
-! Ich bin kalt.|Mir ist kalt.|Never say "Ich bin kalt" unless you mean you are emotionally cold!|I am cold.|Mich ist kalt./Ich habe kalt.`, {
-  formula: 'Mir/Dir/Ihm/Ihr + ist + kalt/warm/schlecht/schwindelig',
-  hook: 'Keep a body part owner in dative too: *Mir tut der Zahn weh* (never *Mein Zahn tut mir mich*).',
-  trap: 'Saying *Ich bin heiß/kalt* sounds funny in German — it describes your personality!',
-  tag: 'case',
-});
-
-/* ---------- Past ---------- */
-P('t1', 'past', 'A1', 'gemacht, gekauft, gearbeitet', 'Regular: ge- + stem + -t',
-  'Wrap the stem: *ge*mach*t*. Stems ending in t or d get *-et*: gearbeit*et*.', '', {
-  gen: 'weakpart',
-  formula: 'haben + … + ge-STEM-(e)t',
-  hook: 'Think of *ge- … -t* as a sandwich around the verb stem.',
-  trap: 'Stems ending in *-t, -d, -fn, -gn* need the cushion *-e-*: ge*arbeit*et*, ge*öffn*et*.',
-  tag: 'past',
-});
-P('t2', 'past', 'A2', 'verkauft, studiert, bezahlt', 'No ge- if the verb starts be-, ver-, er-, ent-, zer- or ends -ieren',
-  'Unstressed prefixes *be-, ge-, er-, ver-, ent-, zer-* and all *-ieren* verbs skip the ge-.', `
-verkaufen = verkauft / geverkauft / vergekauft / verkaufen|to sell
-machen = gemacht / macht / gemachen / gemachet|to make
-studieren = studiert / gestudiert / studieren / gestudieren|to study
-bezahlen = bezahlt / gebezahlt / begezahlt / bezahlen|to pay
-besuchen = besucht / gebesucht / begesucht / besuchen|to visit
-erklären = erklärt / geerklärt / ergeklärt / erklären|to explain
-erzählen = erzählt / geerzählt / ergezählt / erzählen|to tell
-entschuldigen = entschuldigt / geentschuldigt / entgeschuldigt / entschuldigen|to excuse
-telefonieren = telefoniert / getelefoniert / telefonieren / getelefonieren|to phone
-reparieren = repariert / gerepariert / reparieren / gereparieren|to repair
-passieren = passiert / gepassiert / passieren / gepassieren|to happen
-lernen = gelernt / lernt / gelernen / gelernet|to learn
-kochen = gekocht / kocht / gekochen / gekochet|to cook
-verstehen = verstanden / geverstanden / vergestanden / versteht|to understand
-bekommen = bekommen / gebekommen / begekommen / bekommt|to get
-vergessen = vergessen / gevergessen / vergegessen / vergesst|to forget
-zerstören = zerstört / gezerstört / zergestört / zerstören|to destroy`, {
-  ask: 'Past participle',
-  formula: 'be-/ge-/er-/ver-/ent-/zer-/emp-  OR  -ieren  →  NO ge-!',
-  hook: 'Chant the banned prefixes: **be-ge-er-ver-ent-zer-emp** and **-ieren**!',
-  trap: 'Forgetting and saying *gebezahlt or *gestudiert is one of the easiest habits to fix.',
-  tag: 'past',
-});
-P('t3', 'past', 'A2', 'aufgemacht, angerufen', 'Separable verbs trap the ge- in the middle',
-  'prefix + *ge* + rest: auf*ge*macht, an*ge*rufen.', `
-aufmachen = auf*ge*macht / geaufmacht / aufmacht / aufgemachen|to open
-anrufen = an*ge*rufen / geanrufen / angeruft / anrufen|to call
-einkaufen = ein*ge*kauft / geeinkauft / einkauft / eingekaufen|to shop
-aufstehen = auf*ge*standen / geaufstanden / aufgesteht / aufstanden|to get up
-ankommen = an*ge*kommen / geankommen / angekommt / ankommen|to arrive
-mitnehmen = mit*ge*nommen / gemitnommen / mitgenehmt / mitnommen|to take along
-fernsehen = fern*ge*sehen / gefernsehen / ferngeseht / fernsehen|to watch TV
-zumachen = zu*ge*macht / gezumacht / zumacht / zugemachen|to close
-ausgehen = aus*ge*gangen / geausgangen / ausgegeht / ausgangen|to go out
-abholen = ab*ge*holt / geabholt / abholt / abgeholen|to pick up
-anfangen = an*ge*fangen / geanfangen / angefangt / anfangen|to begin
-zurückkommen = zurück*ge*kommen / gezurückkommen / zurückgekommt / zurückkommen|to come back`, {
-  ask: 'Past participle',
-  formula: 'PREFIX + ge + STEM + -t/-en',
-  hook: 'The *ge-* simply hops right into the crack where the prefix snaps off.',
-  trap: 'If the main verb is strong, keep its strong participle inside: an*gerufen*, auf*gestanden*.',
-  tag: 'past',
-});
-P('t4', 'past', 'A2', 'ist gefahren, hat gegessen', 'sein for moving or changing, haben for the rest',
-  'Going from A to B (gehen, fahren, fliegen) or changing state (aufwachen, sterben, werden) uses *sein*. So do sein, bleiben and passieren. Everything else uses *haben*.', `
-Ich [bin/habe] nach Hause gegangen.|I went home.
-Er [hat/ist] einen Apfel gegessen.|He ate an apple.
-Wir [sind/haben] nach Italien gefahren.|We drove to Italy.
-Sie [hat/ist] viel gearbeitet.|She worked a lot.
-Das Flugzeug [ist/hat] gelandet.|The plane has landed.
-Ich [habe/bin] gut geschlafen.|I slept well.
-Ich [bin/habe] eingeschlafen.|I fell asleep.
-Was [ist/hat] passiert?|What happened?
-Wir [sind/haben] zu Hause geblieben.|We stayed at home.
-Er [ist/hat] Arzt geworden.|He became a doctor.
-Ich [habe/bin] einen Film gesehen.|I watched a film.
-Du [bist/hast] spät aufgestanden.|You got up late.
-Der Mann [ist/hat] gestorben.|The man died.
-Sie [hat/ist] ein Buch gelesen.|She read a book.
-Wir [haben/sind] viel gelacht.|We laughed a lot.
-Ich [bin/habe] nie in Wien gewesen.|I have never been to Vienna.
-Die Kinder [sind/haben] schnell gelaufen.|The children ran fast.
-Er [hat/ist] seinen Schlüssel verloren.|He lost his key.`, {
-  formula: 'sein: movement A→B, state change, sein/bleiben/passieren  |  haben: the rest',
-  hook: 'Notice the subtle pair: *Ich habe geschlafen* (sleeping) vs *Ich bin eingeschlafen* (fell asleep = state change!).',
-  trap: 'Don’t forget *bleiben* (stay) uses *sein* even though you aren’t moving!',
-  tag: 'past',
-});
-const family = (id, teaser, title, rule, cls, formula, hook) => P(id, 'past', 'A2', teaser, title, rule, '', {
-  gen: 'ablaut', cls, formula, hook, trap: 'Don’t add regular -te/-t endings to strong family verbs!', tag: 'past',
-});
-family('s1', 'schreiben, schrieb, geschrieben', 'Family ei, ie, ie (and ei, i, i)', 'An *ei* verb moves to *ie, ie* or short *i, i*: schreiben, schr*ie*b, geschr*ie*ben; beißen, b*i*ss, geb*i*ssen. A hard sound after the vowel (f, t, ss) usually gives the short version.', ['1a', '1b'], 'ei → ie → ie   |   ei → i → i', 'Soft ending (b, g, n, h): long ie. Hard ending (f, t, ss, ch): short i.');
-family('s2', 'fliegen, flog, geflogen', 'Family ie, o, o', '*ie* turns to *o* and stays there: fliegen, fl*o*g, gefl*o*gen. lügen and betrügen join in.', ['2'], 'ie / ü → o → o', 'Once it flips to o in the past, it stays o in the participle!');
-family('s3', 'singen, sang, gesungen', 'Family i, a, u (and i, a, o)', 'Exactly sing, sang, sung. Before n + another consonant it is *i, a, u*. Before a double nn or mm it ends in *o*: beginnen, beg*a*nn, beg*o*nnen.', ['3a', '3b'], 'i → a → u  (or i → a → o before nn/mm)', 'English has the exact same family: sing/sang/sung, drink/drank/drunk, swim/swam/swum!');
-family('s4', 'sprechen, sprach, gesprochen', 'Family e, a, o', 'speak, spoke, spoken: *e, a, o*. l, m, r or ch next to the vowel is the hint. These also change e to i in the present: er spr*i*cht.', ['4'], 'e → a → o  (present er: i)', 'Notice English break/broke/broken, steal/stole/stolen.');
-family('s5', 'geben, gab, gegeben', 'Family e, a, e', '*a* in the simple past, then back to the original *e*: geben, g*a*b, geg*e*ben.', ['5'], 'e → a → e', 'Participle bounces right back to the infinitive e: *gegeben, gesehen, gelesen*.');
-family('s6', 'fahren, fuhr, gefahren', 'Families a, u, a and a, ie, a', 'The participle goes back to the infinitive vowel. The middle is *u* (fahren, f*u*hr) or *ie* (schlafen, schl*ie*f).', ['6', '7'], 'a → u → a   |   a → ie → a', 'In present er/du these take an umlaut: fährt, schläft, läuft!');
-P('t5', 'past', 'B1', 'brachte, dachte, kannte', 'Mixed verbs: vowel change plus -te',
-  'A vowel change like a strong verb and *-te / -t* like a regular one. bring, brought and think, thought do the same thing in English.', `
-bringen (ich …) = br*a*ch*te* / brang / bringte / brach|I brought
-denken (ich …) = d*a*ch*te* / denkte / dank / dach|I thought
-kennen (ich …) = k*a*nn*te* / kennte / kann / konnte|I knew (someone)
-nennen (ich …) = n*a*nn*te* / nennte / nann / nonnte|I named
-brennen (es …) = br*a*nn*te* / brennte / brann / bronnte|it burned
-rennen (ich …) = r*a*nn*te* / rennte / rann / ronnte|I ran
-wissen (ich …) = w*u*ss*te* / wisste / wasste / wies|I knew (a fact)
-bringen (ich habe …) = gebr*a*ch*t* / gebrungen / gebringt / gebrachen|I have brought
-denken (ich habe …) = ged*a*ch*t* / gedenkt / gedanken / gedachen|I have thought
-kennen (ich habe …) = gek*a*nn*t* / gekennt / gekannen / gekonnt|I have known (someone)
-wissen (ich habe …) = gew*u*ss*t* / gewisst / gewissen / gewussen|I have known (a fact)
-rennen (ich bin …) = ger*a*nn*t* / gerennt / gerannen / geronnen|I have run`, {
-  ask: 'Past form',
-  formula: 'Strong vowel change + weak -te / ge-…-t',
-  hook: 'Direct English cousins: bring/brought = bringen/brachte, think/thought = denken/dachte!',
-  trap: 'Don’t confuse *ich kannte* (knew a person) with *ich konnte* (could / was able to).',
-  tag: 'past',
-});
-P('t6', 'past', 'A2', 'war, hatte, konnte', 'Simple past: -te, and modals lose the umlaut',
-  'Regular verbs and modals add *-te*. Modals drop the umlaut: können, k*o*nnte. ich and er are always identical. In speech you mainly need war, hatte and the modals.', `
-Ich [war/wart/ware/bin] gestern krank.|I was ill yesterday.
-Wir [waren/war/wart/warst] im Kino.|We were at the cinema.
-Er [hatte/habte/hattet/hat] gestern keine Zeit.|He had no time yesterday.
-Ich [konnte/könnte/kannte/konntet] gestern nicht kommen.|I couldn't come yesterday.
-Er [musste/müsste/musst/mussten] gestern arbeiten.|He had to work yesterday.
-Sie [wollte/will/wolltet/wolltest] gestern anrufen, aber sie hatte keine Zeit.|She wanted to call yesterday but had no time.
-Als Kind [durfte/dürfte/darf/durftet] ich nicht fernsehen.|As a child I wasn't allowed to watch TV.
-Du [warst/war/wart/warest] gestern nicht da.|You weren't there yesterday.
-Er [machte/mache/machtet/gemacht] die Tür zu und ging.|He closed the door and left.
-Ich [wusste/wisste/weiß/wusstet] es damals nicht.|I didn't know it then.
-Es [gab/gebte/gibt/gabt] früher hier ein Café.|There used to be a café here.
-Ich [fragte/fragtet/gefragt/fragtest] ihn gestern.|I asked him yesterday.`, {
-  formula: 'ich = er  |  modals drop the umlaut (konnte, musste, durfte)',
-  hook: 'In conversation, use *Perfekt* for almost everything — except *war, hatte, gab, modals*, which stay simple past!',
-  trap: 'An umlaut turns past into "would": *konnte* (could) vs *könnte* (might/could politely).',
-  tag: 'past',
-});
-P('t7', 'past', 'B1', 'Nachdem ich gegessen hatte, ging ich', 'Pluperfect: the past before the past',
-  'Use *hatte* or *war* + participle for the earlier event in the past — especially after *nachdem* (after).', `
-Nachdem ich gegessen [hatte/habe/war], ging ich spazieren.|After I had eaten, I went for a walk.
-Als ich ankam, [war/ist/hatte] der Zug schon abgefahren.|When I arrived, the train had already departed.
-Er sagte, er [hatte/hat/war] den Schlüssel verloren.|He said he had lost the key.
-Sie [war/hatte/ist] schon eingeschlafen, als ich anrief.|She had already fallen asleep when I called.
-Nachdem wir den Film gesehen [hatten/haben/waren], gingen wir essen.|After we had seen the film, we went to eat.
-Ich wusste nicht, dass er schon gegangen [war/hatte/ist].|I didn't know that he had already left.
-> Nachdem er die_Hausaufgaben gemacht hatte, spielte er Fußball.|After he had done his homework, he played football.`, {
-  formula: 'hatte / war (slot 2) + … + participle (END)',
-  hook: 'Same helper rules as Perfekt (movement/change = *war*, rest = *hatte*), just shifted back one tense.',
-  trap: 'After *nachdem*, always step back one tense from the main clause!',
-  tag: 'past',
-});
-P('t8', 'past', 'B2', 'Ich habe nicht kommen können', 'Past modals & double infinitive at the end',
-  'With a modal + another verb in Perfekt or Konjunktiv II, both verbs sit as infinitives at the end (*… kommen können*). In a *weil/dass* clause, *hat/hätte* jumps BEFORE the double infinitive!', `
-Ich habe gestern nicht kommen [können/gekonnt/könnt].|I couldn't come yesterday.
-Er hat lange warten [müssen/gemusst/müsst].|He had to wait a long time.
-Wir haben das Auto nicht reparieren [lassen/gelassen/lasst].|We couldn't have the car repaired.
-Er hätte das wissen [müssen/gemusst/wusste].|He should have known that.
-Sie sagte, dass sie nicht [hat kommen können/kommen können hat/gekonnt hat kommen].|She said that she wasn't able to come.|In a sub-clause, hat jumps in front of the double infinitive!
-Ich glaube, dass er es [hätte schaffen können/schaffen können hätte/gekonnt hätte].|I think he could have managed it.`, {
-  formula: 'hat/hätte + … + Infinitiv + Modal-Infinitiv (no ge-!)',
-  hook: 'In conversation, simple past (*Ich konnte nicht kommen*) is shorter and more natural — you mainly hear the double infinitive in *hätte … müssen/können*!',
-  trap: 'Never use *gekonnt/gemusst* when another infinitive is sitting next to it!',
-  tag: 'past',
-});
-P('t9', 'past', 'A2', 'ging, stand, kam, tat', 'Lone-wolf strong verbs (everyday essentials)',
-  'A small VIP group doesn’t fit the standard vowel families, yet you use them every hour: *gehen, stehen, kommen, tun, liegen, sitzen, rufen, heißen*.', '', {
-  gen: 'strongX',
-  formula: 'gehen → ging → gegangen  |  stehen → stand → gestanden  |  kommen → kam → gekommen',
-  hook: 'Learn these in a 3-beat rhythm: *tun–tat–getan, liegen–lag–gelegen, sitzen–saß–gesessen*.',
-  trap: 'Don’t mix up *legen* (lay, weak: gelegt) and *liegen* (lie, strong: gelegen)!',
-  tag: 'past',
-});
-P('t10', 'past', 'B2', 'das schlafende Kind, der geschriebene Brief', 'Participles as adjectives: -end (active) vs Partizip II (done)',
-  'Add *-d* to an infinitive (*schlafend*) for something **happening right now** (active). Use the past participle (*geschrieben*) for something **already completed** (passive). Then add normal adjective endings!', `
-Das [schlafende/geschlafene/schlafen] Kind ist süß.|The sleeping child is cute.|Partizip I (-end) = active, happening now
-Der [geschriebene/schreibende/schreiben] Brief liegt dort.|The written letter is lying there.|Partizip II = completed / passive
-Die [lachenden/gelachten/lachen] Schüler laufen heraus.|The laughing pupils run out.
-Das [gekochte/kochende/kochen] Wasser ist kalt geworden.|The boiled water has gone cold.
-Vorsicht vor dem [kochenden/gekochten/kochen] Wasser!|Careful with the boiling water!
-Die [geöffnete/öffnende/öffnen] Tür zeigt den Garten.|The opened door shows the garden.
-Er hat ein [gebrauchtes/brauchendes/brauchen] Auto gekauft.|He bought a used car.`, {
-  formula: 'infinitive + -d + adj-ending (active)   |   Partizip II + adj-ending (done)',
-  hook: '*kochendes* Wasser = boiling right now; *gekochtes* Wasser = boiled earlier.',
-  trap: 'Remember to glue the normal adjective ending right after -d: das schlafend*e* Kind.',
-  tag: 'adj',
+P('pr17', 'present', 'A2', 'estoy comiendo, sigo esperando', 'estar + gerundio and continuous aspect helpers',
+  'Form the gerundio with *-ando* (*-ar*) and *-iendo* (*-er/-ir*; *-yendo* after a vowel like *leyendo, oyendo*). Spanish also pairs it with *andar, llevar, seguir, ir,* and *venir* for rich ongoing nuances — and *never* uses it for future plans.', `
+hablar → gerundio = hablando / habliendo / hablo|speaking
+comer → gerundio = comiendo / comando / comido|eating
+leer → gerundio = leyendo / leiendo / leido|reading
+dormir → gerundio = durmiendo / dormiendo / dormido|sleeping
+pedir → gerundio = pidiendo / pediendo / pedido|ordering / asking
+Ahora mismo [estoy comiendo/como a futuro/estoy comer] pozole.|Right now I am eating pozole.|Happening right this second.
+[Ando buscando/Estoy buscar] un apartamento nuevo.|I have been going around looking for a new apartment.|andar + gerundio = going about doing (very LatAm!).
+[Llevo estudiando/Estoy estudiando] español dos años.|I have been studying Spanish for two years.|llevar + time + gerundio = duration up to now.
+Todavía [sigo esperando/estoy seguir] el autobús.|I am still waiting for the bus.|seguir + gerundio = keep on doing.
+Poco a poco [voy aprendiendo/estoy aprender] más.|Little by little I am learning more.|ir + gerundio = gradual progress.
+Te [vengo diciendo/voy diciendo] eso hace días.|I have been telling you that for days.|venir + gerundio = ongoing up to the present.
+Mañana [voy a volar/estoy volando] a Panamá.|Tomorrow I am flying to Panama.|Future plans NEVER use estar + gerundio!
+¿Qué [estás haciendo/estás hacer]?|What are you doing?|Use regular -iendo: haciendo.
+Los chicos [están jugando/están juguendo] afuera.|The kids are playing outside.|jugar has no stem change in gerundio.
+El bebé [está durmiendo/está dormiendo] ahora.|The baby is sleeping right now.|o → u in -ir stem-changing gerundios (durmiendo, muriendo).
+! Mañana estoy saliendo para Lima.|Mañana salgo para Lima.|Spanish never uses estar + gerundio for future plans — use present or ir a.|Tomorrow I am leaving for Lima.|Mañana estoy salir para Lima./Mañana saliendo para Lima.
+! Estoy leiendo un libro muy bueno.|Estoy leyendo un libro muy bueno.|After a vowel, -iendo turns into -yendo (leyendo, oyendo, trayendo, cayendo).|I am reading a very good book.|Estoy leido un libro muy bueno./Estoy leyendo ayer.`, {
+  formula: '-ar → -ando  ·  -er/-ir → -iendo  ·  vowel + -iendo → -yendo  (estar / andar / llevar / seguir / ir / venir)',
+  hook: 'In Latin America, andar + gerundio sounds effortlessly natural: ¿Qué andas haciendo? (What have you been up to?) Ando trabajando mucho.',
+  trap: 'Never say Estoy viniendo mañana ("I am coming tomorrow"). Reserve estar + gerundio strictly for actions happening RIGHT NOW, and use simple present or ir a for the future.',
+  tag: 'verb',
 });
 
-/* ---------- Word Order ---------- */
-P('w1', 'order', 'A1', 'Heute gehe ich', 'The verb is always the second element',
-  'Anything can go first, but the *verb sits second*. If you start with a time or place, the subject hops behind the verb.', `
-> Heute gehe ich ins_Kino.|Today I am going to the cinema.
-> Morgen kommt mein_Bruder.|My brother is coming tomorrow.
-> Am_Montag arbeitet sie nicht.|She isn't working on Monday.
-> In_Berlin wohnen viele_Menschen.|Many people live in Berlin.
-> Jetzt trinke ich einen_Kaffee.|Now I am drinking a coffee.
-> Manchmal kocht er für_uns.|Sometimes he cooks for us.
-> Nächste_Woche fahren wir nach_Hamburg.|Next week we are going to Hamburg.
-> Das_Buch lese ich morgen.|I will read the book tomorrow.
-> Um_acht_Uhr beginnt der_Film.|The film starts at eight.
-> Hier kann man gut essen.|You can eat well here.
-> Vielleicht hat er recht.|Maybe he is right.
-> Im_Sommer schwimmen wir im_See.|In summer we swim in the lake.`, {
-  formula: '[ANY 1 ELEMENT]  +  [VERB]  +  [SUBJECT if moved]  +  …',
-  hook: 'Count **ideas (slots)**, NOT words: *Nächste Woche* is 2 words, but only 1 time slot!',
-  trap: 'Don’t carry over English *Heute ich gehe* — the verb NEVER slips to slot 3.',
-  tag: 'order',
+/* ---------- Pronouns ---------- */
+P('po1', 'pronouns', 'A1', 'lo veo, la compro, los tengo', 'Direct object pronouns (Latin American standard)',
+  'Replace the noun that *directly* receives the action with *me, te, lo, la, nos, los, las*. Latin America keeps the etymological split cleanly: *lo/los* for masculine (people AND things), *la/las* for feminine.', `
+¿Ves el carro? Sí, [lo/la/le] veo.|Do you see the car? Yes, I see it.|el carro = masculine singular (lo).
+¿Tienes la llave? Sí, [la/lo/le] tengo.|Do you have the key? Yes, I have it.|la llave = feminine singular (la).
+¿Invitas a Juan? Sí, [lo/le/la] invito.|Are you inviting Juan? Yes, I am inviting him.|LatAm uses lo for male direct objects (avoid Spain leísmo).
+¿Conoces a Sofía? Sí, [la/lo/le] conozco.|Do you know Sofía? Yes, I know her.|Direct object Sofía = la.
+¿Compras los boletos? Sí, [los/las/les] compro.|Are you buying the tickets? Yes, I am buying them.|Masculine plural = los.
+¿Hiciste las tareas? Sí, [las/los/les] hice.|Did you do the homework? Yes, I did it.|Feminine plural = las.
+Mi mamá [me/yo/mí] llama cada domingo.|My mom calls me every Sunday.|Direct object "me" = me.
+¿[Te/Tú/Ti] ayudo con las maletas?|Should I help you with the bags?|Direct object "you" = te.
+El profesor [nos/nosotros] escucha con atención.|The teacher listens to us closely.|Direct object "us" = nos.
+> ¿El libro? Yo lo_compré ayer.|The book? I bought it yesterday.|Lo compré ayer.
+> A tus primos los_vimos en el_centro.|We saw your cousins downtown.|Vimos a tus primos en el centro.
+! ¿Dónde está mi mochila? No lo encuentro.|¿Dónde está mi mochila? No la encuentro.|Mochila is feminine, so its pronoun must be la.|Where is my backpack? I cannot find it.|No le encuentro./No los encuentro.
+! A Carlos le veo en el parque.|A Carlos lo veo en el parque.|Standard Latin American Spanish uses lo (not le) for male direct objects.|I see Carlos in the park.|A Carlos la veo en el parque./A Carlos los veo en el parque.
+No [los/les] entiendo cuando hablan muy rápido.|I do not understand them when they speak fast.|In LatAm, masculine plural direct object is los.`, {
+  formula: 'me, te, lo, la, nos, los, las  (placed BEFORE the conjugated verb)',
+  hook: 'Direct object pronouns match their articles: el → lo, la → la, los → los, las → las.',
+  trap: 'Unlike central Spain (leísmo: le veo a Juan), standard Latin American Spanish uses lo/los for male direct objects: lo veo, los llamo.',
+  tag: 'pronoun',
 });
-P('w2', 'order', 'A1', 'Ich muss … arbeiten', 'Two verbs make a bracket: one second, one last',
-  'The conjugated verb stays second. The infinitive or participle goes to the *very end*, and everything else sits between them.', `
-> Ich muss heute lange arbeiten.|I have to work late today.
-> Wir wollen am_Samstag tanzen.|We want to dance on Saturday.
-> Kannst du mir bitte helfen?|Can you please help me?|Kannst du bitte mir helfen?
-> Ich habe gestern Pizza gegessen.|I ate pizza yesterday.
-> Er ist nach_Hause gegangen.|He went home.
-> Wir haben den_Film schon gesehen.|We have already seen the film.|Wir haben schon den_Film gesehen.
-> Sie möchte ein_neues_Auto kaufen.|She would like to buy a new car.
-> Hast du gut geschlafen?|Did you sleep well?
-> Man darf hier nicht rauchen.|You may not smoke here.
-> Ich werde dich morgen anrufen.|I will call you tomorrow.
-> Er hat seine_Schlüssel verloren.|He has lost his keys.
-> Gestern konnte ich nicht schlafen.|I couldn't sleep yesterday.`, {
-  formula: '[Slot 1]  [VERB 1]  +  [… middle …]  +  [VERB 2 (END)].',
-  hook: 'Imagine bookends holding the whole sentence tight: *Ich [habe] gestern viel Pizza [gegessen].*',
-  trap: 'Don’t follow English *Ich habe gegessen Pizza* — kick the participle all the way to the period!',
-  tag: 'order',
+P('po2', 'pronouns', 'A2', 'le di el libro a Ana', 'Indirect object pronouns and redundant le/les',
+  'Indirect pronouns (*me, te, le, nos, les*) answer "to whom" or "for whom". Notice two rules: *le/les* ignores gender, and Spanish *requires* a redundant *le/les* even when you already name the recipient (*Le di el libro a Ana*).', `
+[Le/Lo] di el libro a Ana.|I gave the book to Ana.|Mandatory redundant le even with a Ana!
+[Les/Los] escribí un correo a mis padres.|I wrote an email to my parents.|Plural recipient a mis padres requires les.
+¿[Me/Yo] pasas la sal, por favor?|Could you pass me the salt, please?|to me = me.
+[Te/Tu] traje un regalo de Oaxaca.|I brought you a gift from Oaxaca.|for you = te.
+La médica [nos/nosotros] explicó el plan.|The doctor explained the plan to us.|to us = nos.
+Nunca [le/la] digo mentiras a mi mamá.|I never tell lies to my mom.|le has NO gender difference (him, her, usted).
+[Les/Los] pregunté la hora a unos señores.|I asked some gentlemen the time.|Plural indirect = les.
+¿Qué [le/lo] regalaste a tu papá?|What did you gift your dad?|to him = le.
+Ella [me/a mí] mandó una foto.|She sent me a photo.|Use me before the verb.
+> Le mandé flores a_mi_abuela.|I sent flowers to my grandma.|A mi abuela le mandé flores.
+> Les compramos dulces a_los_niños.|We bought candy for the kids.|A los niños les compramos dulces.
+! Di el libro a Ana.|Le di el libro a Ana.|Spanish requires the redundant le whenever there is an indirect recipient.|I gave the book to Ana.|Lo di el libro a Ana./Di le el libro a Ana.
+! Lo presté mi carro a Carlos.|Le presté mi carro a Carlos.|Carlos receives the car indirectly, so use le (never lo).|I lent my car to Carlos.|La presté mi carro a Carlos./Les presté mi carro a Carlos.
+A usted [le/lo] queda muy bien ese saco.|That jacket looks really good on you (formal).|usted takes le as indirect object.`, {
+  formula: 'me, te, le, nos, les  +  conjugated verb  (+ a + recipient)',
+  hook: 'Indirect le/les is gender-blind — to him, to her, and to usted are ALL le. And whenever "a + person" appears, double it with le or les!',
+  trap: 'Leaving out le in Le di el libro a Ana sounds noticeably incomplete in Spanish — always keep the redundant le/les.',
+  tag: 'pronoun',
 });
-P('w3', 'order', 'A2', 'weil ich müde bin', 'weil, dass, wenn, ob, obwohl send the verb to the end',
-  'After *weil, dass, wenn, ob, obwohl, damit, bevor, als* the conjugated verb goes last.', `
-> Ich bleibe zu_Hause, weil ich müde bin.|I am staying home because I am tired.
-> Er sagt, dass er keine_Zeit hat.|He says that he has no time.
-> Ich weiß nicht, ob sie kommt.|I don't know whether she is coming.
-> Ich komme, wenn ich fertig bin.|I'll come when I am finished.
-> Sie lernt Deutsch, weil sie in_Berlin wohnt.|She is learning German because she lives in Berlin.
-> Ich glaube, dass du recht hast.|I think that you are right.
-> Er arbeitet, obwohl er krank ist.|He is working although he is ill.
-> Weißt du, wo der_Bahnhof ist?|Do you know where the station is?
-> Ich hoffe, dass du kommen kannst.|I hope that you can come.
-> Ruf mich an, bevor du gehst.|Call me before you go.`, {
-  formula: '…, weil / dass / wenn / ob / obwohl  +  Subject … [VERB-END].',
-  hook: 'A comma + subordinator kicks the conjugated verb straight to the period.',
-  trap: 'With two verbs, the conjugated one goes VERY last: …, dass du kommen *kannst*.',
-  tag: 'order',
+P('po3', 'pronouns', 'A2', 'se lo di, se la mandé', 'Double object pronouns: why le lo becomes se lo',
+  'Always put the *indirect* pronoun first (*who*) and the *direct* pronoun second (*what*): **I-D**. Whenever *le* or *les* bumps into *lo, la, los,* or *las*, it morphs into *se* so you never trip over "le lo".', `
+I give it (el libro) to her = se lo doy / le lo doy / lo se doy|I give it to her
+She sends them (las fotos) to him = se las manda / le las manda / la se manda|She sends them to him
+I tell it (la verdad) to them = se la digo / les la digo / se lo digo|I tell it to them
+We bring it (el café) to you = te lo traemos / lo te traemos / se lo traemos|We bring it to you
+He buys them (los boletos) for me = me los compra / los me compra / se los compra|He buys them for me
+¿Me prestas tu pluma? Sí, [te la/la te/se la] presto.|Will you lend me your pen? Yes, I lend it to you.
+¿Le dijiste la noticia a Luis? Sí, [se la/le la/se lo] dije.|Did you tell Luis the news? Yes, I told it to him.
+¿Les enviaste los archivos? Sí, [se los/les los/se las] envié.|Did you send them the files? Yes, I sent them to them.
+¿Me traes el pan? Sí, [te lo/me lo/se lo] traigo ahora.|Are you bringing me the bread? Yes, I am bringing it to you right now.|Only le/les change to se — me, te, and nos stay the same.
+A Marta, [se lo/le lo] explico mañana.|To Marta, I will explain it to her tomorrow.|Clarify ambiguous se with a Marta / a ellos / a usted.
+No [se los/les los] prestes a nadie.|Do not lend them to anyone.|le/les → se even inside negative commands.
+> Mañana se_lo devuelvo a_tu_hermano.|Tomorrow I will return it to your brother.|Se lo devuelvo a tu hermano mañana.
+! Le lo compré para su cumpleaños.|Se lo compré para su cumpleaños.|le/les before lo/la/los/las is forbidden — change le to se.|I bought it for him/her for his/her birthday.|Les lo compré para su cumpleaños./Lo le compré para su cumpleaños.
+! Lo me diste ayer.|Me lo diste ayer.|Indirect (person: me) ALWAYS comes before direct (thing: lo).|You gave it to me yesterday.|Me le diste ayer./Se lo diste ayer.`, {
+  formula: 'ID order: (me / te / se / nos)  +  (lo / la / los / las)  ·  le/les → se',
+  hook: 'Two rules: People first, Things second (me lo, te la, nos los). And whenever two L-words collide (le lo, les la), turn the first L into S: se lo, se la!',
+  trap: 'Since se can mean to him, to her, to usted, or to them, add a ella / a ellos / a usted at the end whenever context leaves it ambiguous.',
+  tag: 'pronoun',
 });
-P('w4', 'order', 'B1', 'Wenn es regnet, bleibe ich', 'A clause in front counts as the first element: verb, comma, verb',
-  'The whole first clause fills slot one, so the main verb comes straight after the comma: … *regnet, bleibe* ich.', `
-> Wenn es regnet, bleibe ich zu_Hause.|If it rains, I stay at home.
-> Weil er krank ist, kommt er nicht.|Because he is ill, he isn't coming.
-> Als ich klein war, wohnten wir in_Köln.|When I was little, we lived in Cologne.
-> Wenn du willst, können wir gehen.|If you want, we can go.
-> Obwohl es kalt ist, trägt er keine_Jacke.|Although it is cold, he isn't wearing a jacket.
-> Bevor ich schlafe, lese ich ein_Buch.|Before I sleep, I read a book.
-> Dass du hier bist, freut mich.|I am glad that you are here.
-> Wenn ich Zeit habe, rufe ich dich an.|If I have time, I will call you.
-> Während sie kocht, hört sie Musik.|While she cooks, she listens to music.
-> Nachdem wir gegessen hatten, gingen wir spazieren.|After we had eaten, we went for a walk.`, {
-  formula: '[Clause 1 … VERB 1],  [VERB 2]  [Subject]  …',
-  hook: 'The legendary German **Verb-Comma-Verb** kiss: *regnet, bleibe*!',
-  trap: 'Never say ~~Wenn es regnet, ich bleibe~~ — the main verb MUST touch the comma.',
-  tag: 'order',
+P('po4', 'pronouns', 'A2', 'lo voy a ver / voy a verlo', 'Pronoun placement and written accent marks',
+  'Put object pronouns *before* a conjugated verb, *OR* glue them to the end of an *infinitive, gerundio,* or *affirmative command*. Negative commands *always* keep pronouns in front. When attaching adds syllables, add a tilde to protect the original stress!', `
+¿Vas a comprar el pan? Sí, [lo voy a comprar/voy a lo comprar].|Yes, I am going to buy it.|Or attached: voy a comprarlo.
+Voy a [verlo/lo ver] mañana.|I am going to see him tomorrow.|Attached to infinitive is valid and natural.
+Estoy [buscándolo/buscandolo] por toda la casa.|I am looking for it all over the house.|Original stress bus-CAN-do needs a tilde when -lo is added!
+No [me digas/digasme/dime no] eso.|Do not tell me that.|Negative commands MUST place pronouns before the verb.
+¡[Dímelo/Dimelo/Me lo di]!|Tell it to me!|Affirmative command + 2 pronouns = mandatory tilde on DÍ-me-lo.
+Quiero [decírtelo/decirtelo] en persona.|I want to tell it to you in person.|Infinitive + 2 pronouns needs tilde on -cír-.
+Ella está [leyéndolas/leyendolas] ahora.|She is reading them right now.|Original stress le-YEN-do keeps its tilde: leyéndolas.
+No [lo compres/cómpralo no] todavía.|Do not buy it yet.|Negative command: before the verb.
+¡[Explícamelo/Explicamelo], por favor!|Explain it to me, please!|Stress stays on plí → tilde required.
+Te [estoy llamando/estoy te llamando] ahora.|I am calling you right now.|Never wedge a pronoun BETWEEN estar and the gerundio!
+> Quiero darte un_abrazo hoy.|I want to give you a hug today.|Te quiero dar un abrazo hoy.
+! No compra lo ahora.|No lo compres ahora.|Negative commands place the pronoun in front and use subjunctive.|Do not buy it right now.|No cómpralo ahora./Cómpralo no ahora.
+! Voy a lo hacer mañana.|Voy a hacerlo mañana.|Never put a pronoun directly before an infinitive.|I am going to do it tomorrow.|Voy a hacer lo mañana./Voy hacerlo mañana.
+! ¡Mandamelo hoy!|¡Mándamelo hoy!|Attaching two pronouns creates an esdrújula (stress on 3rd-from-last) which always takes a tilde.|Send it to me today!|¡Mandameló hoy!/¡Me lo manda hoy!`, {
+  formula: 'BEFORE conjugated verb & negative commands  ·  ATTACHED to infinitive, gerundio, affirmative command',
+  hook: 'Pronouns love the two ends of a verb sandwich (lo voy a comprar OR voy a comprarlo) — never squeeze them into the middle!',
+  trap: 'Adding pronouns shifts the syllable count from the end, so mark the original stressed vowel with a tilde: buscando → buscándolo, dime → dímelo, explicar → explicármelo.',
+  tag: 'pronoun',
 });
-P('w5', 'order', 'A1', 'Wo wohnst du?', 'Question word, verb, subject',
-  'With a question word: *W-word, verb, subject*. Yes/no questions start with the verb.', `
-> Wo wohnst du?|Where do you live?
-> Was machst du heute?|What are you doing today?
-> Kommst du morgen mit?|Are you coming along tomorrow?
-> Wie heißt deine_Schwester?|What is your sister called?
-> Wann fährt der_Zug ab?|When does the train leave?
-> Warum lernst du Deutsch?|Why are you learning German?
-> Haben Sie ein_Zimmer frei?|Do you have a room free?
-> Woher kommen Sie?|Where do you come from?
-[Wo/Wohin/Woher] wohnst du?|Where do you live?
-[Wohin/Wo/Woher] gehst du?|Where are you going (to)?
-[Woher/Wo/Wohin] kommst du? Aus Wien.|Where do you come from? Vienna.
-[Wer/Wen/Wem] ist das?|Who is that?
-[Wen/Wer/Wem] liebst du?|Who do you love?
-[Wem/Wen/Wer] hilfst du?|Who are you helping?
-[Wie viel/Wie viele/Wie lange] kostet das?|How much is that?
-[Wie viele/Wie viel/Wie oft] Kinder haben Sie?|How many children do you have?
-[Welches/Welche/Welcher] Buch liest du?|Which book are you reading?`, {
-  formula: 'W-word + VERB + Subject?   |   Yes/No: VERB + Subject?',
-  hook: 'Notice **wo / wohin / woher**: where (at) / where to / where from!',
-  trap: 'German has no "do you" helper — just put the verb directly first (*Kommst du?*).',
-  tag: 'order',
+P('po5', 'pronouns', 'A1', 'me llamo, me levanto, me voy', 'Reflexive verbs (daily routines and meaning shifts)',
+  'Reflexive verbs carry *-se* on the infinitive and match the subject with *me, te, se, nos, se*. Many describe daily routines (*ducharse, levantarse*), while others *change meaning* when reflexive (*ir* = go vs *irse* = leave; *dormir* = sleep vs *dormirse* = fall asleep).', `
+Yo [me llamo/llamo me/te llamo] Sofía.|My name is Sofía.|Literally: I call myself Sofía.
+¿A qué hora [te levantas/levantas te] los lunes?|What time do you get up on Mondays?|levantarse = get oneself up.
+Ella [se ducha/ducha se] con agua fría.|She showers with cold water.|ducharse = take a shower.
+Los niños [se acuestan/acuestan se] a las nueve.|The kids go to bed at nine.|acostarse also shifts o → ue.
+Nosotros [nos despertamos/se despertamos] temprano.|We wake up early.|despertarse also shifts e → ie.
+Ya es tarde, [me voy/voy me] a casa.|It is late, I am heading off (leaving) to home.|irse = to leave / take off.
+[Ponte/Pon te] el suéter; hace frío.|Put on your sweater; it is cold.|Do NOT say mi suéter with reflexives — use el/la!
+Me [quito/quitar] los zapatos al entrar.|I take off my shoes when entering.|Use los zapatos, not mis zapatos.
+Siempre [me duermo/duermo] en el avión.|I always fall asleep on the plane.|dormirse = fall asleep (vs dormir = sleep).
+¿[Te diste cuenta/Diste cuenta] del error?|Did you notice the mistake?|darse cuenta de = realize / notice.
+Él siempre [se queja/queja] del tráfico.|He always complains about traffic.|quejarse de = complain about.
+Necesito [ducharme/me duchar] antes de salir.|I need to shower before going out.|Pronoun matches yo: -me!
+! Me lavo mis manos antes de comer.|Me lavo las manos antes de comer.|With body parts and clothes, reflexives use el/la/los/las instead of mi/tu/su.|I wash my hands before eating.|Lavo mis manos antes de comer./Me lavo sus manos antes de comer.
+> Nosotros nos_vemos mañana temprano.|We will see each other early tomorrow.|Mañana temprano nos vemos.`, {
+  formula: 'yo me · tú te · él/ella/usted se · nosotros nos · ellos/ustedes se',
+  hook: 'Spot the meaning boost: ir = go to vs irse = leave; dormir = sleep vs dormirse = fall asleep; poner = put vs ponerse = put on clothes or become.',
+  trap: 'Never double up with possessives on body parts or clothing: say me cepillo los dientes and se pone la chaqueta, NOT mis dientes or su chaqueta.',
+  tag: 'pronoun',
 });
-P('w6', 'order', 'A2', 'morgen mit dem Bus nach Köln', 'Time, manner, place',
-  'English goes place then time. German goes *when, how, where*: morgen, mit dem Bus, nach Köln.', `
-> Ich fahre morgen mit_dem_Bus nach_Köln.|I am going to Cologne by bus tomorrow.
-> Wir gehen heute zusammen ins_Kino.|We are going to the cinema together today.
-> Er fährt jeden_Tag mit_dem_Rad zur_Arbeit.|He cycles to work every day.
-> Sie fliegt im_Juli allein nach_Spanien.|She is flying to Spain alone in July.
-> Ich bin gestern schnell nach_Hause gelaufen.|I ran home quickly yesterday.
-> Wir waren letztes_Jahr mit_Freunden in_Wien.|We were in Vienna with friends last year.
-> Er geht am_Abend gern in_den_Park.|He likes going to the park in the evening.
-> Ich treffe dich um_acht vor_dem_Kino.|I will meet you outside the cinema at eight.`, {
-  formula: 'Te-Ka-Mo-Lo:  Time (when)  →  Cause (why)  →  Manner (how)  →  Place (where)',
-  hook: 'Opposite of English! Put the clock/day FIRST and the destination LAST.',
-  trap: 'Don’t forget *nach Hause* goes near the very end before any final verb.',
-  tag: 'order',
+P('po6', 'pronouns', 'A2', 'nos vemos, se abrazaron', 'Reciprocal se and nos (each other)',
+  'When two or more people do something *to each other*, Spanish simply uses the plural reflexive pronouns *nos* or *se*. Add *el uno al otro*, *entre sí*, or *mutuamente* whenever you need to distinguish "each other" from "themselves".', `
+¡[Nos vemos/Se vemos] el lunes!|See you on Monday!|Literally: we see each other Monday.
+Ellos [se quieren/los quieren] muchísimo.|They love each other very much.|Reciprocal se = each other.
+¿Cuándo [se conocieron/conocieron] ustedes?|When did you two meet (each other)?|conocer + se = meet each other.
+Al llegar, [se abrazaron/abrazaron se] fuerte.|Upon arriving, they hugged each other tightly.|Reciprocal action in the preterite.
+Nosotros [nos entendemos/nos entiende] sin hablar.|We understand each other without speaking.|Mutual understanding uses nos.
+Mis vecinos nunca [se saludan/saludan].|My neighbors never greet each other.|Plural subject + se.
+Nos [escribimos/escriben] todas las semanas.|We write to each other every week.|Reciprocal indirect action.
+Ustedes [se parecen/se parece] mucho.|You two look a lot alike (resemble each other).|parecerse = resemble each other.
+Los perros [se miran/se mira] en el espejo.|The dogs look at themselves in the mirror.|Context shows reflexive vs reciprocal; add mutuamente if unclear.
+Ellos [se ayudan/ayudan] mutuamente en el proyecto.|They help each other on the project.|mutuamente removes all doubt.
+> Mis papás se_conocieron en Medellín.|My parents met in Medellín.|En Medellín se conocieron mis papás.
+> Nosotros nos_llamamos todos los_días.|We call each other every day.|Todos los días nos llamamos.
+! Ellos miran a ellos cuando hablan.|Ellos se miran cuando hablan.|Use reciprocal se to say "each other".|They look at each other when they speak.|Ellos se mira cuando hablan./Ellos les miran cuando hablan.
+¿Todavía [se hablan/hablan] después de la pelea?|Do they still talk to each other after the fight?|hablarse = speak to each other.`, {
+  formula: 'nos + verb (we… each other)  ·  se + verb (they / you all… each other)',
+  hook: 'You already know a reciprocal verb from day one: ¡Nos vemos! literally says "We see each other!"',
+  trap: 'In ambiguous cases like se miran ("they look at themselves" vs "each other"), tack on mutuamente or el uno al otro to clarify.',
+  tag: 'pronoun',
 });
-P('w7', 'order', 'A2', 'nicht, kein', 'kein for nouns without the, nicht for everything else',
-  '*kein* replaces ein or nothing. *nicht* handles the rest: it goes before the adjective, place or manner it denies, and at the end when it denies the whole sentence.', `
-Ich habe [kein/nicht/keinen] Auto.|I don't have a car.
-Ich habe [keinen/nicht/kein] Hunger.|I'm not hungry.
-Das ist [nicht/kein/keine] gut.|That is not good.
-Ich kenne den Mann [nicht/kein/keinen].|I don't know the man.
-Wir haben [keine/nicht/kein] Zeit.|We have no time.
-Er kommt heute [nicht/kein/nein].|He isn't coming today.
-Ich trinke [keinen/nicht/keine] Kaffee.|I don't drink coffee.
-Das ist [nicht/kein/keines] mein Auto.|That is not my car.
-> Ich komme heute nicht.|I am not coming today.
-> Das_Wetter ist nicht schön.|The weather is not nice.
-> Er wohnt nicht in_Berlin.|He doesn't live in Berlin.
-> Ich verstehe dich nicht.|I don't understand you.
-> Sie hat mich nicht gesehen.|She didn't see me.
-> Wir können leider nicht kommen.|Unfortunately we can't come.`, {
-  formula: 'ein / Ø + Noun → kein   |   der / mein / adj / verb → nicht',
-  hook: 'Say "no [noun]"? Use **kein**! Say "not [something]"? Use **nicht**!',
-  trap: 'Never say ~~Ich habe nicht ein Auto~~ — always collapse it into *Ich habe kein Auto*.',
-  tag: 'order',
+P('po7', 'pronouns', 'B1', 'se me olvidó, se le perdió', 'Accidental / unintentional se',
+  'To shift blame away and say something happened *by accident*, use *se + indirect pronoun (me/te/le/nos/les) + 3rd-person verb*. The *thing* is the subject, so the verb turns *plural* if the object is plural!', `
+¡[Se me olvidó/Me olvidé] el paraguas!|I accidentally forgot my umbrella!|Literally: the umbrella forgot itself on me.
+Se me [olvidaron/olvidó] las llaves en casa.|I accidentally left my keys at home.|las llaves (plural) → olvidaron!
+¿Se [te cayó/caíste] el celular?|Did you accidentally drop your phone?|caerse = drop / fall unintentionally.
+A Pedro se [le perdió/perdió] la cartera.|Pedro lost his wallet.|Add a Pedro to clarify le.
+Se [nos rompió/rompimos] un vaso en la cocina.|We accidentally broke a glass in the kitchen.|Sounds blameless and native!
+Se [me acabó/acabé] la batería.|My battery ran out on me.|acabarse = run out of.
+Se [me quedó/quedé] la chaqueta en tu carro.|I accidentally left my jacket in your car.|Super common everyday LatAm phrasing!
+A Luisa se [le quemó/quemó] el arroz.|Luisa accidentally burned the rice.|quemarse = get burned.
+Se [te cayeron/cayó] los papeles.|You dropped the papers.|Plural subject → cayeron.
+Se [nos acabaron/acabó] los huevos.|We ran out of eggs.|Plural subject → acabaron.
+Se [le rompieron/rompió] los lentes.|His/her glasses broke on him/her.|los lentes → rompieron.
+> Se me_olvidó comprar leche hoy.|I forgot to buy milk today.|Hoy se me olvidó comprar leche.
+! Se me olvidó las llaves.|Se me olvidaron las llaves.|Las llaves is plural, so the verb must be plural (olvidaron).|I forgot the keys.|Se me olvidó la llave plural./Me se olvidaron las llaves.
+! Me se cayó el café.|Se me cayó el café.|se ALWAYS comes first before me, te, le, nos, or les.|I accidentally spilled/dropped the coffee.|Se cayó me el café./Le se cayó el café.`, {
+  formula: 'se + me / te / le / nos / les + 3rd-person verb (sg or pl!) + object',
+  hook: 'Magic order: SE ALWAYS leads! Think of it as "It broke itself on me" — the best built-in polite excuse in Spanish.',
+  trap: 'Watch agreement! If you drop ONE plate: se me cayó el plato. If you drop TWO plates: se me cayeron los platos. Never say me se.',
+  tag: 'pronoun',
 });
-P('w8', 'order', 'B1', 'um zu lernen', 'zu + infinitive at the end; um … zu = in order to',
-  '*zu* stands right before the last verb. Separable verbs swallow it: auf*zu*stehen. *um … zu* is in order to, *ohne … zu* is without doing.', `
-> Ich lerne, um in_Berlin zu arbeiten.|I am studying in order to work in Berlin.
-> Es ist schön, dich zu sehen.|It is nice to see you.
-> Ich habe keine_Lust, heute zu kochen.|I don't feel like cooking today.
-> Er ging, ohne etwas zu sagen.|He left without saying anything.
-> Vergiss nicht, die_Tür zuzumachen.|Don't forget to close the door.
-> Ich versuche, früher aufzustehen.|I am trying to get up earlier.
-> Sie hat angefangen, Klavier zu spielen.|She has started playing the piano.
-Es ist wichtig, genug [zu schlafen/schlafen/schlafen zu].|It is important to sleep enough.
-Ich muss jetzt [gehen/zu gehen/gehen zu].|I have to go now.
-Er spart, [um/für/zu] ein Auto zu kaufen.|He is saving in order to buy a car.
-Ich versuche, dich [anzurufen/zu anrufen/anrufen zu].|I'll try to call you.
-Hör auf [zu reden/reden/redend]!|Stop talking!`, {
-  formula: '…, um / ohne / anstatt + … + zu + INFINITIVE',
-  hook: 'Separable verbs sandwich *zu* right inside: *an*zu*rufen*, *auf*zu*stehen*, *zu*zu*machen*!',
-  trap: 'Modals (*können, müssen, wollen*) and *gehen/sehen/hören* NEVER take *zu*!',
-  tag: 'order',
+P('po8', 'pronouns', 'B1', 'se habla español, se venden casas', 'Impersonal and passive se',
+  'When nobody in particular does the action ("one speaks", "they say", "houses are sold"), use *se*. Keep it *singular* with verbs, clauses, or singular nouns (*se habla español*). Make it *plural* before a plural noun (*se venden casas*).', `
+En esta tienda [se habla/hablan] español.|Spanish is spoken in this store.|Singular uncountable noun → habla.
+Aquí [se venden/vende] casas y terrenos.|Houses and lots are sold here.|Plural noun (casas) → venden!
+[Se dice/Se dicen] que va a llover hoy.|They say / It is said that it will rain today.|se + singular verb + que clause.
+¿Cómo [se dice/dice] "receipt" en español?|How do you say "receipt" in Spanish?|Classic impersonal se question.
+No [se puede/pueden] fumar aquí.|One cannot / You may not smoke here.|se + singular verb + infinitive.
+[Se necesitan/necesita] meseros con experiencia.|Waiters with experience needed.|Plural noun (meseros) → necesitan!
+En Colombia [se come/comen] arepa todos los días.|People eat arepa every day in Colombia.|General custom uses impersonal se.
+Aquí [se vive/viven] muy tranquilo.|Life is very peaceful here.|No noun subject → singular se vive.
+[Se busca/buscan] a dos ingenieros.|Looking for two engineers.|With personal a before people, verb stays singular!
+¿Dónde [se compran/compra] los boletos?|Where are tickets bought?|Plural noun (los boletos) → compran.
+> Se alquila cuarto cerca del_parque.|Room for rent near the park.|Cerca del parque se alquila cuarto.
+! Aquí se vende tacos.|Aquí se venden tacos.|Plural noun tacos forces the plural verb venden.|Tacos are sold here.|Aquí se vendes tacos./Aquí se vendió tacos.
+! Se hablan español aquí.|Se habla español aquí.|Español is singular, so the verb stays habla.|Spanish is spoken here.|Se hablas español aquí./Hablan se español aquí.
+[Se prohíbe/prohíben] tomar fotos en el museo.|Taking photos is prohibited in the museum.|Infinitive subject = singular verb.`, {
+  formula: 'se + sg verb (uncountable / inf / que / personal a)  ·  se + pl verb + plural noun',
+  hook: 'Read street signs across Latin America as instant flashcards: Se vende casa, Se venden carros, Se renta departamento, Se buscan meseros.',
+  trap: 'With plural people preceded by personal a (se busca a los culpables), grammar flips back to impersonal singular (busca). Without a, match the plural noun (se buscan meseros).',
+  tag: 'pronoun',
 });
-P('w9', 'order', 'B1', 'der Mann, der dort steht', 'Relative clauses: der/die/das again, verb last',
-  'The relative word is just *der/die/das* in the case its own clause needs: der (subject), den (object), dem (after mit, helfen). The verb goes last.', `
-Der Mann, [der/den/dem] dort steht, ist mein Vater.|The man who is standing there is my father.
-Der Mann, [den/der/dem] ich sehe, ist mein Vater.|The man I see is my father.
-Der Mann, [dem/den/der] ich helfe, ist nett.|The man I am helping is nice.
-Die Frau, [die/der/den] hier wohnt, ist Ärztin.|The woman who lives here is a doctor.
-Die Frau, mit [der/die/dem] ich arbeite, heißt Eva.|The woman I work with is called Eva.
-Das Buch, [das/den/dem] ich lese, ist gut.|The book I am reading is good.
-Die Leute, [die/denen/der] hier arbeiten, sind nett.|The people who work here are nice.
-Die Freunde, mit [denen/den/die] ich reise, sind lustig.|The friends I travel with are funny.
-Das Haus, in [dem/das/den] wir wohnen, ist alt.|The house we live in is old.
-Der Film, [den/der/dem] wir gesehen haben, war lang.|The film we saw was long.
-> Das ist der_Mann, der mir geholfen hat.|That is the man who helped me.
-> Ich suche ein_Café, das heute offen ist.|I am looking for a café that is open today.`, {
-  formula: 'Gender from the noun BEFORE  |  Case from the clause AFTER  |  Verb LAST',
-  hook: 'Only **dative plural** changes from the normal article: *den → denen* (*mit denen ich reise*).',
-  trap: 'German NEVER drops the relative pronoun ("the book I read" MUST be *das Buch, **das** ich lese*).',
-  tag: 'order',
+P('po9', 'pronouns', 'A2', 'para mí, contigo, entre tú y yo', 'Prepositional pronouns (mí, ti, conmigo, contigo)',
+  'After prepositions (*para, de, sin, por, a, hacia, con*), *yo* becomes *mí* (with tilde!) and *tú* becomes *ti* (NO tilde!). With *con*, glue them into *conmigo, contigo,* and *consigo*. Six words like *entre, según,* and *hasta* are exceptions and keep *tú/yo*.', `
+Este regalo es para [mí/yo/mi].|This gift is for me.|mí takes a tilde to separate it from mi (my).
+No puedo vivir sin [ti/tú/tí].|I cannot live without you.|ti NEVER takes a tilde!
+¿Quieres venir [conmigo/con mí/con yo]?|Do you want to come with me?|con + mí ALWAYS becomes conmigo.
+Voy a hablar [contigo/con ti/con tú] después.|I will talk with you later.|con + ti ALWAYS becomes contigo.
+Él siempre lleva un libro [consigo/con sí].|He always carries a book with himself.|Reflexive con + sí = consigo.
+Para [ella/la] el proyecto es fácil.|For her the project is easy.|Third person keeps él, ella, usted, nosotros, ellos.
+Esto queda entre [tú y yo/ti y mí].|This stays between you and me.|Exception: entre keeps subject forms!
+Según [tú/ti], todo está listo.|According to you, everything is ready.|Exception: según keeps tú/yo.
+Hasta [tú/ti] sabes la respuesta.|Even you know the answer.|Exception: hasta ("even") keeps tú/yo.
+Todos fueron excepto [yo/mí].|Everyone went except me.|Exception: excepto, menos, salvo keep yo/tú.
+Eso es muy importante para [nosotros/nos].|That is very important for us.|After prepositions never use me/te/nos.
+¿Por qué estás enojado con [él/lo]?|Why are you mad at him?|With con + él stays two words.
+! Compré un café para ti y mi.|Compré un café para ti y mí.|Put a tilde on mí (pronoun), never on ti.|I bought a coffee for you and me.|Compré un café para tí y mi./Compré un café para tú y yo.
+! Quiero ir con tú al mercado.|Quiero ir contigo al mercado.|con + ti fuses into contigo.|I want to go with you to the market.|Quiero ir con ti al mercado./Quiero ir comigo al mercado.`, {
+  formula: 'prep + mí (tilde!), ti (no tilde!), él/ella/usted  ·  conmigo, contigo, consigo  ·  entre/según/hasta + tú y yo',
+  hook: 'Chant: mí has a hat, ti is bare; con + mí = conmigo, con + ti = contigo. Remember: entre tú y yo!',
+  trap: 'Writing tí with an accent mark is one of the most frequent spelling errors even among native speakers — ti never needs a tilde because there is no other word spelled ti.',
+  tag: 'pronoun',
 });
-P('w10', 'order', 'A2', 'denn, deshalb, weil', 'Three kinds of connector, three verb positions',
-  '*und, aber, oder, denn, sondern* change nothing. *deshalb, trotzdem, dann* fill slot one, so the verb comes next. *weil, obwohl, wenn* push the verb to the end.', `
-Ich bin müde, [aber/obwohl/trotzdem] ich gehe tanzen.|I'm tired but I'm going dancing.
-Ich bin müde, [trotzdem/aber/obwohl] gehe ich tanzen.|I'm tired; I'm going dancing anyway.
-Ich gehe tanzen, [obwohl/trotzdem/aber] ich müde bin.|I'm going dancing although I'm tired.
-Es regnet, [deshalb/weil/denn] bleibe ich hier.|It's raining, so I'm staying here.
-Ich bleibe hier, [weil/denn/deshalb] es regnet.|I'm staying here because it is raining.
-Ich bleibe hier, [denn/weil/deshalb] es ist kalt.|I'm staying here, as it is cold.
-Das ist nicht rot, [sondern/denn/oder] blau.|That isn't red but blue.
-Erst esse ich, [dann/weil/wenn] gehe ich.|First I'll eat, then I'll go.
-Ich weiß nicht, [ob/dass/denn] er kommt.|I don't know whether he is coming.
-Ich spreche langsam, [damit/um/deshalb] du mich verstehst.|I speak slowly so that you understand me.
-> Es ist spät, deshalb gehe ich.|It is late, so I am going.
-> Er ist reich, aber er ist nicht glücklich.|He is rich, but he is not happy.
-> Es war teuer, trotzdem habe ich es gekauft.|It was expensive; I bought it anyway.`, {
-  formula: 'Pos 0 (ADUSO): normal  |  Pos 1 (deshalb/trotzdem): Verb next  |  Sub (weil/obwohl): Verb LAST',
-  hook: 'Acronym **ADUSO** = *Aber, Denn, Und, Sondern, Oder* — zero effect on word order!',
-  trap: 'In spoken German people sometimes put verb-second after *weil*, but in writing ALWAYS kick the verb to the end.',
-  tag: 'order',
+
+/* ---------- Past Tense ---------- */
+P('pa1', 'past', 'A1', 'hablé, hablaste, habló', 'Regular -ar preterite (completed past)',
+  'For a finished, one-time action in the past, drop *-ar* and add *-é, -aste, -ó, -amos, -aron*. Notice the *mandatory tildes* on *yo (-é)* and *él/ella/usted (-ó)* — without them, *hablo* means "I speak" instead of "she spoke"!', `
+hablar (yo) = hablé / hablo / hablaste|I spoke
+hablar (tú) = hablaste / hablastes / habló|you spoke
+hablar (él) = habló / hablo / hablaron|he spoke
+hablar (nosotros) = hablamos / hablámos / hablaron|we spoke
+hablar (ustedes) = hablaron / hablamos / habló|you all spoke
+Ayer yo [trabajé/trabajo/trabajó] diez horas.|Yesterday I worked ten hours.|yo preterite ends in -é with tilde.
+¿Tú [compraste/comprastes/compré] las frutas?|Did you buy the fruit?|NEVER add an extra -s (comprastes is non-standard).
+El mesero [limpió/limpio/limpié] la mesa.|The waiter cleaned the table.|él/ella ends in -ó with tilde!
+El verano pasado [viajamos/viajaremos] a Chile.|Last summer we traveled to Chile.|Context tells us hablamos/viajamos is past.
+Ustedes [cantaron/cantamos/cantó] increíble anoche.|You all sang amazingly last night.|ustedes/ellos ends in -aron.
+Ella [llamó/llamo] hace cinco minutos.|She called five minutes ago.|Watch the tilde: llamo = I call, llamó = she called.
+> Anoche cenamos en un restaurante_nuevo.|Last night we had dinner at a new restaurant.|Cenamos en un restaurante nuevo anoche.
+! Tú hablastes muy rápido ayer.|Tú hablaste muy rápido ayer.|Standard Spanish tú preterite ends in -aste, NEVER -astes.|You spoke very fast yesterday.|Tú hablaste muy rápido mañana./Tú habló muy rápido ayer.
+! Ayer él compro un boleto.|Ayer él compró un boleto.|Without the tilde, compro means "I buy" — compró means "he bought"!|Yesterday he bought a ticket.|Ayer él compré un boleto./Ayer yo compró un boleto.`, {
+  gen: 'arPret',
+  formula: '-ar preterite  →  -é, -aste, -ó, -amos, -aron',
+  hook: 'Two little accent marks carry the whole timeline: hablo (I speak) vs habló (he spoke); hable (command) vs hablé (I spoke).',
+  trap: 'Do NOT add -s to the tú preterite! It is hablaste, compraste, llegaste — never hablastes.',
+  tag: 'past',
 });
-P('w11', 'order', 'B1', 'entweder … oder, je … desto', 'Two-part connectors',
-  'Balanced pairs join thoughts cleanly: *entweder … oder* (either/or), *weder … noch* (neither/nor), *sowohl … als auch* (both/and), *nicht nur … sondern auch* (not only/but also), *zwar … aber* (admittedly/but), *je … desto* (the more/the more).', `
-Wir fahren [entweder/weder/sowohl] nach Rom oder nach Wien.|We are going either to Rome or to Vienna.
-Ich trinke [weder/entweder/nicht nur] Kaffee noch Tee.|I drink neither coffee nor tea.
-Er spricht [sowohl/entweder/weder] Deutsch als auch Englisch.|He speaks both German and English.
-Das Hotel ist nicht nur teuer, [sondern auch/als auch/aber] laut.|The hotel is not only expensive but also loud.
-Der Film war [zwar/weder/je] lang, aber sehr spannend.|Admittedly the film was long, but very exciting.
-Je mehr ich lerne, [desto/als/sondern] leichter wird es.|The more I learn, the easier it gets.
-> Je früher wir losfahren, desto besser.|The earlier we leave, the better.
-> Sie kann sowohl singen als auch tanzen.|She can both sing and dance.`, {
-  formula: 'je + Comp + … + VERB,  desto + Comp + VERB + Subj',
-  hook: 'Spot the word order in *je … desto*: *je* kicks the verb to the end; *desto* pulls the verb right behind the comparative!',
-  trap: 'Never say *entweder … noch* — pair *entweder* with *oder*, and *weder* with *noch*!',
-  tag: 'order',
+P('pa2', 'past', 'A1', 'comí, comiste, comió', 'Regular -er and -ir preterite',
+  'Great news: *-er* and *-ir* share *one single set* of preterite endings: *-í, -iste, -ió, -imos, -ieron*. Put tildes on *yo (-í)* and *él/ella/usted (-ió)*.', `
+comer (yo) = comí / comi / como|I ate
+comer (tú) = comiste / comistes / comió|you ate
+comer (ella) = comió / comio / comieron|she ate
+comer (nosotros) = comimos / comemos / comieron|we ate
+comer (ustedes) = comieron / comimos / comió|you all ate
+vivir (yo) = viví / vivo / viviste|I lived
+vivir (él) = vivió / vive / vivieron|he lived
+Ayer yo [comí/comó/como] en casa.|Yesterday I ate at home.|yo preterite ends in -í.
+¿[Escribiste/Escribistes/Escribió] el informe?|Did you write the report?|No trailing -s on tú preterite.
+Mi familia [vivió/vive/viví] en Cusco en 2015.|My family lived in Cusco in 2015.|Completed period takes preterite.
+Nosotros [aprendimos/aprendemos] mucho en el curso.|We learned a lot in the course.|Context marks -imos as past.
+Ellos [salieron/salió/salimos] temprano.|They left early.|ustedes/ellos ends in -ieron.
+Usted [abrió/abri/abriste] la puerta.|You opened the door. (formal)|usted takes -ió.
+! Nosotros salemos ayer a las ocho.|Nosotros salimos ayer a las ocho.|Preterite of -er/-ir for nosotros is always -imos.|We left yesterday at eight.|Nosotros salieron ayer a las ocho./Nosotros salí ayer a las ocho.`, {
+  gen: 'erPret',
+  formula: '-er / -ir preterite  →  -í, -iste, -ió, -imos, -ieron',
+  hook: 'One table covers BOTH -er and -ir in the past! Just remember the two tildes: -í and -ió.',
+  trap: 'Watch out for nosotros: for -ir verbs, vivimos means both "we live" and "we lived" — time markers like ayer or el año pasado resolve it.',
+  tag: 'past',
 });
-P('w12', 'order', 'A2', 'Weißt du, wann er kommt?', 'Indirect questions send the verb to the end',
-  'Embed a question inside another sentence (*Weißt du, …?*, *Ich frage mich, …*) and the question word acts like *weil*: **verb goes last**. For yes/no questions, use *ob* (whether).', `
-Weißt du, [wann der Zug kommt/wann kommt der Zug/ob kommt der Zug]?|Do you know when the train arrives?
-Können Sie mir sagen, [wo der Bahnhof ist/wo ist der Bahnhof/dass der Bahnhof ist]?|Can you tell me where the station is?
-Ich weiß nicht, [ob/wann/dass] er morgen Zeit hat.|I don't know whether he has time tomorrow.
-Ich frage mich, [warum sie so spät kommt/warum kommt sie so spät/ob sie so spät].|I wonder why she is arriving so late.
-> Weißt du, wie spät es ist?|Do you know what time it is?
-> Ich weiß nicht, ob es heute regnet.|I don't know whether it is raining today.
-> Sag mir bitte, was passiert ist.|Please tell me what happened.`, {
-  formula: 'Main clause,  [W-word / ob]  +  Subject … [VERB-END]',
-  hook: 'Polite upgrade: instead of asking *Wo ist der Bahnhof?* directly, soften it with *Können Sie mir sagen, wo der Bahnhof ist?*',
-  trap: 'Never use *wenn* for "whether" — ALWAYS use *ob*!',
-  tag: 'order',
+P('pa3', 'past', 'A2', 'busqué, llegué, empecé', '-car, -gar, -zar spelling shifts in yo preterite',
+  'Only in the *yo* preterite form, verbs ending in *-car, -gar,* and *-zar* shift spelling right before *-é* to preserve the original consonant sound: *c → qu*, *g → gu*, *z → c*. Every other person is 100% regular!', `
+buscar (yo) = busqué / buscé / busco|I looked for
+practicar (yo) = practiqué / practicé / practico|I practiced
+llegar (yo) = llegué / llegé / llego|I arrived
+pagar (yo) = pagué / pagé / pago|I paid
+jugar (yo) = jugué / jugé / juego|I played
+empezar (yo) = empecé / empezé / empiezo|I started
+almorzar (yo) = almorcé / almorzé / almuerzo|I ate lunch
+comenzar (yo) = comencé / comenzé / comienzo|I began
+Ayer [busqué/buscé] mis gafas por horas.|Yesterday I looked for my glasses for hours.
+Él [buscó/busquó] sus llaves.|He looked for his keys.|Only yo shifts spelling!
+Yo [llegué/llegé] tarde a la cita.|I arrived late to the appointment.
+Ya [pagué/pagé] la cuenta con tarjeta.|I already paid the bill by card.
+Anoche [empecé/empezé] un libro nuevo.|Last night I started a new book.
+Nosotros [almorzamos/almorcamos] juntos.|We ate lunch together.|No shift outside yo.
+! Ayer yo pagé el almuerzo.|Ayer yo pagué el almuerzo.|Before é, g needs a silent u (pagué) to stay hard.|Yesterday I paid for lunch.|Ayer yo pago el almuerzo./Ayer él pagué el almuerzo.
+! Yo empezé a estudiar en enero.|Yo empecé a estudiar en enero.|Spanish never writes ze/zi — z changes to c before é.|I started studying in January.|Yo empiezo en enero./Yo empezó en enero.`, {
+  formula: 'yo preterite only: -car → -qué  ·  -gar → -gué  ·  -zar → -cé',
+  hook: 'Pronunciation is boss: c before e sounds like s (so add qu), g before e sounds like h (so add gu), and Spanish never writes ze (so swap z for c).',
+  trap: 'Never apply these shifts outside yo! Say yo jugué, but él jugó; yo empecé, but ellos empezaron.',
+  tag: 'past',
 });
-P('w13', 'order', 'B2', 'um … zu vs damit; ohne … zu vs ohne dass', 'Same subject takes zu; different subject takes dass/damit',
-  'Use *um … zu / ohne … zu / anstatt … zu* when **both clauses share the same subject**. When the **subject changes**, switch to *damit / ohne dass / anstatt dass* (verb last).', `
-Ich lerne Deutsch, [um/damit/dass] in Berlin zu studieren.|I study German in order to study in Berlin.|same subject (I → I)
-Ich erkläre es langsam, [damit/um/ohne] du es verstehst.|I explain it slowly so that you understand it.|different subjects (I → you)
-Er ging weg, [ohne/ohne dass/damit] sich zu verabschieden.|He left without saying goodbye.|same subject (he → he)
-Er ging weg, [ohne dass/ohne/anstatt] wir es merkten.|He left without us noticing.|different subjects (he → we)
-[Anstatt/Anstatt dass/Ohne dass] zu arbeiten, spielt er den ganzen Tag.|Instead of working, he plays all day.|same subject
-Sie half mir, [anstatt dass/anstatt/um] ich allein suchen musste.|She helped me instead of me having to search alone.|different subjects`, {
-  formula: 'SAME subject → um/ohne/anstatt … zu + inf  |  DIFFERENT → damit/ohne dass/anstatt dass + verb-end',
-  hook: 'Ask: "WHO does the second action?" Same person = short *zu*. New person = *damit / dass*.',
-  trap: 'Never say *um du es zu verstehen* — use *damit* whenever there is a new subject!',
-  tag: 'order',
+P('pa4', 'past', 'A2', 'pidió, durmió, leyó, construyó', 'Sandal verbs in preterite (e→i, o→u, i→y)',
+  'In the preterite, change happens *only on the bottom row* (él/ella/usted and ellos/ustedes — the "sandal"): *-ir* stem-changers shift *e → i* or *o → u*, while vowel-stem *-er/-ir* verbs turn *i → y* (*leyó, oyó, cayó, construyó*).', `
+leer (él) = leyó / leió / leo|he read
+oír (ustedes) = oyeron / oieron / oyerón|you all heard
+caer (ella) = cayó / caió / caí|she fell
+creer (ellos) = creyeron / creieron / creyó|they believed
+construir (él) = construyó / construió / construí|he built
+destruir (ellos) = destruyeron / destruieron / destruió|they destroyed
+pedir (ella) = pidió / pedió / pedí|she ordered
+dormir (él) = durmió / dormió / durmí|he slept
+morir (él) = murió / morió / murí|he died
+sentir (ellos) = sintieron / sentieron / sintió|they felt
+preferir (ella) = prefirió / preferió / prefirí|she preferred
+servir (ustedes) = sirvieron / servieron / sirvió|you all served
+repetir (él) = repitió / repetió / repití|he repeated
+Ayer él [leyó/leió] todo el capítulo.|Yesterday he read the whole chapter.|i → y between vowels prevents three vowels in a row.
+Yo [dormí/durmí] ocho horas anoche.|I slept eight hours last night.|yo stays outside the sandal!
+La tormenta [destruyó/destruió] el puente.|The storm destroyed the bridge.|-uir verbs shift i → y in the sandal (no extra tildes in tú/nosotros).
+Mi mamá [pidió/pedió] sopa de tortilla.|My mom ordered tortilla soup.|e → i in 3rd person.
+! Él dormió en el sofá ayer.|Él durmió en el sofá ayer.|In preterite 3rd person, dormir and morir shift o → u.|He slept on the sofa yesterday.|Él durmi en el sofá./Yo durmió en el sofá.`, {
+  formula: '3rd person (sg & pl) only: -ir e → i, o → u  ·  vowel-stem i → y',
+  hook: 'Present tense = BOOT (yo, tú, él, ellos). Preterite = SANDAL (bottom row only: él/ella/usted and ellos/ustedes)!',
+  trap: 'In -er/-ir vowel stems (leer, oír, creer, caer), keep tildes on í in yo, tú, and nosotros (leí, leíste, leímos) — whereas -uir verbs like construir skip the tilde in construiste and construimos.',
+  tag: 'past',
 });
-P('w14', 'order', 'B2', 'Nachfeld: long comparisons and phrases after the bracket', 'Nachfeld: what is allowed after the final verb',
-  'The verb bracket normally closes the sentence — EXCEPT for *als/wie* comparisons, *zu*-clauses, and long heavy prepositional phrases that flow better right after the final verb.', `
-> Ich habe gestern mehr gearbeitet als du.|I worked more yesterday than you.
-> Er hat das schneller erledigt als erwartet.|He finished that faster than expected.
-> Sie hat sich entschlossen, morgen zu fahren.|She decided to leave tomorrow.
-> Wir haben den ganzen Abend gesprochen über unsere Pläne.|We spoke all evening about our plans.
-Er hat heute viel besser gespielt [als gestern/gestern als/wie gestern].|He played much better today than yesterday.
-Das war komplizierter [als ich dachte/ich dachte als/wie ich dachte].|That was more complicated than I thought.`, {
-  formula: '[… Verb-END]  +  als/wie …  OR  heavy extra phrase',
-  hook: 'In spoken German, speakers often let *als du* or a long *über …* tail sit comfortably outside the bracket.',
-  trap: 'Short core objects (*den Brief*, *ihm*) must stay INSIDE the bracket — never push them outside!',
-  tag: 'order',
+P('pa5', 'past', 'A2', 'tuve, estuve, pude, puse, supe', 'Strong UV and U preterites (zero accents!)',
+  'A core family of verbs switches to a *UV* or *U* stem and uses *special accent-free endings*: *-e, -iste, -o, -imos, -ieron*. Memorize the stems once and you unlock all six persons instantly.', `
+tener (yo) = tuve / tuvé / tení|I had
+estar (él) = estuvo / estuvó / estó|he was
+andar (yo) = anduve / andé / anduvé|I walked / went around
+poder (nosotros) = pudimos / podimos / podemos|we were able to
+poner (ustedes) = pusieron / ponieron / puseron|you all put
+saber (yo) = supe / supé / sabí|I found out
+haber (eso) = hubo / hubó / hay|there was / were
+caber (eso) = cupo / cupó / cabió|it fit
+Ayer [tuve/tuvé] que trabajar hasta tarde.|Yesterday I had to work late.|No accent on tuve!
+Ella [estuvo/estuvó] en Bogotá toda la semana.|She was in Bogotá all week.|No accent on estuvo!
+Anoche [anduve/andé] caminando por el centro.|Last night I walked around downtown.|andar becomes anduv-!
+No [pude/pudé] abrir la puerta.|I could not open the door.|pude has no tilde.
+¿Dónde [pusiste/poniste] las tijeras?|Where did you put the scissors?|poner → pus-.
+Ayer [supe/supé] la verdad.|Yesterday I found out the truth.|saber → sup-.
+[Hubo/Había] un accidente en la avenida.|There was an accident on the avenue.|Event occurrence uses hubo.
+Todo el equipaje [cupo/cabió] en la cajuela.|All the luggage fit in the trunk.|caber → cup-.
+! Yo tuvó un día muy largo.|Yo tuve un día muy largo.|Yo takes -e (no tilde) in strong preterites: tuve.|I had a very long day.|Yo tuvé un día largo./Yo tenía ayer un día.`, {
+  formula: 'tuve, estuve, anduve, pude, puse, supe, hube, cupe  +  -e, -iste, -o, -imos, -ieron (NO tildes!)',
+  hook: 'Strong preterites NEVER take a written accent mark — stress hits the stem (TU-ve, PU-so, ES-tu-vo), not the ending!',
+  trap: 'Watch caber (cupo, "it fit") and andar (anduve, "I walked") — never say cabió or andé in standard Spanish.',
+  tag: 'past',
 });
-P('w15', 'order', 'C1', 'das gestern veröffentlichte Buch', 'Extended participial attributes (Linksattribut)',
-  'Formal German packs an entire relative clause BETWEEN the article and the noun: *der Mann, der laut lacht* → *der laut lachende Mann*. Always read backwards from the **noun**!', `
-das [gestern veröffentlichte/veröffentlichte gestern/veröffentlich] Buch|the book published yesterday|read right-to-left: Buch ← veröffentlichte ← gestern
-die [im Garten spielenden/spielenden im Garten/gespielten im Garten] Kinder|the children playing in the garden
-ein [von allen gelobter/gelobter von allen/lobender von allen] Film|a film praised by everyone
-die [schnell wachsende/schnell gewachsene/wachsende schnell] Stadt|the rapidly growing city
-der [seit Jahren geplante/planende seit Jahren/seit Jahren planende] Bau|the building planned for years
-eine [kaum zu lösende/kaum lösende/gelöste kaum] Aufgabe|a task that is hardly solvable|zu + Partizip I = "that can/must be …"`, {
-  formula: '[Article]  +  [extra details … Participle + ending]  +  [NOUN]',
-  hook: 'Decoder trick: jump from the *article* straight to the *capitalized NOUN*, then read the middle backward!',
-  trap: 'With *zu + -end*, it means "to be done / can be done": *eine kaum zu lösende Aufgabe*.',
-  tag: 'order',
+P('pa6', 'past', 'A2', 'vine, hice/hizo, dije/dijeron', 'Strong I and J preterites (-eron, no i!)',
+  'The second half of the strong preterite family uses *I* (*vine, hice, quise*) or *J* (*dije, traje, conduje, traduje, produje*) stems with the same accent-free endings *-e, -iste, -o, -imos*. Crucial twist: *J-verbs drop the i* in *ustedes/ellos* (*-eron*, never *-ieron*)!', `
+venir (yo) = vine / vengo / vení|I came
+hacer (él) = hizo / hico / hicé|he did / made
+hacer (yo) = hice / hize / hací|I did / made
+querer (yo) = quise / querí / quisé|I tried / wanted
+decir (ellos) = dijeron / dijieron / decieron|they said
+traer (ustedes) = trajeron / trajieron / traeron|you all brought
+conducir (yo) = conduje / conducí / condugé|I drove
+traducir (ella) = tradujo / tradució / tradujó|she translated
+producir (ellos) = produjeron / produjieron / producieron|they produced
+¿A qué hora [viniste/veniste] ayer?|What time did you come yesterday?|venir → vin-.
+Ella [hizo/hico] una cena deliciosa.|She made a delicious dinner.|c → z before o so it keeps the s-sound!
+No [quise/querí] molestarte.|I did not mean / want to bother you.|querer → quis-.
+Me [dijeron/dijieron] que estás de viaje.|They told me that you are traveling.|Drop the i after j: dijeron.
+¿Quiénes [trajeron/trajieron] el hielo?|Who brought the ice?|Drop the i after j: trajeron.
+> Ayer él hizo la_comida y yo traje_postre.|Yesterday he made the food and I brought dessert.|Ayer él hizo la comida y traje postre.
+! Ellos trajieron los vasos.|Ellos trajeron los vasos.|After j in the preterite, use -eron without i.|They brought the glasses.|Ellos traeron los vasos./Ellos trajo los vasos.
+! Él hico su tarea temprano.|Él hizo su tarea temprano.|Before o, hacer changes c to z (hizo) to preserve its soft sound.|He did his homework early.|Él hicé su tarea./Él hizo su tarea mañana.`, {
+  formula: 'vine, hice (hizo!), quise  ·  dije, traje, conduje, traduje, produje  +  -eron (NO i!)',
+  hook: 'All verbs ending in -ducir march together in the J-club: conducir → conduje, traducir → traduje, producir → produje → -jeron!',
+  trap: 'Two classic traps: spelling hizo with z (not hico), and NEVER adding i after j (dijeron, trajeron — never dijieron or trajieron).',
+  tag: 'past',
+});
+P('pa7', 'past', 'A1', 'fui, fue, di, dio, vi, vio', 'ser, ir, dar, and ver in the preterite',
+  'Four tiny superstars have *zero accent marks*. *Ser* and *ir* share the exact same forms (*fui, fuiste, fue, fuimos, fueron*) — context tells them apart! *Dar* and *ver* mirror each other (*di/vi, dio/vio*).', `
+ser / ir (yo) = fui / fuí / fue|I was / I went
+ser / ir (tú) = fuiste / fuistes / fue|you were / you went
+ser / ir (él) = fue / fué / fui|he was / he went
+ser / ir (ustedes) = fueron / fuimos / fue|you all were / you all went
+dar (yo) = di / dí / dé|I gave
+dar (ella) = dio / dió / da|she gave
+ver (yo) = vi / ví / veo|I saw
+ver (ustedes) = vieron / veron / vió|you all saw
+Ayer [fui/fuí] al mercado con mi tía.|Yesterday I went to the market with my aunt.|Followed by a/al → ir!
+La película [fue/fué] muy buena.|The movie was very good.|Followed by adjective/noun → ser!
+¿Qué le [diste/daste] a tu mamá?|What did you give your mom?|dar takes -er/-ir endings in preterite!
+Él me [dio/dió] su número.|He gave me his number.|One syllable = NO tilde.
+Anoche [vimos/vieron] las estrellas.|Last night we saw the stars.|ver = vi, viste, vio, vimos, vieron.
+> El fin_de_semana fuimos a_la_playa.|On the weekend we went to the beach.|Fuimos a la playa el fin de semana.
+! Ayer yo vió a Marcos en el tren.|Ayer yo vi a Marcos en el tren.|Yo is vi (no tilde), and él/ella is vio (no tilde).|Yesterday I saw Marcos on the train.|Ayer yo ví a Marcos./Ayer él vi a Marcos.
+! El examen fué difícil.|El examen fue difícil.|Fue, fui, dio, and vio are single-syllable words: NEVER write a tilde on them.|The exam was difficult.|El examen estuvo difícil ayer./El examen fuimos difícil.`, {
+  formula: 'ser & ir: fui, fuiste, fue, fuimos, fueron  ·  dar: di, diste, dio…  ·  ver: vi, viste, vio… (ZERO tildes!)',
+  hook: 'Spot ir vs ser in half a second: fui + a = "I went to"; fui + noun/adjective = "I was". And remember: no single-syllable word here ever takes a tilde!',
+  trap: 'Do NOT write fué, fuí, dió, or vió — modern Spanish orthography forbids tildes on all four words.',
+  tag: 'past',
+});
+P('pa8', 'past', 'A2', 'hablaba, comía, vivía', 'Regular imperfect (-aba and -ía)',
+  'The imperfect paints *ongoing, repeated, or background* scenes in the past ("used to", "was doing"). *-ar* verbs take *-aba* (tilde ONLY on *nosotros: -ábamos*). *-er* and *-ir* share *-ía* (tilde on EVERY form!).', `
+hablar (yo) = hablaba / hablo / hablé|I used to speak / was speaking
+hablar (nosotros) = hablábamos / hablabamos / hablamos|we used to speak
+hablar (ustedes) = hablaban / hablábamos / hablaba|you all used to speak
+comer (yo) = comía / comia / comí|I used to eat / was eating
+comer (él) = comía / comió / come|he was eating
+vivir (tú) = vivías / vivias / viviste|you used to live
+vivir (ellos) = vivían / vivimos / vivieron|they used to live
+Cuando era niño, [jugaba/jugué] en la calle.|When I was a kid, I used to play in the street.
+Todos los veranos [nadábamos/nadamos] en el río.|Every summer we used to swim in the river.|Repeated past habit takes imperfect.
+Nosotros siempre [estudiábamos/estudiabamos] en la biblioteca.|We always studied in the library.|Tilde keeps stress on the á!
+Ella [leía/leyó] mientras llovía.|She was reading while it was raining.|Background simultaneous actions take imperfect.
+De pequeños [comíamos/comimos] arepas cada domingo.|As kids we used to eat arepas every Sunday.
+Yo [vivía/viví] cerca del mar antes.|I used to live near the sea before.
+! Nosotros trabajabamos juntos.|Nosotros trabajábamos juntos.|The nosotros -aba form always takes a tilde on the first a: -ábamos.|We used to work together.|Nosotros trabajaba juntos./Nosotros trabajaban juntos.`, {
+  gen: 'impReg',
+  formula: '-ar → -aba, -abas, -aba, -ábamos, -aban  ·  -er/-ir → -ía, -ías, -ía, -íamos, -ían',
+  hook: 'Yo and él/ella match identically in the imperfect (yo hablaba = él hablaba; yo comía = ella comía), so add the subject pronoun whenever context is not clear!',
+  trap: 'Every -ía ending carries a tilde on the í, while -aba carries a tilde ONLY on nosotros (-ábamos).',
+  tag: 'past',
+});
+P('pa9', 'past', 'A2', 'era, iba, veía', 'The only 3 irregular imperfect verbs',
+  'Out of the entire Spanish language, *only three verbs* are irregular in the imperfect: *ser (era)*, *ir (iba)*, and *ver (veía)*. Every single other verb — even *tener, hacer, decir, estar* — is 100% regular!', `
+ser (yo) = era / eraba / seraba|I used to be / was
+ser (nosotros) = éramos / eramos / erábamos|we were
+ser (ustedes) = eran / era / fueron|you all were
+ir (yo) = iba / iría / ibo|I used to go / was going
+ir (nosotros) = íbamos / ibamos / fuimos|we used to go
+ir (ellos) = iban / iba / fueron|they used to go
+ver (yo) = veía / vía / veaba|I used to see / was watching
+ver (nosotros) = veíamos / veiamos / vimos|we used to watch
+ver (ustedes) = veían / veía / vieron|you all used to watch
+Cuando [era/fue] joven, [iba/fui] mucho al cine.|When I was young, I used to go to the movies a lot.
+De niños [veíamos/vimos] caricaturas cada sábado.|As kids we used to watch cartoons every Saturday.
+Antes [éramos/eramos] cinco en mi familia.|Before, there were five of us in my family.|Tilde on éramos!
+Todos los domingos [íbamos/ibamos] a casa de mi abuela.|Every Sunday we went to my grandma's house.|Tilde on íbamos!
+Mi barrio [era/estaba] muy tranquilo entonces.|My neighborhood was very quiet back then.
+> Nosotros íbamos al_parque cada_tarde.|We used to go to the park every afternoon.|Cada tarde íbamos al parque.
+! Yo vía televisión cada noche.|Yo veía televisión cada noche.|Keep the e from ver in the imperfect: veía.|I used to watch TV every night.|Yo veaba televisión./Yo vi televisión cada noche.`, {
+  formula: 'ser: era, eras, era, éramos, eran  ·  ir: iba, ibas, iba, íbamos, iban  ·  ver: veía, veías, veía, veíamos, veían',
+  hook: 'Only 3 irregulars in the whole language! Think of the movie trio: "It WAS (era) a trip I USED TO GO (iba) to WATCH (veía)."',
+  trap: 'Do not forget the written accents on nosotros: éramos and íbamos! And keep the e in veía (never vía).',
+  tag: 'past',
+});
+P('pa10', 'past', 'A2', 'dormía cuando sonó el teléfono', 'Preterite vs Imperfect (camera click vs movie scene)',
+  'Think of a movie: *imperfect* is the ongoing scenery, habits, age, clock time, weather, and feelings. *Preterite* is the crisp *camera click* — a completed event or sudden interruption that moves the story forward.', `
+[Eran/Fueron] las ocho cuando [llegó/llegaba] Marta.|It was eight o'clock when Marta arrived.|Clock time = imperfect; arrival = preterite!
+Yo [dormía/dormí] cuando [sonó/sonaba] la alarma.|I was sleeping when the alarm went off.|Ongoing background interrupted by sudden click.
+Mientras [caminábamos/caminamos], [empezó/empezaba] a llover.|While we were walking, it started to rain.|mientras + imperfect; sudden start = preterite.
+Cuando [tenía/tuve] diez años, [vivía/viví] en Cali.|When I was ten, I lived in Cali.|Age and ongoing residence = imperfect.
+Ayer [compré/compraba] un café y [salí/salía].|Yesterday I bought a coffee and left.|Sequence of completed steps = preterite.
+Antes yo [fumaba/fumé], pero ya no.|I used to smoke, but not anymore.|Past habit = imperfect.
+La casa [era/fue] vieja y [tenía/tuvo] un jardín grande.|The house was old and had a big garden.|Descriptions take imperfect.
+El lunes [hizo/hacía] mucho calor en Monterrey.|On Monday it was very hot in Monterrey.|Defined single-day event = preterite.
+De repente [se fue/se iba] la luz.|Suddenly the power went out.|de repente triggers preterite!
+Ella [estaba/estuvo] feliz porque [ganó/ganaba] el premio.|She was happy because she won the prize.|Emotion = imperfect; completed win = preterite.
+Estuve en Perú [tres semanas/todos los veranos].|I was in Peru for three weeks.|Bounded time span uses preterite (estuve).
+Todos los viernes [comíamos/comimos] pizza.|Every Friday we used to eat pizza.|todos los + day signals habitual imperfect.
+! Ayer estaba caminando cuando empezaba a llover.|Ayer estaba caminando cuando empezó a llover.|The sudden interruption (started to rain) takes preterite: empezó.|Yesterday I was walking when it started to rain.|Ayer caminé cuando empezó./Ayer caminaba cuando empieza.
+! Cuando tuve ocho años, aprendí a nadar.|Cuando tenía ocho años, aprendí a nadar.|Age in the past always uses imperfect: tenía.|When I was eight, I learned to swim.|Cuando tenía ocho años, aprendía./Cuando tuve ocho años, aprendía.`, {
+  formula: 'imperfect = background, habit, age, time, description  ·  preterite = completed action, interruption, chain of events',
+  hook: 'Spot the trigger words! ayer / de repente / tres veces → preterite. siempre / antes / mientras / todos los días → imperfect.',
+  trap: 'When telling a story, imperfect sets the stage ("it was raining, I was tired") and preterite pushes the plot forward ("the door opened, he entered").',
+  tag: 'past',
+});
+P('pa11', 'past', 'B1', 'conocía vs conocí, sabía vs supe', 'Preterite vs Imperfect meaning changers',
+  'Seven high-frequency verbs *shift meaning* between imperfect (state/background) and preterite (moment of change, success, or refusal): *conocer, saber, poder, no poder, querer, no querer,* and *tener*.', `
+Ya [conocía/conocí] a tu primo desde niño.|I already knew your cousin since childhood.|conocía = knew (ongoing familiarity).
+[Conocí/Conocía] a tu primo en la boda.|I met your cousin at the wedding.|conocí = met for the first time!
+Todos [sabían/supieron] su secreto.|Everyone knew his secret.|sabían = knew (ongoing state).
+Anoche [supe/sabía] que te mudas.|Last night I found out you are moving.|supe = found out!
+Antes [podía/pude] correr diez kilómetros.|Before I used to be able to run 10 km.|podía = general past ability.
+Al final [pude/podía] terminar el reporte.|In the end I managed to finish the report.|pude = succeeded in doing it!
+Por la lluvia, no [pude/podía] llegar a tiempo.|Because of the rain, I failed to arrive on time.|no pude = tried and failed!
+[Quería/Quise] descansar toda la tarde.|I wanted to rest all afternoon.|quería = background desire.
+[Quise/Quería] llamarte, pero no había señal.|I tried to call you, but there was no signal.|quise = made an attempt.
+Le ofrecí ayuda, pero no [quiso/quería].|I offered him help, but he refused.|no quiso = flatly refused!
+De niña [tenía/tuve] un gato negro.|As a girl I had a black cat.|tenía = ongoing possession.
+Ayer [tuve/tenía] una noticia inesperada.|Yesterday I got/received unexpected news.|tuve = got/received (event).
+! Ayer sabía que cancelaron el vuelo.|Ayer supe que cancelaron el vuelo.|"Found out" at a specific moment uses preterite: supe.|Yesterday I found out they canceled the flight.|Ayer sabí que cancelaron./Ayer conocí que cancelaron.
+! Lo invité, pero no quería venir.|Lo invité, pero no quiso venir.|Active refusal in the past uses preterite: no quiso.|I invited him, but he refused to come.|Lo invité, pero no quise venir./Lo invité, pero no quiero venir.`, {
+  formula: 'conocía (knew) / conocí (met)  ·  sabía (knew) / supe (found out)  ·  pude (managed) / no pude (failed)  ·  quise (tried) / no quiso (refused)  ·  tenía (had) / tuve (got)',
+  hook: 'Preterite puts a camera flash on the START or END of the state: knowing starts = met / found out; wanting acts = tried / refused; being able resolves = managed / failed.',
+  trap: 'No quería just means "did not want to" (we do not even know if it happened); no quiso means "flatly refused"!',
+  tag: 'past',
+});
+P('pa12', 'past', 'A2', 'he hecho, ha dicho, hemos visto', 'Present perfect and irregular participles',
+  'Pair *haber* (*he, has, ha, hemos, han*) with a past participle (*-ado / -ido*) — which *never changes gender or number* after *haber*! Memorize the core irregular participles. Note: Latin America uses present perfect mainly for ongoing or very recent links to "now", preferring *preterite* for most finished events (*ayer fui*, NOT *ayer he ido*).', `
+hacer → participio = hecho / hacido / hacho|done / made
+decir → participio = dicho / decido / dijido|said / told
+poner → participio = puesto / ponido / punido|put / placed
+escribir → participio = escrito / escribido / escribo|written
+ver → participio = visto / veído / vido|seen
+volver → participio = vuelto / volvido / vuelvo|returned
+abrir → participio = abierto / abrido / abro|opened
+romper → participio = roto / rompido / rompo|broken
+morir → participio = muerto / morido / moro|died / dead
+cubrir → participio = cubierto / cubrido / cubro|covered
+resolver → participio = resuelto / resolvido / resuelvo|solved
+freír → participio = frito / freído / frio|fried
+imprimir → participio = impreso / impresado / imprimo|printed
+¿Ya [has visto/viste has] esa película?|Have you seen that movie yet?|Experiential "ever / yet" uses present perfect in LatAm!
+Todavía no [hemos escrito/hemos escribido] el correo.|We still have not written the email.|Never split haber and the participle (no hemos todavía escrito).
+Nunca [he comido/he comida] tamales tan ricos.|I have never eaten such tasty tamales.|Participle after haber is ALWAYS masculine singular (-o)!
+Hoy no [ha llovido/he llovido/han llovido] todavía.|Today it has not rained yet.|Unfinished "today" links directly to now, and weather stays 3rd person singular.
+! Yo he rompido la taza.|Yo he roto la taza.|Romper has an irregular participle: roto (never rompido).|I have broken the cup.|Yo he rota la taza./Yo rompió la taza.`, {
+  formula: 'he, has, ha, hemos, han  +  participle (-ado / -ido, invariable!)  ·  13 key irregulars',
+  hook: 'Whereas Spain uses he comido even for earlier today, Latin America leans heavily on the preterite (comí hoy) and saves he comido for life experience ("ever/never/still/not yet").',
+  trap: 'NEVER wedge a word like no, ya, or nunca between haber and the participle: say ya he comido, NEVER he ya comido. And remember: imprimido exists alongside impreso, though impreso is standard.',
+  tag: 'past',
+});
+P('pa13', 'past', 'B1', 'había salido, habían llegado', 'Pluperfect (the past before the past)',
+  'Use *había, habías, había, habíamos, habían* + past participle for an action that had *already happened* before another past moment ("had done").', `
+Cuando llegué, el tren ya [había salido/ha salido].|When I arrived, the train had already left.|Earlier past action takes había + participle.
+Ella no quiso comer porque ya [había cenado/cenaba].|She did not want to eat because she had already eaten dinner.|Already completed before "did not want".
+Nunca [habíamos visto/habíamos veído] nieve antes de ir a Chile.|We had never seen snow before going to Chile.|Prior life experience relative to past trip.
+Me di cuenta de que [había olvidado/olvidé antes] mi pasaporte.|I realized that I had forgotten my passport.|Same irregulars apply as present perfect.
+Cuando llamaste, ellos ya se [habían acostado/habían acostados].|When you called, they had already gone to bed.|Reflexive pronoun goes before había!
+Yo [había hecho/había hacido] toda la tarea antes de las seis.|I had done all the homework before six.|Irregular: hecho.
+¿Ya [habías estado/estabas] en Cartagena antes?|Had you already been to Cartagena before?|Asking about prior past visits.
+Nos dijeron que la tienda [había cerrado/cerraba].|They told us the store had closed.|Reported past event.
+A las ocho, todos [habían terminado/han terminado] el examen.|By eight, everyone had finished the exam.|Completed before past deadline.
+Él [había puesto/había ponido] las llaves en la mesa.|He had put the keys on the table.|Irregular: puesto.
+Antes del viaje, nunca [habíamos vuelto/habíamos volvido] a esa ciudad.|Before the trip, we had never returned to that city.|Irregular: vuelto.
+> Cuando llegamos, ya habían abierto_la_puerta.|When we arrived, they had already opened the door.|Ya habían abierto la puerta cuando llegamos.
+! Cuando llegué, ella ya se había ida.|Cuando llegué, ella ya se había ido.|Participles after haber NEVER agree with gender or number — always -o.|When I arrived, she had already left.|Cuando llegué, ella había se ido./Cuando llegué, se había idos.
+! Ya había comido cuando me llamabas.|Ya había comido cuando me llamaste.|The later interrupting event takes preterite: llamaste.|I had already eaten when you called me.|Ya comí cuando me habías llamado./Ya había comido cuando me llamas.`, {
+  formula: 'había, habías, había, habíamos, habían  +  past participle (invariable)',
+  hook: 'Think of two dots on the past timeline: the earlier dot is había + participle ("had left"), the later dot is preterite ("arrived").',
+  trap: 'Yo había and él/ella había are identical — and keep pronouns strictly BEFORE había (ya se había ido, NEVER había ya se ido).',
+  tag: 'past',
+});
+P('pa14', 'past', 'B1', 'acabo de llegar, vuelvo a intentar', 'Time-framing verb phrases (hace, llevar, acabar de, volver a)',
+  'Four ultra-native Spanish phrases replace whole sentences of English grammar: *hace + time + que* ("have been / ago"), *llevar + time + gerundio* ("have been doing"), *acabar de + inf* ("just did"), and *volver a + inf* ("do again").', `
+[Acabo de llegar/Llegué acabo] a casa.|I just got home.|acabar de + inf = just did!
+Ella [acababa de salir/acabó de salir] cuando llamaste.|She had just left when you called.|acababa de (imperfect!) = had just done!
+[Vuelvo a intentar/Intento volver] mañana.|I will try again tomorrow.|volver a + inf = do something again.
+No [vuelvas a decir/digas otra] eso.|Do not say that again.|Negative command with volver a.
+[Llevo tres años viviendo/Llevo viviendo tres] en Lima.|I have been living in Lima for three years.|llevar + time + gerundio (no que needed!).
+[Llevamos una hora esperando/Esperamos una hora llevando] el bus.|We have been waiting for the bus for an hour.|Negative uses sin + inf: llevo un mes sin fumar.
+Llevo dos meses [sin tomar/no tomando] refresco.|I have gone two months without drinking soda.|llevar + time + sin + infinitive!
+[Hace dos semanas que llegué/Llegué hace dos que].|I arrived two weeks ago.|hace + time + preterite = X time ago!
+[Hace cinco años que vivo/Viví hace cinco años que] aquí.|I have lived here for five years.|hace + time + present = still true now!
+Hacía una semana que no [dormía/dormí] bien.|I had not slept well for a week.|hacía + time + imperfect = past duration.
+> Acabamos de comer en el_mercado.|We just ate at the market.|Acabamos de comer en el mercado hoy.
+> Volvimos a ver esa película ayer.|We watched that movie again yesterday.|Ayer volvimos a ver esa película.
+! Acabo llegar de México.|Acabo de llegar de México.|Never drop the de after acabar.|I just arrived from Mexico.|Acabo a llegar de México./Acabo llegando de México.
+! Volví intentar el examen.|Volví a intentar el examen.|Volver requires a before the infinitive (volver a hacer).|I tried the exam again.|Volví de intentar el examen./Volví intentando el examen.`, {
+  formula: 'acabar de + inf (just did)  ·  volver a + inf (do again)  ·  llevar + time + gerundio/sin+inf  ·  hace + time + que',
+  hook: 'Upgrade "just" and "again" immediately: drop recién/otra vez when convenient and use acabo de + inf and vuelvo a + inf like a native.',
+  trap: 'Watch the tense after hace + time + que: present = STILL happening (hace dos años que estudio = for 2 years); preterite = AGO (hace dos años que llegué = 2 years ago).',
+  tag: 'past',
+});
+
+/* ---------- Future & Conditional ---------- */
+P('fu1', 'future', 'A1', 'voy a viajar, va a llover', 'ir a + infinitivo (everyday Latin American future)',
+  'Across all of Latin America, *ir a + infinitivo* is the default way to talk about the future — near OR far! Only switch to the simple future tense (*-é, -ás, -á*) for extra formality, promises, writing, or probability.', `
+Mañana yo [voy a estudiar/estudio a] todo el día.|Tomorrow I am going to study all day.
+¿Qué [vas a hacer/vas hacer] este fin de semana?|What are you going to do this weekend?
+Creo que [va a llover/va llover] pronto.|I think it is going to rain soon.
+Nosotros [vamos a comprar/vamos comprando] una casa el próximo año.|We are going to buy a house next year.|Even distant plans use ir a in LatAm!
+Ustedes [van a disfrutar/van a disfrutan] mucho Cusco.|You all are going to enjoy Cusco a lot.
+El avión [va a aterrizar/va a aterrizando] en diez minutos.|The plane is going to land in ten minutes.
+¿A qué hora [vas a salir/vas saliendo] del trabajo?|What time are you going to leave work?
+Ella no [va a poder/no podrá ir] venir hoy.|She is not going to be able to come today.
+Nosotros [vamos a ir/vamos ir] a la fiesta juntos.|We are going to go to the party together.|vamos a ir is 100% natural!
+¿[Vas a traer/Traes a] tu guitarra?|Are you going to bring your guitar?
+Ellos [se van a casar/se van casar] en junio.|They are going to get married in June.|Pronoun can sit before ir (se van a casar) or attach (van a casarse).
+> Mañana voy a_empezar mi curso_nuevo.|Tomorrow I am going to start my new course.|Voy a empezar mi curso nuevo mañana.
+! Nosotros vamos comer tacos hoy.|Nosotros vamos a comer tacos hoy.|Never skip the preposition a between ir and the infinitive.|We are going to eat tacos today.|Nosotros vamos de comer tacos./Nosotros vamos comiendo tacos.`, {
+  formula: 'voy / vas / va / vamos / van  +  a  +  infinitive',
+  hook: 'In conversation from Mexico to Argentina, ir a + infinitive handles 90% of future statements — it is the fastest fluent habit you can build.',
+  trap: 'Do NOT leave out the a (voy comer is wrong) and do NOT conjugate the second verb (voy a como is wrong).',
+  tag: 'future',
+});
+P('fu2', 'future', 'A2', 'hablaré, comerás, vivirá', 'Simple future (one set of endings on the WHOLE infinitive)',
+  'To form the simple future, *keep the entire infinitive* (*-ar, -er,* and *-ir* all share one table!) and snap on *-é, -ás, -á, -emos, -án*. Every ending except *nosotros (-emos)* takes a tilde!', `
+hablar (yo) = hablaré / hable / hablaréa|I will speak
+comer (tú) = comerás / comerá / comeras|you will eat
+vivir (ella) = vivirá / vivira / viviré|she will live
+viajar (nosotros) = viajaremos / viajarémos / viajarán|we will travel
+llegar (ustedes) = llegarán / llegaran / llegará|you all will arrive
+Mañana te [llamaré/llamaras] sin falta.|Tomorrow I will call you without fail.|Simple future adds firmness/promise.
+Algún día [hablarás/hablaras] español con fluidez.|Someday you will speak Spanish fluently.
+El museo [abrirá/abría] sus puertas en mayo.|The museum will open its doors in May.|Formal/written announcements prefer simple future.
+Nosotros [estaremos/estarémos] allí a las cinco.|We will be there at five.|NO tilde on -emos!
+Ellos [estudiarán/estudiaran] medicina.|They will study medicine.
+Yo [descansaré/descansare] este domingo.|I will rest this Sunday.
+¿[Trabajarán/Trabajaran] ustedes mañana?|Will you all work tomorrow?
+> Nosotros llegaremos a tiempo al_aeropuerto.|We will arrive at the airport on time.|Llegaremos a tiempo al aeropuerto.
+! Nosotros comerémos en casa.|Nosotros comeremos en casa.|The nosotros ending -emos NEVER takes a tilde in the future.|We will eat at home.|Nosotros comeremos ayer./Nosotros comeramos en casa.`, {
+  gen: 'futReg',
+  formula: 'WHOLE infinitive  +  -é, -ás, -á, -emos, -án  (no tilde on -emos!)',
+  hook: 'Only ONE set of endings for -ar, -er, and -ir — and you do not even drop the ending first! Just glue -é, -ás, -á, -emos, -án onto the back.',
+  trap: 'Without the tilde, hablará turns into hablara (imperfect subjunctive) and hablarán turns into hablaran — keep those accents sharp!',
+  tag: 'future',
+});
+P('fu3', 'future', 'B1', 'tendré, saldré, haré, diré', 'Irregular future and conditional stems (the 12 rebels)',
+  'Only *twelve verbs* modify their stem before the future (*-é, -ás, -á, -emos, -án*) and conditional (*-ía, -ías, -ía, -íamos, -ían*) endings. They group cleanly into three mini-families: **d-swap**, **vowel-drop**, and **shortened**!', `
+tener (yo) = tendré / teneré / tenré|I will have
+poner (tú) = pondrás / ponerás / ponrás|you will put
+salir (nosotros) = saldremos / saliremos / salremos|we will leave
+venir (ella) = vendrá / veniría / venrá|she will come
+valer (eso) = valdrá / valerá / valrá|it will be worth
+poder (yo) = podré / poderé / pudré|I will be able to
+saber (tú) = sabrás / saberás / suprás|you will know
+haber (eso) = habrá / haberá / habiará|there will be
+querer (yo) = querré / quereré / queré|I will want
+caber (eso) = cabrá / caberá / cuperá|it will fit
+hacer (yo) = haré / haceré / hagaré|I will do / make
+decir (ellos) = dirán / decirán / dijirán|they will say
+En el futuro [habrá/haberá] más trenes rápidos.|In the future there will be more fast trains.|habrá = there will be (from haber).
+¿[Querrás/Quererás] café más tarde?|Will you want coffee later?|Double r in querr-!
+No creo que todo [cabrá/caberá] en la bolsa.|I do not think everything will fit in the bag.|caber → cabr-.
+> Mañana saldremos temprano y haremos el_viaje.|Tomorrow we will leave early and make the trip.|Saldremos temprano mañana y haremos el viaje.
+! Yo teneré mucho trabajo mañana.|Yo tendré mucho trabajo mañana.|Tener drops e and inserts d: tendr- (same stem for conditional tendría).|I will have a lot of work tomorrow.|Yo tenré mucho trabajo./Yo tuviera mucho trabajo.`, {
+  formula: 'd-swap: tendr-, pondr-, saldr-, vendr-, valdr-  ·  drop e: podr-, sabr-, habr-, querr-, cabr-  ·  short: har-, dir-',
+  hook: 'Learn these 12 stems ONCE and you automatically master BOTH the simple future AND the conditional!',
+  trap: 'Watch querré (double r!) and remember the exact same endings still apply (-é, -ás, -á, -emos, -án / -ía, -ías…). Also note hacer compounds like deshacer follow har- (desharé).',
+  tag: 'future',
+});
+P('fu4', 'future', 'B1', '¿qué hora será? serán las tres', 'Future of probability and conjecture',
+  'Spanish uses the simple future to express *present guesswork* ("I wonder...", "must be", "probably"). And *future perfect* (*habrá + participio*) guesses about the recent past ("must have").', `
+¿Qué hora [será/es seguro]? — [Serán/Son seguramente] las tres.|What time could it be? — It is probably three.|Present guess about clock time!
+Juan no contesta; [estará/estuvo] ocupado.|Juan is not answering; he must be busy.|Guess about right now.
+¿Quién [llamará/llama nunca] tan tarde?|Who could be calling so late?|Wondering aloud = future of conjecture.
+[Tendrá/Tuvo] unos treinta años.|She is probably around thirty years old.|Estimating someone's age right now.
+Mi celular no está; [estará/está seguro] en el carro.|My phone is missing; it is probably in the car.|Expressing mild certainty / conjecture.
+¿Dónde [estarán/estuvieron] mis llaves?|Where on earth could my keys be?|Everyday LatAm wondering!
+¿Qué [estará haciendo/hace ya] Mateo ahora?|What must Mateo be doing right now?|Future of estar + gerundio = conjecture about current action.
+El paquete no ha llegado; [habrá habido/hay] retrasos.|The package has not arrived; there must have been delays.|Future perfect = guess about past!
+¿Quién [habrá comido/comió probable] el último pastel?|Who could have eaten the last cake?|Wondering about a past event.
+María [habrá llegado/llegará ya] a Madrid.|María must have arrived in Madrid by now.|Assumption about a completed trip.
+Estarán [cansados/cansar] después del vuelo.|They must be tired after the flight.|Natural LatAm alternative to probablemente están.
+> ¿Quién será a esta_hora de la_noche?|Who could that be at this hour of the night?
+! Deben ser las cuatro probablemente.|Serán las cuatro.|The most natural LatAm way to say "It is probably four" is the future tense.|It must be four o'clock.|Estarán las cuatro./Fue las cuatro.`, {
+  formula: 'future = "must be / probably / I wonder" (now)  ·  habrá + participio = "must have" (past)',
+  hook: 'Whenever English says "I wonder where..." or "He must be...", skip translating it word for word — just conjugate the verb in the future!',
+  trap: 'Context makes the difference: Estará en casa can mean "He will be home later" OR "He is probably home right now".',
+  tag: 'future',
+});
+P('fu5', 'future', 'B1', 'hablaría, podría, me daría', 'Conditional tense (hypotheticals and polite requests)',
+  'Take the *WHOLE infinitive* (or the same 12 irregular stems from future!) and add *-ía, -ías, -ía, -íamos, -ían*. Every single form carries a tilde on the *í*. Use it for *"would"* and *ultra-polite requests*.', `
+hablar (yo) = hablaría / hablaria / hablaba|I would speak
+comer (tú) = comerías / comerias / comías|you would eat
+vivir (nosotros) = viviríamos / viviriamos / vivimos|we would live
+poder (usted) = ¿podría? / ¿puede? / ¿podía?|could you? (polite)
+dar (usted) = ¿me daría? / ¿me dio? / ¿me dará?|would you give me?
+¿[Podría/Pueda] traer la cuenta, por favor?|Could you bring the check, please?|Polite restaurant staple!
+Yo en tu lugar [aceptaría/aceptaré] el trabajo.|In your place, I would accept the job.|Hypothetical advice.
+¿Me [daría/daba] un vaso de agua?|Would you give me a glass of water?|Very polite request.
+Me [encantaría/encanto] ir al concierto contigo.|I would love to go to the concert with you.|Natural LatAm polite acceptance.
+¿Te [importaría/importas] cerrar la ventana?|Would you mind closing the window?|Polite favor.
+Nosotros [iríamos/fuimos], pero no tenemos tiempo.|We would go, but we do not have time.|Hypothetical blocked by reality.
+Dijo que [llegaría/llegará] a las ocho.|He said he would arrive at eight.|Future-in-the-past after said/thought!
+> A mí me_gustaría reservar una_mesa para_dos.|I would like to reserve a table for two.|Me gustaría reservar una mesa para dos.
+! Yo me iré si tuviera dinero.|Yo me iría si tuviera dinero.|Pair si + imperfect subjunctive with conditional (-ía), not future.|I would go if I had money.|Yo me iba si tuviera dinero./Yo me fui si tuviera dinero.`, {
+  gen: 'condReg',
+  formula: 'WHOLE infinitive (or 12 irregular stems)  +  -ía, -ías, -ía, -íamos, -ían',
+  hook: 'Upgrade blunt requests instantly: ¿Puede? → ¿Podría?, Quiero → Quisiera / Me gustaría, ¿Me da? → ¿Me daría?',
+  trap: 'Do NOT confuse conditional (comería = "would eat") with imperfect (comía = "used to eat") — keep the full infinitive -er/-ir inside conditional!',
+  tag: 'future',
+});
+P('fu6', 'future', 'B2', 'tendría veinte años, viajaría mañana', 'Conditional of probability and journalistic rumor',
+  'Just as the future makes guesses about the *present*, the conditional makes guesses about the *past* (*Tendría unos veinte años* = "She was probably about twenty"). In Latin American *news reporting*, it also signals *unconfirmed rumor* ("is reportedly going to...").', `
+Cuando lo conocí, [tendría/tendrá] unos veinte años.|When I met him, he was probably about twenty.|Guess about age/facts in the past!
+¿Qué hora [sería/será] cuando llegó? — [Serían/Son] las dos.|What time was it probably when he arrived? — Probably two.|Past time conjecture.
+Ayer no vinieron; [estarían/estarán] enfermos.|They did not come yesterday; they must have been sick.|Guessing a past reason.
+Según el diario, el presidente [viajaría/viajó ya] mañana.|According to the paper, the president is reportedly traveling tomorrow.|Journalistic conditional = unconfirmed rumor!
+Los equipos [llegarían/llegan] a un acuerdo esta semana.|The teams would reportedly reach a deal this week.|Headline rumor language.
+En aquel entonces [costaría/costará] unos diez pesos.|Back then it probably cost about ten pesos.|Past price estimation.
+La reunión [duraría/dura] como tres horas.|The meeting probably lasted about three hours.|Estimating past duration.
+El jugador [firmaría/firmará seguro] con el club local.|The player is rumored to be signing with the local club.|Sports press staple!
+Me llamó llorando; [habría perdido/pierde] el vuelo.|She called me crying; she must have missed the flight.|Conditional perfect = past conjecture before another past action.
+Aquel verano [haría/hará] mucho calor.|That summer was probably very hot.|Past weather estimate.
+Fuentes oficiales indican que se [abriría/abre seguro] una nueva línea.|Official sources indicate a new line would reportedly open.|Diplomatic hedge.
+> El festival recibiría más de diez_mil personas.|The festival is reportedly expected to draw over ten thousand people.
+! En 1990 él tendrá unos quince años.|En 1990 él tendría unos quince años.|Use conditional (not future) for conjecture about a past moment.|In 1990 he was probably about fifteen.|En 1990 él tenía seguro unos quince./En 1990 él tuvo quince.`, {
+  formula: 'conditional = "was probably / must have been" (past guess)  ·  "is reportedly…" (news rumor)',
+  hook: 'Future guesses NOW (serán las tres); conditional guesses THEN (serían las tres) — and newspapers love it to avoid swearing a rumor is fact!',
+  trap: 'In English headlines "would travel" sounds hypothetical, but in Spanish news (el presidente viajaría mañana) it signals an unconfirmed report ("reportedly will travel").',
+  tag: 'future',
+});
+P('fu7', 'future', 'B2', 'habré terminado, habría ido', 'Future perfect and conditional perfect',
+  'Combine future or conditional of *haber* (*habré / habría*) with an invariable past participle (*-ado / -ido*): *habré terminado* = "will have finished" (or "must have finished"), *habría ido* = "would have gone".', `
+Para el viernes ya [habré terminado/habría terminado] el proyecto.|By Friday I will have finished the project.|Completed before a future deadline.
+Cuando llegues, nosotros ya [habremos comido/habremos comidos].|When you arrive, we will have already eaten.|Participle stays invariable (-o).
+¿Habrás [recibido/recibiendo] el paquete antes de salir?|Will you have received the package before leaving?|Future deadline check.
+Yo en tu lugar [habría dicho/habré dicho] la verdad.|In your place, I would have told the truth.|Past regret / advice.
+Sin tu ayuda, no [habríamos llegado/habremos llegado] a tiempo.|Without your help, we would not have arrived on time.|Unreal past result.
+Ya [habrá llegado/habría llegado] a Bogotá; salió hace horas.|He must have arrived in Bogotá by now; he left hours ago.|Conjecture about recent completed past!
+Si hubiera sabido, [habría ido/habré ido] contigo.|If I had known, I would have gone with you.|Classic Type 3 conditional pairing.
+Para el 2030, el metro ya [habrá abierto/habrá abrido] dos líneas.|By 2030, the subway will have opened two lines.|Irregular participle: abierto.
+Ellos [habrían aceptado/habrían aceptada] la oferta.|They would have accepted the offer.|Never add plural -s or feminine -a to the participle.
+No te preocupes, ya se lo [habrán explicado/habrán explicando].|Do not worry, they must have already explained it to him.|Pronouns go strictly before habrán!
+Habría [sido/estando] mejor avisar antes.|It would have been better to warn earlier.|Useful everyday reflection.
+> Para mañana ya habré leído todo el_libro.|By tomorrow I will have read the whole book.|Ya habré leído todo el libro para mañana.
+! Para el lunes habré escribido el reporte.|Para el lunes habré escrito el reporte.|Escribir uses irregular participle escrito.|By Monday I will have written the report.|Para el lunes habré escriba el reporte./Habré escritó el reporte.`, {
+  formula: 'habré/habrás/habrá/habremos/habrán + participle  ·  habría/habrías/habría/habríamos/habrían + participle',
+  hook: 'Both perfects follow the exact same rule: haber carries ALL the tense, and the participle stays frozen in -ado / -ido (or irregular like hecho, visto, escrito).',
+  trap: 'Watch English "must have done": Spanish translates it as future perfect (ya habrá llegado), not just debe haber — and never insert words between haber and the participle!',
+  tag: 'future',
+});
+P('fu8', 'future', 'B1', 'antes jugaba / iría / no quiso', 'Three ways to express English "would"',
+  'English uses one word — *"would"* — for three completely different Spanish tenses! Ask yourself: **habit in the past** (*imperfecto* or *solía*), **hypothetical or polite** (*condicional*), or **refusal in the past** (*no quiso*)?', `
+De niño, siempre [jugaba/jugaría] en el río.|As a kid, I would always play by the river.|Past habit = imperfect (or solía jugar)!
+Si tuviera dinero, [compraría/compraba] una casa.|If I had money, I would buy a house.|Hypothetical = conditional (-ía)!
+Le pedí ayuda, pero no [quiso/querría] venir.|I asked him for help, but he would not come.|Past refusal = preterite no quiso!
+Cada verano [solíamos/soleríamos] visitar a mi abuela.|Every summer we would visit my grandma.|solía + infinitive specifically means "used to / would".
+Ayer el carro no [quiso/querría] arrancar.|Yesterday the car would not start!|Even machines "refuse" with no quiso in Spanish.
+Prometió que [llamaría/llamaba] hoy.|He promised he would call today.|Future-in-the-past = conditional!
+¿[Podrías/Podías] bajar el volumen?|Would you turn down the volume?|Polite request = conditional.
+Antes él [leía/leería] el diario cada domingo.|Before, he would read the paper every Sunday.|Repeated past routine = imperfect.
+Yo jamás [haría/hacía] eso.|I would never do that.|Hypothetical stance = conditional.
+Se lo ofrecimos, pero no [quiso/quería] aceptar.|We offered it to him, but he would not accept.|Definite refusal = no quiso.
+Cuando vivía en Salta, [caminaba/caminaría] al trabajo.|When I lived in Salta, I would walk to work.|Habitual past = imperfect.
+! De pequeña, siempre leería cuentos antes de dormir.|De pequeña, siempre leía cuentos antes de dormir.|Repeated childhood habits use imperfect (or solía + inf), NEVER conditional.|As a little girl, I would always read stories before bed.|De pequeña, siempre leí cuentos./De pequeña, siempre leerá cuentos.
+! Ayer mi carro no arrancaría.|Ayer mi carro no quiso arrancar.|"Wouldn't" meaning refused / failed to function uses no quiso + infinitive.|Yesterday my car would not start.|Ayer mi carro no querría arrancar./Ayer mi carro no quería arrancar nunca.`, {
+  formula: 'past habit → imperfect / solía + inf  ·  hypothetical/polite → conditional  ·  refusal ("would not") → no quiso + inf',
+  hook: 'Do a quick meaning swap on English "would": replace it with "used to" (imperfect), "hypothetically" (conditional), or "refused to" (no quiso)!',
+  trap: 'Never use conditional for childhood habits ("I would go to the beach") — saying iría sounds like "I would go (if I could)" instead of iba ("I used to go").',
+  tag: 'future',
+});
+
+/* ---------- Imperative (Commands) ---------- */
+P('im1', 'imperative', 'A2', 'habla, come, ven, di, sal, haz', 'Affirmative tú commands and the 8 irregulars',
+  'For regular *tú* affirmative commands, simply use the *él/ella/usted present-tense form* (*habla, come, vive*). Only *eight tiny verbs* break the rule: **ven, di, sal, haz, ten, ve, pon, sé**!', `
+venir (tú!) = ven / viene / veni|come!
+decir (tú!) = di / dice / dige|say / tell!
+salir (tú!) = sal / sale / salga|leave / go out!
+hacer (tú!) = haz / hace / hagas|do / make!
+tener (tú!) = ten / tiene / tengo|have / take!
+ir (tú!) = ve / va / vaya|go!
+poner (tú!) = pon / pone / pongas|put!
+ser (tú!) = sé / es / sea|be!
+¡[Habla/Hablas] más despacio, por favor!|Speak more slowly, please!|Matches él/ella present: habla.
+[Come/Comes] más verduras.|Eat more vegetables.|Matches él/ella present: come.
+[Escribe/Escribes] tu nombre aquí.|Write your name here.|Matches él/ella present: escribe.
+¡[Ven/Viene] rápido que ya empezamos!|Come fast, we are starting now!|Irregular: ven.
+[Haz/Hace] la cama antes de salir.|Make the bed before leaving.|Irregular: haz.
+[Pon/Pone] la mesa, por favor.|Set the table, please!|Irregular: pon.
+¡[Sé/Se] paciente con tu hermano!|Be patient with your little brother!|Irregular sé takes a tilde (unlike pronoun se)!
+¡[Ve/Va] a dormir que ya es tarde!|Go to sleep, it is late!|Both ir and ver share ve!
+! ¡Hace tu tarea ahora!|¡Haz tu tarea ahora!|The affirmative tú command of hacer is irregular: haz.|Do your homework right now!|¡Hagas tu tarea ahora!/¡Haces tu tarea ahora!
+! ¡Sale de ahí ahora mismo!|¡Sal de ahí ahora mismo!|Salir shortens to sal in the affirmative tú command.|Get out of there right now!|¡Salga de ahí ahora!/¡Sales de ahí ahora!`, {
+  formula: 'regular = él/ella present (habla, come, vive)  ·  8 irregulars: ven, di, sal, haz, ten, ve, pon, sé',
+  hook: 'Classic mnemonic phrase: "Vin Diesel has ten weapons, eh?" → Ven, Di, Sal, Haz, Ten, Ve, Pon, Sé!',
+  trap: 'Watch sé (be!) with its accent mark — without it, se is just a pronoun. And remember: these 8 irregulars only apply to AFFIRMATIVE tú!',
+  tag: 'command',
+});
+P('im2', 'imperative', 'A2', 'no hables, no comas, no vayas', 'Negative tú commands (swap the vowel + s!)',
+  'To tell a friend *NOT* to do something, take the *yo present* form, drop *-o*, swap the vowel (*-ar → -es*, *-er/-ir → -as*) — this is the *tú present subjunctive*! Remember the 6 irregulars (DISHES): *no des, no vayas, no seas, no hagas* (regular from hago!), *no estés, no sepas*.', `
+hablar (no tú!) = no hables / no habla / no hablas|do not speak!
+comer (no tú!) = no comas / no come / no comes|do not eat!
+ir (no tú!) = no vayas / no ve / no vas|do not go!
+decir (no tú!) = no digas / no di / no dices|do not say!
+ser (no tú!) = no seas / no sé / no eres|do not be!
+dar (no tú!) = no des / no das / no da|do not give!
+estar (no tú!) = no estés / no estás / no esta|do not be (state/location)!
+¡No [hables/habla] tan fuerte!|Do not speak so loudly!|-ar swaps to -es.
+No [comas/come] tantos dulces.|Do not eat so many sweets!|-er swaps to -as.
+¡No [vayas/ve] solo por esa calle!|Do not go alone down that street!|Irregular: no vayas.
+No le [digas/di] nada todavía.|Do not tell him/her anything yet!|From yo digo → no digas!
+No [seas/sé] tímido; pregunta.|Do not be shy; ask!|Irregular: no seas.
+No [estés/estás] triste.|Do not be sad!|Tilde on estés!
+No [pongas/pon] el vaso ahí.|Do not put the glass there!|From yo pongo → no pongas!
+No [llegues/llegas] tarde mañana.|Do not arrive late tomorrow!|-gar swaps to -gues to keep the hard g!
+! ¡No ven tarde a la cena!|¡No vengas tarde a la cena!|Negative tú uses the subjunctive stem from yo vengo → no vengas.|Do not come late to dinner!|¡No viene tarde!/¡No vayas venir tarde!`, {
+  formula: 'no + yo-stem + opposite vowel (-ar → -es, -er/-ir → -as)  ·  pronouns stay BEFORE the verb!',
+  hook: 'Affirmative and negative tú DO NOT match! Say ven / no vengas, di / no digas, haz / no hagas, ve / no vayas, sé / no seas.',
+  trap: 'Watch spelling shifts before -es: -car → -ques (no busques), -gar → -gues (no llegues), -zar → -ces (no empieces)!',
+  tag: 'command',
+});
+P('im3', 'imperative', 'A2', 'hable, hablen, coman, vengan', 'usted and ustedes commands (Latin American daily bread)',
+  'Because Latin America uses *ustedes* for every plural "you" group (friends AND strangers alike!), these commands are twice as important! Take *yo present*, drop *-o*, swap the vowel (*-ar → -e/-en*, *-er/-ir → -a/-an*). Affirmative and negative are identical!', `
+hablar (usted!) = hable / habla / hablas|speak! (formal)
+hablar (ustedes!) = hablen / hablan / hablad|speak! (you all)
+comer (ustedes!) = coman / comen / comed|eat! (you all)
+venir (ustedes!) = vengan / vienen / venid|come! (you all)
+ir (ustedes!) = vayan / van / id|go! (you all)
+[Pase/Pasa], por favor, adelante.|Come on in, please! (usted)|Classic LatAm polite greeting.
+No [olviden/olvidan] sus pasaportes.|Do not forget your passports! (ustedes)|Same stem for affirmative & negative.
+[Tomen/Toman] asiento, por favor.|Have a seat, please! (ustedes)|Everyday LatAm classroom/office command.
+[Dígame/Dime], ¿en qué le ayudo?|Tell me, how can I help you? (usted)|Attached pronoun keeps tilde on dí-.
+[Pongan/Ponen] los libros sobre la mesa.|Put the books on the table! (ustedes)|From yo pongo → pongan.
+No [estén/están] nerviosos.|Do not be nervous! (ustedes)|esté / estén carry tildes!
+[Sean/Son] puntuales mañana.|Be punctual tomorrow! (ustedes)|Irregular: sea / sean.
+[Den/Dan] vuelta a la derecha.|Turn right! (ustedes)|Irregular: dé / den (tilde on singular dé!).
+> Por_favor pasen y siéntense cómodos.|Please come in and sit down comfortably.|Pasen y siéntense cómodos, por favor.
+! ¡Hablad más despacio, chicos!|¡Hablen más despacio, chicos!|Latin America uses ustedes commands (-en/-an), NEVER Peninsular vosotros (-ad/-ed/-id).|Speak more slowly, guys!|¡Habla más despacio, chicos!/¡Hablan más despacio, chicos!`, {
+  formula: 'yo-stem + -e / -en (-ar)  or  -a / -an (-er/-ir)  ·  affirmative = negative!',
+  hook: 'Good news: you get usted AND ustedes for the price of one — just slap an -n onto the usted command! (hable → hablen, venga → vengan).',
+  trap: 'Never say hablad, comed, or venid in Latin America — those are Peninsular vosotros commands. Also remember singular dé (give!) takes a tilde to separate it from de ("of").',
+  tag: 'command',
+});
+P('im4', 'imperative', 'B1', '¡vamos!, ¡vámonos!, ¡hagámoslo!', 'nosotros commands ("let us...")',
+  'To say "let us do X", use the *opposite-vowel ending* *-emos / -amos* (*¡comamos!, ¡hablemos!, ¡hagamos!*). For "let us go", *vamos* replaces *vayamos* — except in the negative (*¡no nos vayamos!*). Crucial spelling rule: drop the final *-s* whenever you attach *nos* (*¡vámonos!*, *¡sentémonos!*).', `
+¡[Vamos/Vayamos] al parque!|Let us go to the park!|Affirmative "let's go" uses ¡vamos!.
+¡[Vámonos/Vámosnos] de aquí ya!|Let us get out of here now!|Drop the s before nos: vamos + nos = vámonos!
+¡No [nos vayamos/nos vamos] todavía!|Let us not leave yet!|Negative uses subjunctive: vayamos.
+¡[Hagámoslo/Hagamoslo] hoy mismo!|Let us do it today!|Attach lo → tilde on á (esdrújula).
+¡[Comamos/Comemos] juntos este viernes!|Let us eat together this Friday!|-er swaps to -amos!
+¡[Hablemos/Hablamos] con calma!|Let us talk calmly!|-ar swaps to -emos!
+¡[Sentémonos/Sentémosnos] en la sombra!|Let us sit down in the shade!|Drop final s before nos: sentemos + nos = sentémonos.
+¡[Lavémonos/Lavémosnos] las manos!|Let us wash our hands!|Drop s + add tilde on é.
+¡[Comprémoslo/Compremoslo] entre todos!|Let us buy it together!|Tilde marks original stress on pré.
+No [gastemos/gastamos] tanto dinero.|Let us not spend so much money.|Negative keeps pronouns before verb.
+¡[Estemos/Estamos] listos a las siete!|Let us be ready at seven!|Irregular from estar.
+¡[Seamos/Somos] sinceros!|Let us be honest!|Irregular from ser.
+! ¡Vamosnos ya que es tarde!|¡Vámonos ya que es tarde!|Always drop the final -s of nosotros commands before attaching -nos (and add a tilde!).|Let us head out, it is getting late!|¡No nos vamos ya!/¡Vayámonos no!
+! ¡Hagamoslo mañana!|¡Hagámoslo mañana!|Attaching a pronoun to a nosotros command creates an esdrújula — add the tilde!|Let us do it tomorrow!|¡Hagamosló mañana!/¡Lo hagamos mañana!`, {
+  formula: 'yo-stem + -emos (-ar) / -amos (-er/-ir)  ·  ¡Vamos! / ¡Vámonos! / ¡No nos vayamos!  ·  drop -s before -nos!',
+  hook: 'In everyday Latin American speech, ¡vamos a + infinitive! (¡Vamos a comer!) often substitutes naturally for ¡comamos! — know both!',
+  trap: 'Every time -nos glues onto a nosotros command, drop the first s so you never hiss "-mosnos": vámonos, sentémonos, ayudémonos!',
+  tag: 'command',
+});
+P('im5', 'imperative', 'B1', 'hablá, comé, viví, vení, andá', 'vos affirmative commands (Rioplatense, Central America, Paisa)',
+  'Across Argentina, Uruguay, Central America, and parts of Colombia (Paisa/Medellín), speakers use *vos* for informal "you". Affirmative *vos* commands are delightfully *100% regular* except *ser (sé)* and *ir (andá)*: simply *drop the -r* from the infinitive and *stress the final vowel with a tilde*!', `
+hablar (vos!) = hablá / habla / hables|speak!
+comer (vos!) = comé / come / comas|eat!
+vivir (vos!) = viví / vive / vivas|live!
+venir (vos!) = vení / ven / vengas|come!
+decir (vos!) = decí / di / digas|say / tell!
+salir (vos!) = salí / sal / salgas|leave!
+hacer (vos!) = hacé / haz / hagas|do / make!
+tener (vos!) = tené / ten / tengas|have / hold!
+ir (vos!) = andá / ve / andes|go! (in voseo regions!)
+poner (vos!) = poné / pon / pongas|put!
+ser (vos!) = sé / sos / sea|be!
+¡[Sentate/Siéntate], por favor! (vos)|Have a seat, please!|Stress stays on ta: sen-TA-te → NO tilde!
+¡[Decime/Dime] la verdad! (vos)|Tell me the truth!|Stress stays on ci: de-CI-me → NO tilde!
+¡[Venite/Vente] mañana a tomar mate! (vos)|Come over tomorrow for mate!|Classic Rioplatense invitation!
+¡[Mirá/Mira] qué lindo paisaje! (vos)|Look what a pretty view!|Drop -r, add tilde on final vowel.
+! ¡Ven acá, che! (vos)|¡Vení acá, che!|Voseo keeps venir regular in affirmative commands: vení (no stem-change, final accent!).|Come over here, pal!|¡Viene acá, che!/¡Vengá acá, che!`, {
+  formula: 'infinitive minus -r + tilde on final vowel  (hablá, comé, viví, vení, decí, hacé, tené, poné)  ·  ir → andá  ·  ser → sé',
+  hook: 'Vos commands are actually EASIER than tú! Forget the 8 irregulars — just chop off the -r and hit the last vowel hard: decí, hacé, poné, salí, vení!',
+  trap: 'Watch what happens when you attach ONE pronoun to a vos command: sentá + te = sentate, decí + me = decime, poné + lo = ponelo — the accent moves to the second-to-last syllable, so the tilde VANISHES!',
+  tag: 'command',
+});
+P('im6', 'imperative', 'B1', 'dímelo, cuéntame, siéntate, no te vayas', 'Attached pronouns and accent marks on commands',
+  'Glue pronouns onto the back of *affirmative* commands (*dímelo, siéntate, cállate*). Place them strictly *before* *negative* commands (*no te vayas, no lo hagas*). Count syllables back from the end: if the original stressed vowel is now 3rd- or 4th-from-last, *give it a tilde*!', `
+¡[Dímelo/Dimelo/Me lo di] ahora mismo!|Tell it to me right now!|dí-me-lo (3rd from last) → tilde on í!
+¡[Cuéntame/Cuentame] cómo te fue!|Tell me how it went!|cuén-ta-me → tilde on é!
+¡[Siéntate/Sientate] aquí cerca!|Sit down right here!|sién-ta-te → tilde on é!
+¡[Cállate/Callate], por favor!|Be quiet, please!|cá-lla-te → tilde on á!
+¡[Escríbele/Escribele] un mensaje hoy!|Write him/her a message today!|es-crí-be-le → tilde on í!
+¡[Dámelo/Damelo] con cuidado!|Give it to me carefully!|dá-me-lo → tilde on á!
+No [te vayas/váyaste/te ve] todavía.|Do not leave yet!|Negative command: pronoun BEFORE verb!
+No [lo hagas/hazlo no] tan rápido.|Do not do it so fast!|Negative command: pronoun BEFORE verb!
+¡[Dime/Díme] la hora, por favor!|Tell me the time, please!|di-me is only 2 syllables ending in a vowel → NO tilde!
+¡[Hazlo/Házlo] antes de salir!|Do it before leaving!|haz-lo is 2 syllables ending in a vowel → NO tilde!
+¡[Póntelo/Pontelo] que hace viento!|Put it on, it is windy!|pón-te-lo → tilde on ó!
+¡[Tráemelo/Traemelo] en cuanto puedas!|Bring it to me as soon as you can!|trá-e-me-lo (4th from last!) → tilde on á!
+¡[Siéntense/Sientense], por favor! (ustedes)|Please sit down! (you all)|sién-ten-se → tilde on é!
+¡[Díganos/Diganos] qué prefieren! (ustedes)|Tell us what you prefer!|dí-ga-nos → tilde on í!
+! ¡Me lo da ahora!|¡Dámelo ahora!|Affirmative commands ALWAYS attach pronouns to the end — never put them in front.|Give it to me now!|¡Damelo ahora!/¡Me lo des ahora!
+! ¡No dímelo todavía!|¡No me lo digas todavía!|Negative commands move pronouns to the front and use subjunctive (no me lo digas).|Do not tell me yet!|¡No dígamelo todavía!/¡No lo me digas todavía!`, {
+  formula: 'AFFIRMATIVE: verb+pronouns (+ tilde if 3+ syllables back)  ·  NEGATIVE: no + pronouns + subjunctive',
+  hook: 'Compare two siblings: ¡dime! (2 syllables, NO tilde) vs ¡dímelo! (3 syllables, TILDE!). Same with ¡dame! vs ¡dámelo! and ¡ponte! vs ¡póntelo!',
+  trap: 'Never say ¡díme! or ¡dáme! with a tilde when only ONE syllable pronoun is attached — and never attach a pronoun to a negative command (no hazlo is always wrong; say no lo hagas).',
+  tag: 'command',
 });

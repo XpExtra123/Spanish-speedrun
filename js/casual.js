@@ -1,309 +1,295 @@
-// The Casual page: short chats between two people, then every casual theme from words.js.
-// Lines: [speaker, German, English]. Speaker 1 is "you", on the right. 0 has a woman's voice and 1 a man's, so keep "du Arme", "der Letzte" and the like to match.
-// A fourth part, the line written out, is only for text threads with abbreviations: shown under the line and read aloud.
+// The Casual page: short Latin American chats (text threads & spoken conversations), then every casual theme from words.js.
+// Lines: [speaker, Spanish, English, optional expanded form for texting abbreviations].
+// Speaker 1 is "you", on the right. 0 has a woman's voice and 1 a man's.
 const CHATS = [
-  { id: 't-wmds', kind: 'text', name: 'What are you up to?', level: 'A1', lines: [
-    [0, 'heyy wmds?', 'heyy, what are you up to?', 'Hey, was machst du so?'],
-    [1, 'nix, lieg noch im Bett haha. und du?', 'nothing, still lying in bed haha. and you?', 'Nichts, ich liege noch im Bett. Und du?'],
-    [0, 'bin auf Arbeit. voll langweilig', "at work. so boring", 'Ich bin auf der Arbeit. Es ist total langweilig.'],
-    [1, 'oh je. wann hast du Feierabend?', 'oh dear. when do you finish?'],
-    [0, 'um 5. hast du we schon was vor?', 'at 5. do you have plans for the weekend yet?', 'Um fünf. Hast du am Wochenende schon was vor?'],
-    [1, 'nee, noch nix. idee?', 'nah, nothing yet. any ideas?', 'Nein, noch nichts. Hast du eine Idee?'],
-    [0, 'vllt Kino?', 'maybe the cinema?', 'Vielleicht Kino?'],
-    [1, 'jaaa! schreib dir nachher, hdl', "yesss! I'll text you later, luv u", 'Ja! Ich schreibe dir nachher, hab dich lieb.'],
+  /* ---------- TEXT THREADS (14) ---------- */
+  { id: 't-queonda', kind: 'text', name: '¿Qué onda? (Mexico 🇲🇽)', level: 'A1', lines: [
+    [0, 'holaa q haces?', 'heyyy what are you doing?', 'Hola, ¿qué haces?'],
+    [1, 'nada, aki en casa todavia. y tu?', 'nothing, still here at home. and you?', 'Nada, aquí en casa todavía. ¿Y tú?'],
+    [0, 'en el trabajo, bien aburrido 😅', 'at work, super bored'],
+    [1, 'chale. a q hora sales?', 'dang. what time do you get off?', 'Chale. ¿A qué hora sales?'],
+    [0, 'a las 6. tienes plan pal finde?', 'at 6. got plans for the weekend?', 'A las seis. ¿Tienes plan para el fin de semana?'],
+    [1, 'nel, todavia no. vamos por tacos?', 'nah, not yet. wanna get tacos?', 'No, todavía no. ¿Vamos por tacos?'],
+    [0, 'va q va! tqm', 'sounds like a plan! luv u', '¡Va que va! Te quiero mucho.'],
+    [1, 'ntp yo paso por ti a las 8', 'no worries I will pick you up at 8', 'No te preocupes, yo paso por ti a las ocho.'],
+  ] },
+  { id: 't-abrev', kind: 'text', name: 'Abbreviation overload', level: 'B1', lines: [
+    [0, 'oye tienes tiempo mñn?', 'hey do you have time tomorrow?', 'Oye, ¿tienes tiempo mañana?'],
+    [1, 'la vdd creo q si, xq?', 'honestly I think yes, why?', 'La verdad creo que sí, ¿por qué?'],
+    [0, 'ps vamos a comer algo con los demas', 'well let us grab food with the others', 'Pues vamos a comer algo con los demás.'],
+    [1, 'me encantaria pero ando sin feria ahorita', 'would love to but I am broke right now'],
+    [0, 'ntp yo invito, bn?', 'no worries my treat, okay?', 'No te preocupes, yo invito, ¿bien?'],
+    [1, 'neta?? tkm mil gracias', 'for real?? love u thanks a ton', '¿Neta? Te quiero mucho, mil gracias.'],
+    [0, 'de nada! te mando msj mas tarde', 'you are welcome! I will text you later', '¡De nada! Te mando mensaje más tarde.'],
+    [1, 'sale, bss!', 'deal, kisses!', 'Sale, besos.'],
+  ] },
+  { id: 't-voseo', kind: 'text', name: 'Mate and plans (Argentina 🇦🇷)', level: 'B1', lines: [
+    [1, 'Che, ¿venís a tomar unos mates hoy?', 'Hey, are you coming over for some mate today?'],
+    [0, '¡Re sí! ¿Tenés facturas?', 'Totally yes! Do you have pastries?'],
+    [1, 'Obvio, compré medialunas recién saliditas', 'Obviously, I bought fresh croissants'],
+    [0, 'Sos lo más. Llego en veinte', 'You are the best. I will arrive in twenty'],
+    [1, 'Dale, no te apures. Te espero tranqui', 'Cool, do not rush. I will wait calmly'],
+    [0, '¿Llevo algo más?', 'Should I bring anything else?'],
+    [1, 'Traete ganas de charlar nomás', 'Just bring yourself ready to chat'],
+    [0, 'Hecho, ya salgo para el bondi', 'Done, heading to the bus now'],
+  ] },
+  { id: 't-paisa', kind: 'text', name: 'Un tintico (Colombia 🇨🇴)', level: 'A2', lines: [
+    [0, 'Hola parce, ¿cómo vas?', 'Hey buddy, how are you doing?'],
+    [1, 'Todo bien, gracias. ¿Y vos qué tal?', 'All good, thanks. And how about you?'],
+    [0, 'Acá en un trancón horrible, qué pena llegar tarde', 'Stuck in awful traffic, so sorry for running late'],
+    [1, 'Tranquilo, no pasa nada. Yo te pido un tinto', 'Relax, no problem. I will order you a black coffee'],
+    [0, '¡Qué bacano! Ya casi llego a la esquina', 'How awesome! Almost at the corner'],
+    [1, '¡Hágale pues, acá te espero!', 'Go for it then, waiting for you here!'],
+    [0, 'Uy gracias, me salvaste la tarde', 'Oh thanks, you saved my afternoon'],
+  ] },
+  { id: 't-pr', kind: 'text', name: '¿Qué es la que hay? (Puerto Rico 🇵🇷)', level: 'B1', lines: [
+    [0, '¡Wepa pana! ¿Qué es la que hay pa hoy?', 'Hey friend! What is going on today?', '¡Wepa pana! ¿Qué es la que hay para hoy?'],
+    [1, 'Aquí bregando con la universidad, bien cansao', 'Here dealing with university, really tired', 'Aquí bregando con la universidad, bien cansado.'],
+    [0, 'Uff te entiendo. ¿Vamos a janguear un rato?', 'Oof I feel you. Wanna hang out a bit?'],
+    [1, 'Brutal, necesito un chin de aire fresco', 'Awesome, I need a tiny bit of fresh air'],
+    [0, 'Dale, cojo la guagua y te aviso', 'Alright, I will catch the bus and let you know'],
+    [1, 'Perfecto, nos vemos en la plaza', 'Perfect, see you at the plaza'],
+  ] },
+  { id: 't-chile', kind: 'text', name: 'Al tiro (Chile 🇨🇱)', level: 'B2', lines: [
+    [1, 'Hola, ¿alcanzas a venir hoy? Hay once en mi casa', 'Hi, can you make it today? There is afternoon tea at my place'],
+    [0, '¡Qué bacán! ¿Cachai si va a llover?', 'How awesome! Do you know if it is going to rain?'],
+    [1, 'No creo po, salió el sol recién', 'I do not think so, the sun just came out'],
+    [0, 'Buena, entonces voy al tiro después de la pega', 'Nice, then I am coming right away after work'],
+    [1, 'Ya po, trae palta si pasai por la feria', 'Alright then, bring avocado if you pass the market'],
+    [0, 'Obvio, cero fome la tarde hoy', 'Obviously, definitely not a boring afternoon today'],
   ] },
   { id: 't-flirt', kind: 'text', name: 'Flirting by text', level: 'A2', lines: [
-    [1, 'Na du? Musste gerade an dich denken', 'Hey you. Was just thinking about you'],
-    [0, 'Ach ja? Was genau denn?', 'Oh yeah? What exactly?'],
-    [1, 'Dass dein Lachen echt süß ist', 'That your laugh is really cute'],
-    [0, 'Hör auf, ich grins schon mein Handy an', "Stop it, I'm already grinning at my phone"],
-    [1, 'Ziel erreicht. Wann seh ich dich wieder?', 'Mission accomplished. When do I see you again?'],
-    [0, 'Kommt drauf an, was du vorhast', 'Depends what you have in mind'],
-    [1, 'Ich koch für dich. Freitag?', "I'll cook for you. Friday?"],
-    [0, 'Du kannst kochen?! Okay, jetzt bin ich gespannt', 'You can cook?! OK, now I’m curious'],
-    [1, 'Nudeln zählen, oder?', 'Pasta counts, right?'],
+    [1, 'Oye, me acordé de ti ahorita 😊', 'Hey, I just thought of you right now'],
+    [0, '¿Ah sí? ¿Y qué estabas pensando?', 'Oh really? And what were you thinking?'],
+    [1, 'Que tu risa me encanta demasiado', 'That I love your laugh way too much'],
+    [0, 'Para ya, me vas a hacer sonrojar', 'Stop it already, you are going to make me blush'],
+    [1, 'Misión cumplida. ¿Cuándo nos vemos?', 'Mission accomplished. When do we see each other?'],
+    [0, 'Depende de qué plan traigas', 'Depends what plan you have in mind'],
+    [1, 'Cocino para ti el viernes. ¿Te late?', 'I will cook for you Friday. Sound good?'],
+    [0, '¡¿Sabes cocinar?! Ok, ahora sí me convenciste', 'You can cook?! Okay, now you convinced me'],
   ] },
-  { id: 't-abk', kind: 'text', name: 'Abbreviation overload', level: 'B1', lines: [
-    [0, 'hast du iwie Zeit am we?', 'are you kinda free at the weekend?', 'Hast du irgendwie Zeit am Wochenende?'],
-    [1, 'ka, wsl schon. wieso?', "dunno, probably yes. why?", 'Keine Ahnung, wahrscheinlich schon. Wieso?'],
-    [0, 'wollen wir zsm was essen?', 'shall we get food together?', 'Wollen wir zusammen was essen?'],
-    [1, 'eig gern, aber hab jz nd so viel Geld', "would love to actually, but I don't have that much money right now", 'Eigentlich gern, aber ich habe jetzt nicht so viel Geld.'],
-    [0, 'kp, ich lad dich ein', "no problem, it's on me", 'Kein Problem, ich lade dich ein.'],
-    [1, 'omg ild', 'omg ily', 'Oh mein Gott, ich liebe dich.'],
-    [0, 'haha ich weiß. sa um 7?', 'haha I know. Sat at 7?', 'Ich weiß. Samstag um sieben?'],
-    [1, 'passt. bb, hdgdl', 'works. ttyl, luv u loads', 'Passt. Bis bald, hab dich ganz doll lieb.'],
+  { id: 't-tarde', kind: 'text', name: 'Running late', level: 'A2', lines: [
+    [0, '¿Dónde vienes? Ya estoy en la entrada', 'Where are you? I am already at the entrance'],
+    [1, '¡¡Perdón!! Se me fue el autobús', 'Sorry!! I missed the bus'],
+    [0, '¿Otra vez? 😅', 'Again?'],
+    [1, 'Llego en cinco minutos, te lo juro', 'I will be there in five minutes, I swear'],
+    [0, 'O sea en veinte', 'So in twenty then'],
+    [1, 'Me conoces muy bien. Ve entrando sin mí', 'You know me too well. Go on in without me'],
+    [0, 'Está bien, te guardo un lugar al lado', 'All right, I will save you a seat next to me'],
   ] },
-  { id: 't-spaet', kind: 'text', name: 'Running late', level: 'A2', lines: [
-    [0, 'Wo bleibst du? Ich steh am Eingang', "Where are you? I'm standing at the entrance"],
-    [1, 'Sorry!! Hab den Bus verpasst', 'Sorry!! Missed the bus'],
-    [0, 'Schon wieder?', 'Again?'],
-    [1, 'Bin in zehn Minuten da, versprochen', "I'll be there in ten minutes, promise"],
-    [0, 'Das heißt also zwanzig', 'So that means twenty'],
-    [1, 'Du kennst mich zu gut. Geh schon mal rein', 'You know me too well. Go on in'],
-    [0, 'Okay, ich halt dir einen Platz frei', "OK, I'll save you a seat"],
-    [1, 'Du bist die Beste!', "You're the best!"],
+  { id: 't-super', kind: 'text', name: 'From the supermarket', level: 'A2', lines: [
+    [1, 'Estoy en el súper. ¿Falta algo en casa?', 'I am at the supermarket. Are we missing anything at home?'],
+    [0, 'Leche, pan, huevos y papel', 'Milk, bread, eggs and toilet paper'],
+    [1, '¿Qué pan compro?', 'Which bread do I buy?'],
+    [0, 'El normal de siempre', 'The usual normal one'],
+    [1, 'Amor, aquí hay como veinte tipos de pan', 'Love, there are like twenty kinds of bread here'],
+    [0, 'Mándame foto pues', 'Send me a photo then'],
+    [1, 'Tarde, ya eché un pastel de tres leches', 'Too late, I already tossed in a tres leches cake'],
+    [0, 'Cásate conmigo ya', 'Marry me already'],
   ] },
-  { id: 't-einkauf', kind: 'text', name: 'From the supermarket', level: 'A2', lines: [
-    [1, 'Bin im Supermarkt. Brauchen wir noch was?', "I'm in the supermarket. Do we need anything else?"],
-    [0, 'Milch, Brot und Klopapier', 'Milk, bread and toilet paper'],
-    [1, 'Welches Brot?', 'Which bread?'],
-    [0, 'Das normale', 'The normal one'],
-    [1, 'Schatz, hier gibt es vierzig Sorten', 'Darling, there are forty kinds here'],
-    [0, 'Schick ein Foto', 'Send a photo'],
-    [1, 'Zu spät, ich hab Kuchen gekauft', 'Too late, I bought cake'],
-    [0, 'Heirate mich', 'Marry me'],
-    [1, 'Sind wir schon, seit drei Jahren', 'We already are, for three years now'],
+  { id: 't-visto', kind: 'text', name: 'Left on read', level: 'B1', lines: [
+    [0, '¿Viste mi mensaje?', 'Did you see my message?'],
+    [0, 'Me dejaste en visto y ni gracias. Qué bonito', 'You left me on read and not even a thanks. Nice'],
+    [1, 'Perdón, andaba corriendo en mil cosas hoy', 'Sorry, I was running around doing a thousand things today'],
+    [0, 'Ok.', 'Ok.'],
+    [1, 'Ay no, ok con punto. ¿Estás enojada conmigo?', 'Oh no, ok with a period. Are you mad at me?'],
+    [0, 'Un poquito. Salías en línea todo el rato', 'A little. You showed as online the whole time'],
+    [1, 'Tienes razón, debí escribir aunque fuera un segundo', 'You are right, I should have texted even for a second'],
+    [0, 'Gracias por entender. Te marco mejor, ¿sí?', 'Thanks for understanding. I will call you instead, okay?'],
   ] },
-  { id: 't-gelesen', kind: 'text', name: 'Left on read', level: 'B1', lines: [
-    [0, 'Hast du meine Nachricht bekommen?', 'Did you get my message?'],
-    [0, 'Blaue Haken, aber keine Antwort. Cool', 'Blue ticks but no answer. Cool'],
-    [1, 'Sorry, war viel los heute', 'Sorry, it was busy today'],
-    [0, 'Okay.', 'OK.'],
-    [1, 'Oh nein. Okay mit Punkt. Bist du sauer?', 'Oh no. OK with a full stop. Are you mad?'],
-    [0, 'Ein bisschen. Du warst die ganze Zeit online', 'A bit. You were online the whole time'],
-    [1, 'Du hast recht, ich hätte kurz schreiben können. Tut mir leid', "You're right, I could have sent a quick text. I'm sorry"],
-    [0, 'Danke. Ich hab mir halt Sorgen gemacht', 'Thanks. I was just worried'],
-    [1, 'Darf ich dich anrufen? Per Text klingt alles härter', 'Can I call you? Everything sounds harsher by text'],
+  { id: 't-cancela', kind: 'text', name: 'Cancelling plans', level: 'A2', lines: [
+    [1, 'Oye, qué pena, hoy no voy a poder ir', 'Hey, so sorry, I will not be able to go today'],
+    [0, '¿Todo bien? ¿Pasó algo?', 'Everything okay? Did something happen?'],
+    [1, 'Solo me duele muchísimo la cabeza', 'I just have a terrible headache'],
+    [0, '¡No pasa nada! Descansa y tómate un té calentito', 'No worries! Rest and have a warm tea'],
+    [1, 'Gracias por ser tan buena onda. ¿Lo dejamos pal sábado?', 'Thanks for being so cool about it. Shall we move it to Saturday?', 'Gracias por ser tan buena onda. ¿Lo dejamos para el sábado?'],
+    [0, 'Claro que sí. Mañana me avisas cómo sigues', 'Of course. Let me know tomorrow how you are feeling'],
   ] },
-  { id: 't-absage', kind: 'text', name: 'Cancelling plans', level: 'A2', lines: [
-    [1, 'Du, ich muss leider für heute absagen', 'Hey, I have to cancel today, sorry'],
-    [0, 'Oh nein, ist was passiert?', 'Oh no, did something happen?'],
-    [1, 'Nee, mir geht’s nur nicht so gut. Hab Kopfweh', "No, I just don't feel so good. I have a headache"],
-    [0, 'Kein Stress! Leg dich hin und trink einen Tee', 'No stress! Lie down and have a tea'],
-    [1, 'Danke für dein Verständnis. Holen wir das nach?', "Thanks for understanding. Shall we make up for it?"],
-    [0, 'Klar. Nächste Woche?', 'Sure. Next week?'],
-    [1, 'Ja, ich geb dir morgen Bescheid', "Yes, I'll let you know tomorrow"],
-    [0, 'Perfekt. Gute Besserung!', 'Perfect. Get well soon!'],
+  { id: 't-audio', kind: 'text', name: 'The endless voice note', level: 'B1', lines: [
+    [0, 'Te mandé un audio rápido', 'I sent you a quick voice note'],
+    [1, '¿¿Siete minutos?? Eso ya es un pódcast', 'Seven minutes?? That is a whole podcast'],
+    [0, '¡Es que pasó demasiado chisme!', 'A lot of drama happened!'],
+    [1, 'No puedo escuchar ahorita. Resúmelo en dos líneas', 'Cannot listen right now. Sum it up in two lines'],
+    [0, 'Sofía y Tomás volvieron otra vez', 'Sofia and Tomas got back together again'],
+    [1, '¿¿QUÉ?? No me digas eso', 'WHAT?? Do not tell me that'],
+    [0, 'Júramelo que no le cuentas a nadie', 'Swear you will not tell anyone'],
+    [1, 'Espérame que ya busco mis audífonos', 'Hold on I am finding my headphones right now'],
   ] },
-  { id: 't-sprachi', kind: 'text', name: 'The endless voice note', level: 'B1', lines: [
-    [0, 'Hab dir eine Sprachi geschickt', 'Sent you a voice note'],
-    [1, 'Neun Minuten?! Das ist ein Podcast', "Nine minutes?! That's a podcast"],
-    [0, 'Es ist halt viel passiert', 'A lot happened, OK'],
-    [1, 'Kann gerade nicht hören. Fass mal zusammen', "Can't listen right now. Sum it up for me"],
-    [0, 'Lisa und Tom sind wieder zusammen', 'Lisa and Tom are back together'],
-    [1, 'WAS. Nicht dein Ernst', 'WHAT. You’re not serious'],
-    [0, 'Doch. Aber sag’s keinem weiter', "I am. But don't tell anyone"],
-    [1, 'Warte, ich such meine Kopfhörer', "Wait, I'm looking for my headphones"],
+  { id: 't-equivocado', kind: 'text', name: 'Wrong chat', level: 'B1', lines: [
+    [1, 'Creo que me estoy enamorando de Camila', 'I think I am falling in love with Camila'],
+    [0, 'Ehh. Soy Camila', 'Um. I am Camila'],
+    [1, 'Tierra trágame. Era otro chat', 'Ground swallow me whole. That was another chat'],
+    [0, 'Tarde, ya lo leí todo jaja', 'Too late, already read all of it haha'],
+    [1, 'Me mudo a la Patagonia, adiós', 'Moving to Patagonia, bye'],
+    [0, 'No te vayas. A mí también me gustas un poquito', 'Do not go. I like you a little bit too'],
+    [1, '¿En serio me lo dices?', 'Are you seriously telling me that?'],
+    [0, 'En serio. ¿Un café mañana?', 'Seriously. Coffee tomorrow?'],
   ] },
-  { id: 't-falsch', kind: 'text', name: 'Wrong chat', level: 'B1', lines: [
-    [1, 'Ich glaub, ich hab mich in Julia verliebt', "I think I've fallen in love with Julia"],
-    [0, 'Äh. Hier ist Julia', 'Um. This is Julia'],
-    [1, 'Oh Gott. Falscher Chat. Das war nicht für dich bestimmt', "Oh God. Wrong chat. That wasn't meant for you"],
-    [0, 'Zu spät, hab’s schon gelesen', 'Too late, already read it'],
-    [1, 'Ich wandere aus. Tschüss', "I'm leaving the country. Bye"],
-    [0, 'Bleib mal hier. Ich mag dich nämlich auch', 'Stay here. Because I like you too'],
-    [1, 'Im Ernst?', 'Seriously?'],
-    [0, 'Im Ernst. Kaffee morgen?', 'Seriously. Coffee tomorrow?'],
+  { id: 't-venta', kind: 'text', name: 'Selling a bike online', level: 'B1', lines: [
+    [0, 'Buenas, ¿todavía tiene la bicicleta disponible?', 'Hi, is the bicycle still available?'],
+    [1, 'Hola, sí, todavía la tengo en venta.', 'Hi, yes, I still have it for sale.'],
+    [0, '¿Cuál es el último precio, con todo respeto?', 'What is the lowest price, with all respect?'],
+    [1, 'En cien dólares, como dice el anuncio.', 'A hundred dollars, as the ad says.'],
+    [0, 'Le doy ochenta y paso por ella ahorita mismo.', 'I will give you eighty and pick it up right now.'],
+    [1, 'En noventa cerramos trato y le regalo el candado.', 'At ninety it is a deal and I will include the lock.'],
+    [0, 'Hecho. ¿Le parece bien a las cinco?', 'Deal. Does five o clock work for you?'],
+    [1, 'Perfecto, le mando la ubicación por aquí.', 'Perfect, I will send you the location here.'],
   ] },
-  { id: 't-geburtstag', kind: 'text', name: 'Birthday text', level: 'A2', lines: [
-    [0, 'Alles Liebe zum Geburtstag, mein Herz!', 'Lots of love on your birthday, sweetheart!'],
-    [1, 'Awww danke! Du bist die Erste', "Awww thanks! You're the first"],
-    [0, 'Natürlich. Ich hab extra bis Mitternacht gewartet', 'Of course. I stayed up until midnight specially'],
-    [1, 'Du bist so süß. Feiern wir heute Abend?', "You're so sweet. Are we celebrating tonight?"],
-    [0, 'Klar. Zieh was Schönes an, mehr verrat ich nicht', "Sure. Put on something nice, that's all I'm saying"],
-    [1, 'Eine Überraschung?!', 'A surprise?!'],
-    [0, 'Vielleicht. Und jetzt schlaf, du alter Mensch', 'Maybe. Now go to sleep, you old person'],
-    [1, 'Frech. Ich hab dich lieb', 'Cheeky. Love you'],
+
+  /* ---------- SPOKEN CONVERSATIONS (10) ---------- */
+  { id: 's-buenosdias', kind: 'talk', name: 'Good morning', level: 'A1', lines: [
+    [0, '¡Buenos días, amor! ¿Dormiste bien?', 'Good morning, love! Did you sleep well?'],
+    [1, 'Más o menos. Hacía frío sin ti.', 'So-so. It was cold without you.'],
+    [0, 'Ay, qué lindo. Ya voy haciendo el café.', 'Aw, how sweet. I am making the coffee now.'],
+    [1, 'Eres la mejor. ¿Tienes algo hoy?', 'You are the best. Do you have plans today?'],
+    [0, 'Solo trabajo en la mañana. A la tarde estoy libre.', 'Just work in the morning. Free in the afternoon.'],
+    [1, 'Buenísimo, vamos a caminar por el parque.', 'Awesome, let us go walk in the park.'],
   ] },
-  { id: 't-kleinanzeigen', kind: 'text', name: 'Selling a sofa online', level: 'B1', lines: [
-    [0, 'Ist das noch zu haben?', 'Is this still available?'],
-    [1, 'Hallo, ja, das Sofa ist noch da.', 'Hello, yes, the sofa is still here.'],
-    [0, 'Was letzte Preis?', 'What lowest price?', 'Was ist der letzte Preis?'],
-    [1, 'Achtzig Euro, wie in der Anzeige.', 'Eighty euros, as in the ad.'],
-    [0, 'Fünfzig und ich hol es heute ab', "Fifty and I'll pick it up today"],
-    [1, 'Siebzig, und ich helfe Ihnen beim Tragen.', "Seventy, and I'll help you carry it."],
-    [0, 'Deal. Passt Ihnen 18 Uhr?', 'Deal. Does 6 pm suit you?'],
-    [1, 'Ja, gern. Bis nachher, viele Grüße', 'Yes, gladly. See you later, best regards'],
+  { id: 's-cita', kind: 'talk', name: 'Asking someone out', level: 'A2', lines: [
+    [1, 'Oye, ¿qué planes tienes este sábado?', 'Hey, what plans do you have this Saturday?'],
+    [0, 'Ninguno todavía. ¿Por qué?', 'None yet. Why?'],
+    [1, '¿Te gustaría salir a tomar algo conmigo?', 'Would you like to go out for a drink with me?'],
+    [0, '¡Sí, me encantaría! ¿A dónde vamos?', 'Yes, I would love to! Where shall we go?'],
+    [1, 'Abrieron una terraza muy bonita cerca del centro.', 'They opened a lovely rooftop terrace near downtown.'],
+    [0, 'Suena perfecto. ¿Nos vemos a las ocho?', 'Sounds perfect. Shall we meet at eight?'],
+    [1, 'Listo, paso por ti a esa hora.', 'Done, I will pick you up then.'],
   ] },
-  { id: 't-nacht', kind: 'text', name: 'Who falls asleep first', level: 'A2', lines: [
-    [1, 'Ich muss langsam ins Bett', 'I should be getting to bed'],
-    [0, 'Das hast du vor einer Stunde gesagt', 'You said that an hour ago'],
-    [1, 'Mit dir zu schreiben ist halt schöner als schlafen', 'Texting you is just nicer than sleeping'],
-    [0, 'Schleimer. Aber süß', 'Suck-up. But cute'],
-    [1, 'Noch fünf Minuten?', 'Five more minutes?'],
-    [0, 'Na gut. Erzähl mir was Schönes', 'All right. Tell me something nice'],
-    [1, 'Morgen sehen wir uns', "We're seeing each other tomorrow"],
-    [0, 'Das war schön. Gute Nacht, du', 'That was nice. Good night, you'],
-    [1, 'gn8, träum von mir', 'gn, dream of me', 'Gute Nacht, träum von mir.'],
+  { id: 's-cenar', kind: 'talk', name: 'What are we eating?', level: 'A2', lines: [
+    [0, 'Me muero de hambre. ¿Qué cenamos hoy?', 'I am starving. What are we having for dinner today?'],
+    [1, 'No sé. ¿Qué se te antoja?', 'I do not know. What are you craving?'],
+    [0, 'Lo que sea, decide tú.', 'Whatever, you decide.'],
+    [1, '¡Siempre dices eso! ¿Pizza?', 'You always say that! Pizza?'],
+    [0, 'Ay no, comimos pizza ayer.', 'Oh no, we had pizza yesterday.'],
+    [1, '¿Ves? Sí te importa.', 'See? You do care.'],
+    [0, 'Está bien: hacemos arepas. Yo cocino y tú lavas los platos.', 'All right: we will make arepas. I cook and you wash the dishes.'],
+    [1, 'Trato hecho.', 'Deal.'],
   ] },
-  { id: 'morgen', name: 'Good morning text', level: 'A1', lines: [
-    [0, 'Guten Morgen, mein Schatz!', 'Good morning, my darling!'],
-    [1, 'Morgen! Hast du gut geschlafen?', 'Morning! Did you sleep well?'],
-    [0, 'Geht so. Ohne dich ist das Bett so leer.', 'So-so. The bed is so empty without you.'],
-    [1, 'Ach, wie süß. Du fehlst mir auch.', 'Aw, how sweet. I miss you too.'],
-    [0, 'Was machst du heute?', 'What are you doing today?'],
-    [1, 'Muss arbeiten. Aber heute Abend hab ich Zeit.', 'Have to work. But I have time this evening.'],
-    [0, 'Perfekt. Ich ruf dich nach dem Essen an.', "Perfect. I'll call you after dinner."],
-    [1, 'Ich freu mich drauf. Hab einen schönen Tag!', 'Looking forward to it. Have a nice day!'],
+  { id: 's-despues', kind: 'talk', name: 'After the first date', level: 'A2', lines: [
+    [0, '¿Llegaste bien a tu casa?', 'Did you get home okay?'],
+    [1, 'Sí, acabo de entrar. La pasé increíble contigo.', 'Yes, just got inside. I had an amazing time with you.'],
+    [0, 'Yo también. Hacía tiempo que no me reía tanto.', 'Me too. It has been a while since I laughed that much.'],
+    [1, 'Es que eres súper divertida. ¿Nos vemos otra vez?', 'You are just super fun. Will we see each other again?'],
+    [0, 'Claro que sí. La próxima vez elijo yo el lugar.', 'Of course. Next time I pick the spot.'],
+    [1, 'Perfecto. Descansa y sueña bonito.', 'Perfect. Rest up and sweet dreams.'],
   ] },
-  { id: 'date', name: 'Asking someone out', level: 'A2', lines: [
-    [1, 'Na, was machst du so am Wochenende?', 'Hey, what are you up to at the weekend?'],
-    [0, 'Noch nix geplant. Und du?', 'Nothing planned yet. And you?'],
-    [1, 'Hast du Lust, was trinken zu gehen?', 'Do you feel like going for a drink?'],
-    [0, 'Ja, voll gern! Wann denn?', 'Yes, I’d love to! When?'],
-    [1, 'Wie wär’s mit Samstag, so um acht?', 'How about Saturday, around eight?'],
-    [0, 'Passt mir gut. Wo treffen wir uns?', 'That suits me. Where are we meeting?'],
-    [1, 'Ich hol dich ab, wenn du magst.', "I'll pick you up, if you like."],
-    [0, 'Oh, sehr charmant. Dann bis Samstag!', 'Ooh, very charming. See you Saturday then!'],
+  { id: 's-pelea', kind: 'talk', name: 'A small disagreement', level: 'B1', lines: [
+    [1, '¿Qué pasa? ¿Estás molesta conmigo?', 'What is wrong? Are you upset with me?'],
+    [0, 'No. Todo bien.', 'No. All good.'],
+    [1, 'Por tu tono no suena así.', 'From your tone it does not sound like it.'],
+    [0, 'Dijiste que me llamabas y te esperé toda la noche.', 'You said you would call and I waited for you all night.'],
+    [1, 'Tienes toda la razón. Se me pasó por completo y lo siento mucho.', 'You are completely right. It slipped my mind and I am really sorry.'],
+    [0, 'Gracias por reconocerlo. Solo quería que me avisaras.', 'Thanks for owning up to it. I just wanted you to let me know.'],
+    [1, 'No vuelve a pasar. ¿Me perdonas si te invito un helado?', 'It will not happen again. Do you forgive me if I treat you to ice cream?'],
+    [0, 'Dos bolas. Y tú eliges la película.', 'Two scoops. And you pick the movie.'],
   ] },
-  { id: 'nach-dem-date', name: 'After the first date', level: 'A2', lines: [
-    [0, 'Bist du gut nach Hause gekommen?', 'Did you get home OK?'],
-    [1, 'Ja, bin gerade rein. War echt schön mit dir.', 'Yes, just got in. It was really nice with you.'],
-    [0, 'Fand ich auch. Ich hab die ganze Zeit gegrinst.', 'I thought so too. I was grinning the whole time.'],
-    [1, 'Haha, ich hab’s gemerkt. Du hast ein schönes Lächeln.', 'Haha, I noticed. You have a lovely smile.'],
-    [0, 'Hör auf, ich werd rot.', "Stop it, I'm blushing."],
-    [1, 'Sehen wir uns wieder?', 'Will I see you again?'],
-    [0, 'Auf jeden Fall. Am liebsten schon morgen.', 'Definitely. Tomorrow already, ideally.'],
-    [1, 'Abgemacht. Schlaf gut und träum was Schönes!', "It's a deal. Sleep well and sweet dreams!"],
+  { id: 's-maldia', kind: 'talk', name: 'A rough day', level: 'B1', lines: [
+    [0, 'Hoy fue un día pesadísimo en la oficina.', 'Today was an exhausting day at the office.'],
+    [1, 'Ay, qué mal. ¿Quieres contarme qué pasó?', 'Oh, that sucks. Do you want to tell me what happened?'],
+    [0, 'Salió todo al revés y mi jefe no paraba de pedir cambios.', 'Everything went backwards and my boss kept asking for changes.'],
+    [1, 'Ven, te doy un abrazo. Ya se acabó el día.', 'Come here, let me give you a hug. The day is over now.'],
+    [0, 'Gracias, de verdad necesitaba escuchar eso.', 'Thanks, I really needed to hear that.'],
+    [1, 'Voy a preparar algo rico mientras tú descansas.', 'I will make something tasty while you rest.'],
   ] },
-  { id: 'essen', name: 'What are we eating?', level: 'A2', lines: [
-    [0, 'Ich sterbe vor Hunger. Was essen wir heute?', "I'm starving. What are we eating today?"],
-    [1, 'Keine Ahnung. Worauf hast du Lust?', 'No idea. What are you in the mood for?'],
-    [0, 'Mir egal, entscheid du.', "Don't mind, you decide."],
-    [1, 'Das sagst du immer! Pizza?', 'You always say that! Pizza?'],
-    [0, 'Nee, hatten wir doch erst gestern.', 'Nah, we only just had that yesterday.'],
-    [1, 'Siehst du, ist dir doch nicht egal.', 'See, you do mind.'],
-    [0, 'Na gut. Nudeln? Ich koch, du spülst.', 'All right. Pasta? I cook, you wash up.'],
-    [1, 'Deal. Dafür gucken wir danach meine Serie.', 'Deal. But then we watch my series afterwards.'],
+  { id: 's-tienda', kind: 'talk', name: 'At a market stall (Andes)', level: 'A2', lines: [
+    [1, 'Buenas tardes, ¿me regala medio kilo de aguacates?', 'Good afternoon, could you kindly give me half a kilo of avocados?'],
+    [0, '¡Con mucho gusto! ¿Los quiere para hoy o para mañana?', 'With pleasure! Do you want them for today or tomorrow?'],
+    [1, 'Para hoy en la noche, por favor.', 'For tonight, please.'],
+    [0, 'Estos están buenísimos, bien maduritos. ¿Algo más?', 'These are wonderful, nice and ripe. Anything else?'],
+    [1, 'Sí, unos limones y un poquito de cilantro.', 'Yes, a few limes and a little cilantro.'],
+    [0, 'Listo, son cuatro dólares con la ñapa incluida.', 'All set, four dollars with a little extra thrown in.'],
   ] },
-  { id: 'couch', name: 'On the sofa', level: 'A2', lines: [
-    [1, 'Rutsch mal rüber, ich will kuscheln.', 'Scoot over, I want to cuddle.'],
-    [0, 'Komm her. Boah, du hast kalte Füße!', 'Come here. Whoa, your feet are freezing!'],
-    [1, 'Dafür hab ich ja dich.', "That's what I've got you for."],
-    [0, 'Noch eine Folge?', 'One more episode?'],
-    [1, 'Eine noch. Aber nicht wieder einschlafen!', "One more. But don't fall asleep again!"],
-    [0, 'Ich schlaf nie ein. Ich ruh nur meine Augen aus.', "I never fall asleep. I'm just resting my eyes."],
-    [1, 'Klar, und du schnarchst auch nie.', 'Sure, and you never snore either.'],
-    [0, 'Genau. Krieg ich einen Kuss?', 'Exactly. Do I get a kiss?'],
+  { id: 's-taxi', kind: 'talk', name: 'In a taxi', level: 'B1', lines: [
+    [0, 'Buenas, ¿me lleva cerca del Parque Central?', 'Hello, can you take me near Central Park?'],
+    [1, 'Claro que sí, súbase. ¿Tiene prisa?', 'Of course, hop in. Are you in a hurry?'],
+    [0, 'Un poco, porque a esta hora se pone pesado el tráfico.', 'A bit, because traffic gets heavy at this hour.'],
+    [1, 'Si gusta tomamos la calle de arriba, por ahí fluye mejor.', 'If you like we can take the upper street, it moves better there.'],
+    [0, '¡Excelente! Déjeme en la esquina de la farmacia, por favor.', 'Excellent! Drop me at the corner by the pharmacy, please.'],
+    [1, 'Aquí mero llegamos. Que le vaya muy bien.', 'Here we are. Have a great rest of your day.'],
   ] },
-  { id: 'streit', name: 'A small fight', level: 'B1', lines: [
-    [1, 'Was ist los? Bist du sauer auf mich?', "What's wrong? Are you mad at me?"],
-    [0, 'Nein. Alles gut.', "No. It's fine."],
-    [1, 'Das klingt aber nicht so.', "It doesn't sound like it."],
-    [0, 'Du hast gesagt, du meldest dich. Ich hab den ganzen Abend gewartet.', "You said you'd get in touch. I waited all evening."],
-    [1, 'Oh Mist. Tut mir echt leid, das hab ich total vergessen.', "Oh damn. I'm really sorry, I completely forgot."],
-    [0, 'Das hat mir schon wehgetan.', 'That did hurt me.'],
-    [1, 'Das versteh ich. War nicht so gemeint. Verzeihst du mir?', "I understand. I didn't mean it like that. Do you forgive me?"],
-    [0, 'Na gut. Aber du schuldest mir ein Eis.', 'All right. But you owe me an ice cream.'],
-    [1, 'Zwei. Mit Sahne.', 'Two. With whipped cream.'],
+  { id: 's-distancia', kind: 'talk', name: 'Long distance', level: 'B1', lines: [
+    [0, 'Te extraño muchísimo hoy.', 'I miss you so much today.'],
+    [1, 'Yo también, cielo. Solo faltan doce días para vernos.', 'Me too, sweetie. Only twelve days left until we see each other.'],
+    [0, 'Se me está haciendo eterno.', 'It is feeling like forever.'],
+    [1, 'Piensa en el café que vamos a tomar frente al mar.', 'Think about the coffee we are going to have facing the ocean.'],
+    [0, 'Ya quiero que sea viernes.', 'I already want it to be Friday.'],
+    [1, '¿Hacemos videollamada en la noche para cenar juntos?', 'Shall we video call tonight to have dinner together?'],
   ] },
-  { id: 'trost', name: 'A bad day', level: 'B1', lines: [
-    [0, 'Heute war echt ein Scheißtag.', 'Today was a really shitty day.'],
-    [1, 'Oh nein, was ist passiert? Willst du drüber reden?', 'Oh no, what happened? Do you want to talk about it?'],
-    [0, 'Stress auf der Arbeit. Ich kann nicht mehr.', "Stress at work. I can't take any more."],
-    [1, 'Du Arme. Komm, ich nehm dich in den Arm.', 'You poor thing. Come on, let me give you a hug.'],
-    [0, 'Und morgen geht’s genauso weiter.', 'And tomorrow it carries on just the same.'],
-    [1, 'Das wird schon. Du schaffst das, ich glaub an dich.', "It'll work out. You can do it, I believe in you."],
-    [0, 'Danke. Was würde ich ohne dich machen?', 'Thanks. What would I do without you?'],
-    [1, 'Wahrscheinlich kalte Pizza essen. Soll ich dir was kochen?', 'Probably eat cold pizza. Shall I cook you something?'],
-  ] },
-  { id: 'fern', name: 'Long distance', level: 'B1', lines: [
-    [1, 'Noch drei Tage, dann bin ich endlich bei dir!', "Three more days, then I'll finally be with you!"],
-    [0, 'Ich zähl schon die Stunden.', "I'm already counting the hours."],
-    [1, 'Holst du mich vom Bahnhof ab?', 'Will you pick me up from the station?'],
-    [0, 'Na klar. Wann kommt dein Zug an?', 'Of course. When does your train get in?'],
-    [1, 'Um halb sieben, wenn die Bahn ausnahmsweise pünktlich ist.', 'At half past six, if the train is on time for once.'],
-    [0, 'Also um acht. Ich warte auf dich, egal wie lange.', "So eight o'clock. I'll wait for you, however long it takes."],
-    [1, 'Ich hab dich so lieb. Ich lass dich nie wieder los.', "I love you so much. I'm never letting you go again."],
-    [0, 'Das will ich hoffen.', 'I should hope so.'],
-  ] },
-  { id: 'freunde', name: 'Going out with friends', level: 'B1', lines: [
-    [0, 'Digga, was geht heute Abend?', "Dude, what's happening tonight?"],
-    [1, 'Nicht viel. Hast du Bock auf Kneipe?', 'Not much. Are you up for the pub?'],
-    [0, 'Auf jeden! Wer kommt noch?', 'Definitely! Who else is coming?'],
-    [1, 'Lena und Max. Lena bringt noch wen mit.', "Lena and Max. Lena's bringing someone else along."],
-    [0, 'Läuft. Um neun am Späti?', 'Sweet. Nine at the late shop?'],
-    [1, 'Passt. Aber ich bleib nicht lang, ich bin voll platt.', "Works. But I won't stay long, I'm totally knackered."],
-    [0, 'Das sagst du jedes Mal, und dann bist du der Letzte, der geht.', "You say that every time, and then you're the last to leave."],
-    [1, 'Erwischt. Ich geb die erste Runde aus.', 'Caught me. The first round is on me.'],
-  ] },
-  { id: 'zusammenziehen', name: 'Moving in together', level: 'B1', lines: [
-    [0, 'Du, ich wollte dich mal was fragen.', 'Hey, I wanted to ask you something.'],
-    [1, 'Oh je. Was Schlimmes?', 'Uh-oh. Something bad?'],
-    [0, 'Nee, was Schönes. Wollen wir zusammenziehen?', 'No, something nice. Shall we move in together?'],
-    [1, 'Im Ernst? Ich dachte schon, du fragst nie!', "Seriously? I thought you'd never ask!"],
-    [0, 'Heißt das ja?', 'Does that mean yes?'],
-    [1, 'Na klar heißt das ja! Aber ich krieg die Seite am Fenster.', 'Of course it means yes! But I get the side by the window.'],
-    [0, 'Und ich muss nie wieder den Müll rausbringen?', 'And I never have to take the rubbish out again?'],
-    [1, 'Träum weiter, Schatz.', 'Dream on, darling.'],
-  ] },
-  { id: 'gute-nacht', name: 'Good night', level: 'A1', lines: [
-    [0, 'Bist du noch wach?', 'Are you still awake?'],
-    [1, 'Ja, aber ich bin schon im Bett.', "Yes, but I'm already in bed."],
-    [0, 'Ich auch. Ich kann nicht schlafen.', "Me too. I can't sleep."],
-    [1, 'Denkst du an mich?', 'Are you thinking of me?'],
-    [0, 'Immer.', 'Always.'],
-    [1, 'Ich denk auch an dich. Bis morgen, ja?', "I'm thinking of you too. See you tomorrow, yeah?"],
-    [0, 'Bis morgen. Ich liebe dich.', 'See you tomorrow. I love you.'],
-    [1, 'Ich dich auch. Träum süß!', 'Love you too. Sweet dreams!'],
+  { id: 's-debate', kind: 'talk', name: 'Friendly debate over coffee', level: 'C1', lines: [
+    [0, 'Si bien respeto tu postura, dudo que la ciudad mejore sin transporte público serio.', 'While I respect your view, I doubt the city improves without serious public transit.'],
+    [1, 'Te entiendo, pero no se trata solo de buses: también influye cómo diseñamos los barrios.', 'I hear you, yet it is not only about buses: how we design neighborhoods matters too.'],
+    [0, 'En eso te doy la razón; la distancia al trabajo define media vida.', 'I grant you that; the commute defines half your life.'],
+    [1, 'Ojalá algún día logremos equilibrar ambas cosas sin encarecer el alquiler.', 'Hopefully someday we manage to balance both without driving up rent.'],
+    [0, 'Cueste lo que cueste, al menos hoy coincidimos en pedir otro café.', 'Whatever it takes, at least today we agree on ordering another coffee.'],
   ] },
 ];
 
 const CASUAL_GROUPS = [
-  ['text', 'Texting', ['Texting', 'Text abbreviations', 'Texting sounds and reactions', 'Starting a chat', 'Keeping the chat going', 'Flirty texts', 'Couple texts', 'Sweet longer messages', 'Late replies and excuses', 'Left on read', 'Meeting up by text', 'Inviting and cancelling', 'Group chats', 'Voice notes, photos, calls', 'Online life', 'Emojis in words', 'Birthday and congratulation texts', 'Ending a chat', 'Polite texts']],
-  ['love', 'Love', ['Sweet talk', 'Pet names', 'Good morning, good night', 'Affection', 'Flirting and dating', 'Compliments', 'Missing you', 'Living together', 'Arguing and making up', 'Relationship talk', 'Being there for someone', 'Meeting the family', 'A trip together', 'Sick day']],
-  ['talk', 'Everyday talk', ['Saying hi and bye', 'Spoken shortcuts', 'Reactions', 'Filler words', 'Everyday one-liners', 'Going out', 'Making plans', 'Mood and body', 'Small talk', 'Saying what you think', 'Cooking and cravings', 'Gossip', 'Pets']],
-  ['slang', 'Slang and sayings', ['Good, bad, weird', 'Youth slang', 'Teasing', 'Complaining and swearing', 'Casual verbs', 'Casual nouns', 'Sayings people really use', 'Around the country', 'Making it stronger', 'More slang', 'Gaming', 'More sayings']],
+  ['text', 'Texting', ['Casual texting basics', 'Text abbreviations', 'Texting and internet culture']],
+  ['greetings', 'Greetings & glue', ['Casual greetings']],
+  ['sweet', 'Sweet talk', ['Flirting and sweet talk']],
+  ['slang', 'Pan-LatAm slang', ['Everyday LatAm slang', 'Street and nightlife', 'Humor and banter', 'Colloquial C1 mastery', 'Irony, wit and double meanings']],
+  ['mx', 'Mexico 🇲🇽', ['Mexican casual and slang']],
+  ['co', 'Colombia 🇨🇴', ['Colombian casual and slang']],
+  ['ar', 'Argentina/Uruguay 🇦🇷', ['Argentine and Uruguayan casual']],
+  ['car', 'Caribbean 🇨🇺🇵🇷🇩🇴', ['Caribbean casual and slang']],
+  ['cl', 'Andes & Chile 🇨🇱🇵🇪', ['Andean and Chilean casual']],
+  ['chats', 'Regional chats', ['Everyday regional chats']],
 ];
-const groupWords = id => CASUAL_GROUPS.find(g => g[0] === id)[2].flatMap(n => THEMES.find(t => t.name === n).words);
+
+const groupWords = id => {
+  const g = CASUAL_GROUPS.find(x => x[0] === id);
+  return g ? g[2].flatMap(n => THEMES.find(t => t.name === n)?.words || []) : [];
+};
 const CHAT_KINDS = [['text', 'Text threads'], ['talk', 'Conversations']], kindOf = c => c.kind || 'talk';
-const casualView = { chat: 't-wmds', group: 'text', en: true, play: null };
+const casualView = { chat: 't-queonda', group: 'text', en: true, play: null };
+function stopChat() { clearTimeout(casualView.play); casualView.play = null; }
 
-function stopChat() {
-  if (!casualView.play) return;
-  casualView.play = null;
-  window.speechSynthesis?.cancel();
-  document.querySelectorAll('.bub.speaking').forEach(b => b.classList.remove('speaking'));
-  const p = document.getElementById('chat-play'); if (p) p.textContent = 'Play the chat';
-}
-
-/* ui: the handful of app.js helpers this page needs */
 function drawCasual(ui) {
-  const { $, speak, getVoice, voices, volume, known, wrow, drill, toast } = ui, v = casualView, chatVoice = me => castVoice(me ? 'm' : 'f', voices(), getVoice());
-  stopChat();
-  const chat = CHATS.find(c => c.id === v.chat) || CHATS[0], group = CASUAL_GROUPS.find(g => g[0] === v.group) || CASUAL_GROUPS[0];
-  $('casual-sum').textContent = `${CASUAL.length.toLocaleString('en')} words and phrases people really say. You know ${CASUAL.filter(known).length}. Tap one to hear it.`;
-  $('chat-kinds').innerHTML = CHAT_KINDS.map(([id, name]) => `<button type="button" class="pill ${id === kindOf(chat) ? 'on' : ''}" aria-pressed="${id === kindOf(chat)}" data-kind="${id}">${name}</button>`).join('');
-  $('chat-tabs').innerHTML = CHATS.filter(c => kindOf(c) === kindOf(chat)).map(c => `<button type="button" class="pill ${c === chat ? 'on' : ''}" aria-pressed="${c === chat}" data-chat="${c.id}">${esc(c.name)}</button>`).join('');
-  $('chat').innerHTML = chat.lines.map(([me, de, en, long], i) => `<button type="button" class="bub ${me ? 'me' : ''}" data-line="${i}"><b lang="de">${esc(de)}</b>${long ? `<i lang="de">${esc(long)}</i>` : ''}<span ${v.en ? '' : 'hidden'}>${esc(en)}</span></button>`).join('');
-  $('chat-en').textContent = v.en ? 'Hide English' : 'Show English';
-  $('casual-tabs').innerHTML = CASUAL_GROUPS.map(([id, name]) => `<button type="button" class="pill ${id === group[0] ? 'on' : ''}" aria-pressed="${id === group[0]}" data-cg="${id}">${esc(name)}</button>`).join('');
-  const list = $('casual-list'), same = list.dataset.group === group[0];
-  const open = same ? new Set([...list.querySelectorAll('details[open]')].map(d => +d.dataset.t)) : new Set([THEMES.findIndex(t => t.name === group[2][0])]);
-  list.dataset.group = group[0];
-  list.innerHTML = group[2].map(name => {
-    const i = THEMES.findIndex(t => t.name === name), t = THEMES[i], n = t.words.filter(known).length;
-    return `<details class="theme" data-t="${i}" ${open.has(i) ? 'open' : ''}><summary><b>${esc(t.name)}</b><span>${t.level}</span><span class="bar" aria-hidden="true"><i style="width:${n / t.words.length * 100}%"></i></span><span>${n} of ${t.words.length}</span></summary><button class="plain" type="button" data-drill="${i}">Drill these</button><div class="wl">${open.has(i) ? t.words.map(wrow).join('') : ''}</div></details>`;
-  }).join('');
-  list.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => { const l = d.querySelector('.wl'); if (d.open && !l.children.length) l.innerHTML = THEMES[d.dataset.t].words.map(wrow).join(''); }));
-
-  $('chat-kinds').onclick = e => { const b = e.target.closest('[data-kind]'); if (b) { v.chat = CHATS.find(c => kindOf(c) === b.dataset.kind).id; drawCasual(ui); $('chat-kinds').querySelector('.on').focus({ preventScroll: true }); $('chat-tabs').scrollLeft = 0; } };
-  $('chat-tabs').onclick = e => { const b = e.target.closest('[data-chat]'); if (b) { v.chat = b.dataset.chat; drawCasual(ui); $('chat-tabs').querySelector('.on').focus({ preventScroll: true }); } };
-  $('casual-tabs').onclick = e => { const b = e.target.closest('[data-cg]'); if (b) { v.group = b.dataset.cg; drawCasual(ui); $('casual-tabs').querySelector('.on').focus({ preventScroll: true }); } };
-  $('chat-en').onclick = () => { v.en = !v.en; $('chat').querySelectorAll('span').forEach(s => s.hidden = !v.en); $('chat-en').textContent = v.en ? 'Hide English' : 'Show English'; };
-  $('chat').onclick = e => { const b = e.target.closest('[data-line]'); if (!b) return; stopChat(); b.querySelector('span').hidden = false; const [me, de, , long] = chat.lines[b.dataset.line]; speak(long || de, true, null, chatVoice(me)); };
-  $('chat-play').onclick = async () => {
-    if (v.play) return stopChat();
-    for (let i = 0; i < 15 && !getVoice(); i++) await new Promise(r => setTimeout(r, 100)); // voices load a moment after the page
-    if (v.play || $('v-casual').hidden) return;
-    if (!getVoice()) return toast('No German voice is installed on this device.');
-    speechSynthesis.cancel();
-    const token = v.play = {}; let i = 0;
+  const { $, speak, voices, getVoice, drill } = ui;
+  const openGroups = CASUAL_GROUPS.filter(g => groupWords(g[0]).length);
+  if (!openGroups.some(g => g[0] === casualView.group) && openGroups.length) casualView.group = openGroups[0][0];
+  const g = openGroups.find(x => x[0] === casualView.group) || openGroups[0];
+  const gw = g ? groupWords(g[0]) : [];
+  const allChat = CHATS.find(c => c.id === casualView.chat) || CHATS[0];
+  const kind = kindOf(allChat);
+  const chats = CHATS.filter(c => kindOf(c) === kind);
+  const sum = $('casual-sum');
+  if (sum) sum.textContent = `${CASUAL.length} everyday lines, slang and regional phrases from across Latin America, plus ${CHATS.length} chats.`;
+  $('chat-kinds').innerHTML = CHAT_KINDS.map(([k, label]) => `<button type="button" class="pill${k === kind ? ' on' : ''}" data-ck="${k}">${label}</button>`).join('');
+  $('chat-tabs').innerHTML = chats.map(c => `<button type="button" class="pill${c.id === allChat.id ? ' on' : ''}" data-c="${c.id}">${esc(c.name)}</button>`).join('');
+  $('chat-en').textContent = casualView.en ? 'Hide English' : 'Show English';
+  $('chat-play').textContent = casualView.play ? 'Stop' : 'Play the chat';
+  $('chat').innerHTML = allChat.lines.map(([sp, es, en, full], i) => `<button type="button" class="bub${sp ? ' me' : ''}" data-li="${i}" lang="es"><b>${esc(es)}</b>${full ? `<i lang="es">${esc(full)}</i>` : ''}${casualView.en ? `<span lang="en">${esc(en)}</span>` : ''}</button>`).join('');
+  $('casual-tabs').innerHTML = openGroups.map(x => `<button type="button" class="pill${x[0] === g[0] ? ' on' : ''}" data-g="${x[0]}">${esc(x[1])} <span class="cnt">${groupWords(x[0]).length}</span></button>`).join('');
+  $('casual-list').innerHTML = `<div class="wl">${gw.map(w => `<div class="w-row"><button type="button" class="w" data-w="${esc(w.id)}"><span><b lang="es">${esc(withArt(w))}</b>${w.note ? `<small class="w-note">${esc(w.note)}</small>` : ''}</span><span class="en">${esc(w.en)}</span></button><button type="button" class="w-say" data-say="${esc(sayOf(w))}" aria-label="Hear ${esc(w.es)}">${VOL_ICON_LOW}</button></div>`).join('')}</div>`;
+  $('chat-kinds').onclick = e => { const b = e.target.closest('[data-ck]'); if (b) { stopChat(); casualView.chat = CHATS.find(c => kindOf(c) === b.dataset.ck).id; drawCasual(ui); } };
+  $('chat-tabs').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { stopChat(); casualView.chat = b.dataset.c; drawCasual(ui); } };
+  $('chat-en').onclick = () => { casualView.en = !casualView.en; drawCasual(ui); };
+  $('chat-play').onclick = () => {
+    if (casualView.play) { stopChat(); window.speechSynthesis?.cancel(); $('chat').querySelectorAll('.speaking').forEach(x => x.classList.remove('speaking')); $('chat-play').textContent = 'Play the chat'; return; }
     $('chat-play').textContent = 'Stop';
-    const step = () => {
-      if (v.play !== token) return;
-      document.querySelectorAll('.bub.speaking').forEach(b => b.classList.remove('speaking'));
-      if (i >= chat.lines.length) return stopChat();
-      const [me, de, , long] = chat.lines[i], b = $('chat').children[i], u = new SpeechSynthesisUtterance(long || de), as = chatVoice(me);
-      b.classList.add('speaking'); b.scrollIntoView({ block: 'nearest' });
-      u.voice = as.voice; u.lang = u.voice.lang; u.rate = .95; u.pitch = as.pitch; u.volume = volume();
-      i++; u.onend = step; u.onerror = () => { if (v.play === token) stopChat(); };
-      speechSynthesis.speak(u);
+    const go = i => {
+      $('chat').querySelectorAll('.speaking').forEach(x => x.classList.remove('speaking'));
+      if (i >= allChat.lines.length) { casualView.play = null; $('chat-play').textContent = 'Play the chat'; return; }
+      const [sp, es, , full] = allChat.lines[i], el = $('chat').querySelector(`[data-li="${i}"]`);
+      if (el) { el.classList.add('speaking'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      const txt = (full || es).replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '');
+      speak(txt, true, .95, getVoice() ? castVoice(sp ? 'm' : 'f', voices(), getVoice()) : null);
+      casualView.play = setTimeout(() => go(i + 1), Math.min(5500, 1400 + txt.length * 75));
     };
-    step();
+    go(0);
   };
-  list.onclick = e => { const w = e.target.closest('[data-w],[data-wsay]'), d = e.target.closest('[data-drill]'); if (w) { stopChat(); speak(sayOf(WORD[w.dataset.w || w.dataset.wsay]), true); } if (d) drill('t:' + d.dataset.drill); };
+  $('chat').onclick = e => {
+    const b = e.target.closest('[data-li]'); if (!b) return;
+    const [sp, es, , full] = allChat.lines[+b.dataset.li];
+    speak((full || es).replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ''), true, .95, getVoice() ? castVoice(sp ? 'm' : 'f', voices(), getVoice()) : null);
+  };
+  $('casual-tabs').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { casualView.group = b.dataset.g; drawCasual(ui); } };
+  $('casual-list').onclick = e => {
+    const say = e.target.closest('[data-say]'); if (say) return speak(say.dataset.say, true);
+    const w = e.target.closest('[data-w]'); if (w && WORD[w.dataset.w]) ui.openWord(WORD[w.dataset.w]);
+  };
   $('drill-casual').onclick = () => drill('casual');
-  $('drill-group').textContent = `Drill all of ${group[1]}`;
-  $('drill-group').onclick = () => drill('cg:' + group[0]);
+  $('drill-group').onclick = () => drill('cg:' + g[0]);
+  $('go-texting').onclick = () => { location.hash = 'texting'; };
 }
