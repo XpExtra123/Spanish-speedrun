@@ -243,6 +243,13 @@ export function mergeServerStates(aRaw, bRaw) {
     else if (!sb) s.stories[k] = { ...sa };
     else s.stories[k] = { done: !!(sa.done || sb.done), score: Math.max(sa.score || 0, sb.score || 0) };
   }
+  s.lessons = {};
+  for (const k of new Set([...Object.keys(a.lessons || {}), ...Object.keys(b.lessons || {})])) {
+    const la = a.lessons?.[k], lb = b.lessons?.[k];
+    if (!la) s.lessons[k] = { ...lb };
+    else if (!lb) s.lessons[k] = { ...la };
+    else s.lessons[k] = { done: !!(la.done || lb.done), at: Math.max(la.at || 0, lb.at || 0), ok: Math.max(la.ok || 0, lb.ok || 0) };
+  }
   if (a.daily || b.daily) {
     const da = a.daily, db = b.daily;
     if (da && db && da.day === db.day) {

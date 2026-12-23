@@ -1,6 +1,6 @@
 // node test/check.js : validates Camino Español patterns, words, stories, books, labs, placement, CRDT sync, and tens of thousands of generated cards.
 const fs = require('fs'), path = require('path'), js = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
-new Function('bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'literal.js', 'prints.js', 'engine.js', 'fixes.js', 'learn.js', 'drills.js', 'checkups.js', 'assess.js', 'fluency.js', 'books.js', 'casual.js'].map(js).join('\n') + `
+new Function('bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'literal.js', 'prints.js', 'engine.js', 'fixes.js', 'learn.js', 'drills.js', 'checkups.js', 'assess.js', 'fluency.js', 'books.js', 'casual.js', 'course-1.js', 'course-2.js', 'course-3.js'].map(js).join('\n') + `
 const bad = {};
 const flag = (why, c) => { (bad[why] ??= new Set()).add(typeof c === 'string' ? c : c.key + ' | ' + c.q + ' | ' + JSON.stringify(c.opts || c.toks) + ' | ' + JSON.stringify(c.a)); };
 const eq = (label, got, want) => { if (got !== want) flag('regression ' + label, got + ' !== ' + want); };
@@ -332,7 +332,27 @@ for (let s = 1; s <= TOTAL_EDITIONS; s++) {
   if (fast.met < slow.met * 1.15) flag('pace does not follow accuracy', slow.met + '/' + fast.met);
 }
 
-console.log(PATTERNS.length + ' patterns, ' + WORDS.length + ' words, ' + STRONG_ES.length + ' strong verbs, ' + STORIES.length + ' stories, ' + PRINTS.length + ' prints, ' + CTEST_PASSAGES.length + ' C-Tests, ' + EIT_BANK.length + ' EIT items, ' + n + ' cards checked');
+// Course checks (10 units, 45 interactive zero-to-C2 lessons)
+{
+  if (COURSE_UNITS.length !== 10) flag('course unit count', String(COURSE_UNITS.length));
+  if (COURSE_LESSONS.length !== 45) flag('course lesson count', String(COURSE_LESSONS.length));
+  const uIds = new Set(COURSE_UNITS.map(u => u.id));
+  const lIds = new Set();
+  for (const u of COURSE_UNITS) if (!PRINTS.some(p => p.id === u.print)) flag('course bad print', u.id + ':' + u.print);
+  for (const l of COURSE_LESSONS) {
+    if (lIds.has(l.id)) flag('course dup lesson', l.id); lIds.add(l.id);
+    if (!uIds.has(l.unit)) flag('course bad unit', l.id + ':' + l.unit);
+    if (!LEVEL_ORDER.includes(l.level)) flag('course bad level', l.id + ':' + l.level);
+    if (!l.title || !l.sub || !l.goals?.length || !l.blocks?.length) flag('course incomplete lesson', l.id);
+    for (const pid of l.patterns || []) if (!PAT[pid]) flag('course bad pattern', l.id + ':' + pid);
+    const tries = l.blocks.filter(b => b.t === 'try');
+    if (tries.length < 3) flag('course too few checks', l.id + ':' + tries.length);
+    for (const tr of tries) if (!tr.q || !Array.isArray(tr.opts) || !tr.opts.includes(tr.a) || new Set(tr.opts).size !== tr.opts.length || !tr.why) flag('course bad try check', l.id + ':' + tr.q);
+    if (/[äöÄÖß]/.test(JSON.stringify(l))) flag('course German char', l.id);
+  }
+}
+
+console.log(PATTERNS.length + ' patterns, ' + WORDS.length + ' words, ' + STRONG_ES.length + ' strong verbs, ' + STORIES.length + ' stories, ' + COURSE_LESSONS.length + ' lessons, ' + PRINTS.length + ' prints, ' + CTEST_PASSAGES.length + ' C-Tests, ' + EIT_BANK.length + ' EIT items, ' + n + ' cards checked');
 for (const [k, v] of Object.entries(bad)) console.log('\\n' + k + ' (' + v.size + ')\\n  ' + [...v].slice(0, 12).join('\\n  '));
 if (Object.keys(bad).length) process.exitCode = 1; else console.log('All good.');
 `)(id => JSON.parse(fs.readFileSync(path.join(__dirname, '../books', id + '.json'), 'utf8')));

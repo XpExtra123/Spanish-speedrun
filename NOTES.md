@@ -4,6 +4,7 @@ Comprehensive **zero-to-C2 (A0–C2) Latin American Spanish** mastery platform. 
 
 ## What's Inside
 
+- **Zero-to-C2 Guided Course (`#course`) — 10 Units, 45 Full Interactive Lessons (`A0`–`C2`)**: learn from absolute zero *before* touching a flashcard. 349 teaching blocks, clickable pronunciation soundboards, conjugation & comparison tables, 45 voice-casted dialogues with toggleable English & cultural notes, 171 inline quick-checks, and 576 lesson glossary items — synthesized from FSI Spanish Basic Course, StudySpanish.com, Language Transfer Complete Spanish, and Instituto Cervantes CEFR `A0`–`C2` pedagogy directly inside the app.
 - **151 grammar patterns across 14 worlds (`A0`–`C2`)**: Sounds & spelling, Cognate decoder, Gender/plurals/articles, Adjectives & agreement, Present tense, Pronouns & *se*, Past tenses, Future & conditional, Commands, Subjunctive mastery, Prepositions & connectors, Numbers & time, Latin American Spanish, and Rhetoric & C1/C2 mastery — each with Formula, Memory Hook, Watch Out trap, and plain-English `why`.
 - **4,551 words & phrases across 128 themes (`A0`–`C2`)**, including **524+ casual/slang & regional entries** across Mexico, Colombia, Argentina/Uruguay (*voseo*), Caribbean (Cuba/PR/DR), and Andes/Chile.
 - **108 irregular/strong Spanish verbs** (`STRONG_ES`) + live full-tense **Verb Lab** (Present, *vos*, Preterite, Imperfect, Future, Conditional, Present & Imperfect Subjunctive, Imperative, Gerund, Participle).

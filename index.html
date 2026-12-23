@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Camino Español</title>
-<meta name="description" content="Master Latin American Spanish from zero (A0) to C2: 151 grammar patterns across 14 worlds, 4,500+ words, regional slang across 5 LatAm regions, 35 graded stories, classic literature, live verb & pronoun labs, 16 blitz decks, and 8 Latin American woodblock prints.">
+<meta name="description" content="Learn Latin American Spanish from absolute zero (A0) to C2: 10-unit 45-lesson guided course, 151 grammar patterns, 4,551 words, regional slang across 5 LatAm regions, 35 graded stories, classic literature, live verb & pronoun labs, 16 blitz decks, and 8 Latin American woodblock prints.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -29,7 +29,7 @@
   <a class="logo" href="#play" aria-label="Camino Español, play"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="5" fill="var(--sun)"/><circle cx="28" cy="12.5" r="6" fill="#fff4ec"/><path d="M0 35 13 13l8 12 6-8 13 18v1q0 4-4 4H4q-4 0-4-4z" fill="var(--night)"/><path d="M13 13l5 7.5-3-1.4-2 3-2.5-2.6-3.5 2z" fill="#ffe4a8"/><path d="M6 31h28v2H6zM10 35h20v1.6H10z" fill="#4c7c66"/></svg><b>Camino Español</b></a>
   <div class="page-title" id="page-title" role="navigation" aria-label="In this section"></div>
   <nav id="nav" aria-label="Main">
-    <span><a href="#play">Play</a><a href="#blitz">Blitz</a></span>
+    <span><a href="#course">Course</a><a href="#play">Play</a><a href="#blitz">Blitz</a></span>
     <span><a href="#patterns">Patterns</a><a href="#tables">Tables &amp; Atlas</a></span>
     <span><a href="#read">Read</a><a href="#texting">Texting</a></span>
     <span><a href="#words">Words</a><a href="#casual">Casual</a></span>
@@ -49,6 +49,16 @@
 <div class="strip" id="strip" aria-hidden="true" hidden></div>
 
 <main>
+  <section class="view" id="v-course" aria-label="Course" hidden>
+    <div class="band" id="course-shelf">
+      <h1>Course</h1>
+      <p class="lead">Learn Latin American Spanish step by step from absolute zero (A0) to near-native mastery (C2). Every lesson teaches the rules, sounds, dialogues, and regional nuance right here — before you ever touch a flashcard.</p>
+      <div id="course-prog" class="course-prog"></div>
+      <div id="course-units" class="course-units box"></div>
+    </div>
+    <div class="band box" id="course-lesson" hidden></div>
+  </section>
+
   <section class="view play" id="v-play" aria-label="Play">
     <div class="game">
       <div class="top">
@@ -201,6 +211,7 @@
 </main>
 
 <nav class="bnav" id="bnav" aria-label="Mobile navigation">
+  <a href="#course" data-bv="course"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H2z"/><path d="M22 6h-7a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h8z"/></svg><span>Course</span></a>
   <a href="#play" data-bv="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Play</span></a>
   <a href="#patterns" data-bv="patterns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Patterns</span></a>
   <a href="#read" data-bv="read"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Read</span></a>
@@ -231,6 +242,9 @@
 <script src="js/casual.js"></script>
 <script src="js/texting.js"></script>
 <script src="js/shell.js"></script>
+<script src="js/course-1.js"></script>
+<script src="js/course-2.js"></script>
+<script src="js/course-3.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

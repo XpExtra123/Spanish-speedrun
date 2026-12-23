@@ -888,6 +888,7 @@ function mergeStates(aRaw, bRaw) {
   s.pairs = {}; for (const k of new Set([...Object.keys(a.pairs || {}), ...Object.keys(b.pairs || {})])) s.pairs[k] = Math.max(a.pairs?.[k] || 0, b.pairs?.[k] || 0);
   s.pb = {}; for (const k of new Set([...Object.keys(a.pb || {}), ...Object.keys(b.pb || {})])) { const ba = a.pb?.[k], bb = b.pb?.[k]; s.pb[k] = !ba ? bb : !bb ? ba : (ba.s >= bb.s ? ba : bb); }
   s.stories = {}; for (const k of new Set([...Object.keys(a.stories || {}), ...Object.keys(b.stories || {})])) { const sa = a.stories?.[k], sb = b.stories?.[k]; s.stories[k] = !sa ? { ...sb } : !sb ? { ...sa } : { done: !!(sa.done || sb.done), score: Math.max(sa.score || 0, sb.score || 0) }; }
+  s.lessons = {}; for (const k of new Set([...Object.keys(a.lessons || {}), ...Object.keys(b.lessons || {})])) { const la = a.lessons?.[k], lb = b.lessons?.[k]; s.lessons[k] = !la ? { ...lb } : !lb ? { ...la } : { done: !!(la.done || lb.done), at: Math.max(la.at || 0, lb.at || 0), ok: Math.max(la.ok || 0, lb.ok || 0) }; }
   s.set = { ...late.set }; s.focus = a.focus || ''; s.mode = a.mode || 'daily';
   return s;
 }

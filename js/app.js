@@ -24,7 +24,7 @@ const REGIONS = [['auto', 'Auto (LatAm)'], ['es-MX', 'Mexico (es-MX)'], ['es-CO'
 const fresh = () => ({
   v: 5, at: 0, xp: 0, ans: 0, ok: 0, combo: 0, best: 0, from: 0,
   days: {}, newDays: {}, dev: {}, daily: null,
-  p: {}, w: {}, conf: {}, stories: {},
+  p: {}, w: {}, conf: {}, stories: {}, lessons: {},
   s: {}, own: {}, made: {}, books: {},
   saved: { p: [], w: [] },
   misses: {}, pairs: {},
@@ -97,6 +97,7 @@ function clean(o) {
   for (const [k, v] of Object.entries(o.w || {})) if (WORD[k] && Array.isArray(v)) s.w[k] = [Math.min(7, Math.floor(num(v[0]))), num(v[1]), num(v[2]), Math.floor(num(v[3])), ...(v.length > 4 ? [num(v[4]), Math.min(10, num(v[5]))] : [])];
   for (const [k, v] of Object.entries(o.conf || {})) if (v && typeof v === 'object') s.conf[k] = { n: num(v.n), miss: num(v.miss), r: String(v.r || '').replace(/[^01]/g, '').slice(-16) };
   for (const [k, v] of Object.entries(o.stories || {})) if (v && typeof v === 'object') s.stories[k] = { done: !!v.done, score: num(v.score) };
+  for (const [k, v] of Object.entries(o.lessons || {})) if (/^u\d+l\d+$/.test(k) && v && typeof v === 'object') s.lessons[k] = { done: !!v.done, at: num(v.at), ok: Math.floor(num(v.ok)) };
   if (o.saved && typeof o.saved === 'object') { s.saved.p = Array.isArray(o.saved.p) ? uniq(o.saved.p.filter(id => PAT[id])).slice(0, 200) : []; s.saved.w = Array.isArray(o.saved.w) ? uniq(o.saved.w.filter(id => WORD[id])).slice(0, 400) : []; }
   for (const [k, v] of Object.entries(o.misses || {})) if (v && num(v.m) > 0) s.misses[k] = { m: Math.min(999, Math.floor(num(v.m))), ok: Math.min(5, Math.floor(num(v.ok))), at: num(v.at), tag: typeof v.tag === 'string' ? v.tag : 'vocab', label: String(v.label || '').slice(0, 48) };
   for (const [k, v] of Object.entries(o.pairs || {})) if (typeof k === 'string' && k.includes(' ↔ ') && num(v) > 0) s.pairs[k.slice(0, 40)] = Math.min(999, Math.floor(num(v)));
@@ -336,7 +337,7 @@ function drawPrint(freshN = 0) {
   applyTheme();
 }
 function drawStrip() {
-  const on = !['play', 'patterns', 'texting'].includes(viewNow) && !(viewNow === 'blitz' && run);
+  const on = !['course', 'play', 'patterns', 'texting'].includes(viewNow) && !(viewNow === 'blitz' && run);
   $('strip').hidden = !on; if (!on) return;
   const s = activePrintSeed();
   $('strip').style.backgroundImage = openStoryId && viewNow === 'read' ? shot(storyPrint(openStoryId), 12, stripBox(storyPrint(openStoryId))) : shot(s, S.set.pinPrint ? 20 : Math.max(S.fill, 12), stripBox(s));
@@ -532,12 +533,12 @@ function showWelcome() {
     <div class="welcome-chips"><i class="chip m">el</i> masculine <i class="chip f">la</i> feminine <i class="chip fa">el* / el/la</i> special gender</div>
     <h2 class="welcome-q">Where should we start?</h2>
     <div class="welcome-choices">
-      <button class="choice-card primary" id="w-zero" type="button"><b>Start from zero (A0)</b><span>5 vowels, seseo, accent marks, instant cognates &amp; first phrases.</span></button>
-      <button class="choice-card" id="w-some" type="button"><b>I know the basics (A2)</b><span>Jump straight into past tenses, ser vs estar, por vs para &amp; conversation.</span></button>
+      <button class="choice-card primary" id="w-zero" type="button"><b>Start the Course from zero (A0)</b><span>Real step-by-step lessons: 5 vowels, sounds, accents, cognates &amp; Day-1 dialogues — before any flashcards.</span></button>
+      <button class="choice-card" id="w-some" type="button"><b>I know the basics (A2)</b><span>Jump into past tenses, ser vs estar, por vs para &amp; everyday drills.</span></button>
       <button class="choice-card" id="w-place" type="button"><b>Find my level</b><span>Adaptive C-Test + Audio EIT placement test in Checkup.</span></button>
     </div>
   </div>`;
-  $('w-zero').onclick = () => { S.wordFloor = 'A0'; S.set.onboarded = true; save(); nextCard(); };
+  $('w-zero').onclick = () => { S.wordFloor = 'A0'; S.set.onboarded = true; save(); openCourseLesson('u0l1'); };
   $('w-some').onclick = () => { S.wordFloor = 'A2'; S.set.onboarded = true; save(); nextCard(); };
   $('w-place').onclick = () => { S.set.onboarded = true; save(); location.hash = 'checkup'; setTimeout(() => startAdaptivePlacementUI(), 80); };
 }
@@ -758,6 +759,135 @@ function nextCard() {
   cur = renderCard($('card'), c, handler);
 }
 function enterPlay() { if (!cur) nextCard(); }
+
+/* ================= Course View (10 Units, 45 Zero-to-C2 Guided Lessons) ================= */
+let openLessonId = '', stopLessonPlay = null;
+const richTxt = s => esc(String(s || '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/`([^`]+)`/g, '<span class="cchip">$1</span>');
+const printSeedById = id => { const idx = PRINTS.findIndex(p => p.id === id); return idx >= 0 ? idx + 1 : 1; };
+function openCourseLesson(id) {
+  stopLessonPlay?.(); stopSpeech();
+  openLessonId = id;
+  if (viewNow !== 'course') { location.hash = 'course'; return; }
+  drawCourse();
+}
+function closeCourseLesson() {
+  stopLessonPlay?.(); stopSpeech();
+  openLessonId = '';
+  drawCourse();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function drawCourse() {
+  const shelf = $('course-shelf'), view = $('course-lesson');
+  if (!shelf || !view) return;
+  if (openLessonId) {
+    const lesson = COURSE_LESSONS.find(l => l.id === openLessonId);
+    if (lesson) { shelf.hidden = true; view.hidden = false; renderLesson(view, lesson); return; }
+    openLessonId = '';
+  }
+  shelf.hidden = false; view.hidden = true;
+  const total = COURSE_LESSONS.length, doneN = COURSE_LESSONS.filter(l => S.lessons?.[l.id]?.done).length;
+  const nextL = COURSE_LESSONS.find(l => !S.lessons?.[l.id]?.done) || COURSE_LESSONS[0];
+  const pct = total ? Math.round(doneN / total * 100) : 0;
+  $('course-prog').innerHTML = `<div><b>${doneN} of ${total} lessons completed</b><small style="display:block;color:var(--soft)">${pct}% through zero-to-C2 Latin American Spanish</small></div><span class="bar"><i style="width:${pct}%"></i></span><button type="button" class="btn" id="c-resume">${doneN ? 'Continue: ' + esc(nextL.num) : 'Start Lesson 0.1'}</button>`;
+  $('c-resume').onclick = () => openCourseLesson(nextL.id);
+  $('course-units').innerHTML = COURSE_UNITS.map(u => {
+    const ls = COURSE_LESSONS.filter(l => l.unit === u.id), uDone = ls.filter(l => S.lessons?.[l.id]?.done).length;
+    const seed = printSeedById(u.print);
+    return `<section class="cunit" id="cu-${u.id}">
+      <div class="cunit-head" style="background-image:${shot(seed, 16, stripBox(seed, 900, 180))}">
+        <div><h2>${esc(u.num)}: ${esc(u.title)}</h2><p>${esc(u.sub)}</p></div>
+        <span class="cunit-badge">${esc(u.level)} · ${uDone}/${ls.length}</span>
+      </div>
+      <div class="clessons">${ls.map(l => {
+        const isDone = !!S.lessons?.[l.id]?.done, isNext = nextL && l.id === nextL.id && !isDone;
+        return `<button type="button" class="clesson${isDone ? ' done' : ''}${isNext ? ' next' : ''}" data-cl="${l.id}"><div class="clesson-top"><span>Lesson ${esc(l.num)} · ${esc(l.level)}</span><span>${isDone ? 'Done ✓' : `~${l.mins || 6} min`}</span></div><b>${esc(l.title)}</b><span class="cs">${esc(l.sub)}</span></button>`;
+      }).join('')}</div>
+    </section>`;
+  }).join('');
+  $('course-units').onclick = e => { const b = e.target.closest('[data-cl]'); if (b) openCourseLesson(b.dataset.cl); };
+}
+function renderLesson(view, l) {
+  const unit = COURSE_UNITS.find(u => u.id === l.unit), idx = COURSE_LESSONS.indexOf(l);
+  const prevL = idx > 0 ? COURSE_LESSONS[idx - 1] : null, nextL = idx >= 0 && idx < COURSE_LESSONS.length - 1 ? COURSE_LESSONS[idx + 1] : null;
+  const isDone = !!S.lessons?.[l.id]?.done;
+  const tipLabels = { hack: 'Shortcut', trap: 'Watch out', latam: 'Latin America note', culture: 'Culture note' };
+  const dlgList = [];
+  const renderBlock = (b, bi) => {
+    if (b.t === 'explain') return `<div class="cblk cblk-explain">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}${(b.p || []).map(x => `<p>${richTxt(x)}</p>`).join('')}</div>`;
+    if (b.t === 'tip') return `<div class="ctip ${esc(b.kind || 'hack')}"><b>${esc(b.h || tipLabels[b.kind] || 'Note')}</b><p>${richTxt(b.body)}</p></div>`;
+    if (b.t === 'sounds') return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="csound-grid">${(b.items || []).map(s => `<button type="button" class="csound" data-csay="${esc(s.es)}"><div class="csound-top"><span class="csound-sym">${esc(s.sym)}</span><span class="csound-ipa">${esc(s.ipa || '')}</span></div><span class="csound-ex" lang="es">▶ ${esc(s.es)}${s.exEn ? ` · ${esc(s.exEn)}` : ''}</span><small><b>${esc(s.en)}</b>${s.tip ? ' — ' + esc(s.tip) : ''}</small></button>`).join('')}</div></div>`;
+    if (b.t === 'table') return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="ctable-wrap"><table class="ctable"><thead><tr>${(b.cols || []).map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(b.rows || []).map(r => `<tr>${r.map(cell => {
+      if (cell && typeof cell === 'object') { const spk = cell.say || cell.es || cell.text || ''; return `<td><button type="button" class="cplay-inline" data-csay="${esc(spk)}" lang="es">${esc(cell.es || cell.text || '')}</button>${cell.en ? `<span class="cplay-sub">${esc(cell.en)}</span>` : ''}</td>`; }
+      return `<td>${richTxt(cell)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+    if (b.t === 'contrast') return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="ccontrast-grid">${(b.items || []).map(it => {
+      if ('bad' in it) return `<div class="ccontrast"><div class="ccontrast-pair"><div class="cp-box bad"><b lang="es">✕ ${esc(it.bad)}</b><small>Avoid</small></div><button type="button" class="cp-box good" data-csay="${esc(it.say || it.good)}"><b lang="es">✓ ${esc(it.good)}</b><small>Tap to hear</small></button></div><p>${richTxt(it.why)}</p></div>`;
+      return `<div class="ccontrast"><div class="ccontrast-pair"><button type="button" class="cp-box" data-csay="${esc(it.left)}"><b lang="es">▶ ${esc(it.left)}</b><small>${esc(it.leftEn || '')}</small></button><button type="button" class="cp-box" data-csay="${esc(it.right)}"><b lang="es">▶ ${esc(it.right)}</b><small>${esc(it.rightEn || '')}</small></button></div><p>${richTxt(it.why)}</p></div>`;
+    }).join('')}</div></div>`;
+    if (b.t === 'steps') return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="csteps">${(b.items || []).map(([lbl, ex, spk]) => `<div class="cstep"><b>${esc(lbl)}</b>${spk ? `<button type="button" class="cplay-inline" data-csay="${esc(spk)}" lang="es">${richTxt(ex)}</button>` : `<span>${richTxt(ex)}</span>`}</div>`).join('')}</div></div>`;
+    if (b.t === 'dialogue') {
+      const di = dlgList.push(b.lines || []) - 1;
+      return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="cdlg" data-dlg="${di}"><div class="cdlg-head"><span class="badge">${esc(b.setting || 'Dialogue')}</span><div class="row"><button type="button" class="pill" data-dplay="${di}">Play dialogue</button><button type="button" class="pill" data-den="${di}">Hide English</button></div></div>${(b.lines || []).map((ln, li) => `<div class="cdlg-line" data-dl="${di}-${li}"><div class="cdlg-who">${esc(ln.who)}</div><div><div class="cdlg-es" lang="es">${esc(ln.es)}</div><div class="cdlg-en">${esc(ln.en)}</div>${ln.note ? `<div class="cdlg-note">${richTxt(ln.note)}</div>` : ''}</div><button type="button" class="ico-btn" data-dsay="${di}-${li}" aria-label="Play line">▶</button></div>`).join('')}</div></div>`;
+    }
+    if (b.t === 'try') return `<div class="ctry" data-try="${bi}"><div class="ctry-q">Quick check: ${esc(b.q)}</div><div class="ctry-opts">${(b.opts || []).map((o, oi) => `<button type="button" class="ctry-opt" data-to="${oi}">${esc(o)}</button>`).join('')}</div><div class="ctry-why" hidden>${richTxt(b.why || '')}${b.say ? ` <button type="button" class="plain" data-csay="${esc(b.say)}">▶ Hear</button>` : ''}</div></div>`;
+    return '';
+  };
+  view.innerHTML = `<div class="lesson-view">
+    <div class="lesson-head">
+      <div class="row" style="justify-content:space-between"><button type="button" class="plain" id="cl-back">← All units &amp; lessons</button><span class="badge">${esc(unit?.num || '')} · Lesson ${esc(l.num)}</span></div>
+      <div class="lesson-meta"><span class="lv-pill">${esc(l.level)}</span><span>~${l.mins || 6} min</span>${isDone ? '<span style="color:var(--ok)">Completed ✓</span>' : ''}</div>
+      <h1>${esc(l.title)}</h1>
+      <p class="lead">${esc(l.sub)}</p>
+      ${l.sourceNote ? `<p class="lesson-src">${esc(l.sourceNote)}</p>` : ''}
+      ${l.goals?.length ? `<div class="lesson-goals"><b>In this lesson you’ll learn</b><ul>${l.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
+    </div>
+    ${(l.blocks || []).map(renderBlock).join('')}
+    ${l.vocab?.length ? `<div class="cblk"><h2>Key words from this lesson</h2><div class="cgloss">${l.vocab.map(([es, en, g]) => `<button type="button" class="cgloss-item" data-csay="${esc(es)}">${g ? `<i class="chip ${g}">${ART[g] || 'el/la'}</i>` : ''}<b lang="es">${esc(es)}</b><span>${esc(en)}</span></button>`).join('')}</div></div>` : ''}
+    <div class="lesson-foot">
+      <div class="row"><button type="button" class="btn" id="cl-done">${isDone ? 'Completed ✓' : 'Mark lesson complete (+25 XP)'}</button>${l.patterns?.[0] ? `<button type="button" class="btn alt" id="cl-drill">Drill these patterns in Play →</button>` : ''}</div>
+      ${l.patterns?.length ? `<div class="lesson-pats"><span>Related drills:</span>${l.patterns.filter(id => PAT[id]).map(id => `<button type="button" class="pill" data-cp="${id}">${esc(PAT[id].title)}</button>`).join('')}</div>` : ''}
+      <div class="lesson-nav">${prevL ? `<button type="button" class="btn alt" id="cl-prev">← ${esc(prevL.num)}: ${esc(prevL.title)}</button>` : '<span></span>'}${nextL ? `<button type="button" class="btn" id="cl-next">Next: ${esc(nextL.num)} ${esc(nextL.title)} →</button>` : ''}</div>
+    </div>
+  </div>`;
+  window.scrollTo({ top: 0 });
+  $('cl-back').onclick = closeCourseLesson;
+  if ($('cl-prev')) $('cl-prev').onclick = () => openCourseLesson(prevL.id);
+  if ($('cl-next')) $('cl-next').onclick = () => { if (!S.lessons?.[l.id]?.done) { S.lessons[l.id] = { done: true, at: NOW(), ok: S.lessons[l.id]?.ok || 0 }; addStrandMinutes(S, devId, 'i', l.mins || 5); gain(25, 4); save(); } openCourseLesson(nextL.id); };
+  $('cl-done').onclick = () => {
+    if (!S.lessons?.[l.id]?.done) {
+      S.lessons[l.id] = { done: true, at: NOW(), ok: S.lessons[l.id]?.ok || 0 };
+      S.set.onboarded = true;
+      addStrandMinutes(S, devId, 'i', l.mins || 5);
+      gain(25, 4); sfx.win(); save();
+      toast(`Lesson ${l.num} complete! +25 XP`);
+    }
+    renderLesson(view, l);
+  };
+  if ($('cl-drill')) $('cl-drill').onclick = () => { S.set.onboarded = true; S.focus = 'p:' + l.patterns[0]; cur = null; save(); location.hash = 'play'; };
+  view.onclick = e => {
+    const say = e.target.closest('[data-csay]'); if (say) return speak(say.dataset.csay, true, .92);
+    const cp = e.target.closest('[data-cp]'); if (cp) return openPatternSheet(PAT[cp.dataset.cp]);
+    const ds = e.target.closest('[data-dsay]'); if (ds) { const [di, li] = ds.dataset.dsay.split('-').map(Number), ln = dlgList[di]?.[li]; if (ln) speak(ln.es, true, .92, castVoice(ln.sex || 'f', esVoices(), voice)); return; }
+    const de = e.target.closest('[data-den]'); if (de) { const box = view.querySelector(`[data-dlg="${de.dataset.den}"]`); const hide = box.classList.toggle('cdlg-hide'); de.textContent = hide ? 'Show English' : 'Hide English'; return; }
+    const dp = e.target.closest('[data-dplay]'); if (dp) {
+      stopLessonPlay?.(); const di = +dp.dataset.dplay, lines = dlgList[di] || []; let i = 0, alive = true;
+      const go = () => {
+        view.querySelectorAll('.cdlg-line.speaking').forEach(x => x.classList.remove('speaking'));
+        if (!alive || i >= lines.length) return;
+        const ln = lines[i], el = view.querySelector(`[data-dl="${di}-${i}"]`); el?.classList.add('speaking');
+        speak(ln.es, true, .92, castVoice(ln.sex || 'f', esVoices(), voice));
+        setTimeout(() => { i++; if (alive) go(); }, Math.min(6000, 1500 + ln.es.length * 75));
+      };
+      go(); stopLessonPlay = () => { alive = false; stopSpeech(); view.querySelectorAll('.cdlg-line.speaking').forEach(x => x.classList.remove('speaking')); }; return;
+    }
+    const to = e.target.closest('[data-to]'); if (to) {
+      const box = to.closest('[data-try]'), b = l.blocks[+box.dataset.try], picked = b.opts[+to.dataset.to], ok = picked === b.a;
+      box.querySelectorAll('.ctry-opt').forEach((x, xi) => { x.disabled = true; if (b.opts[xi] === b.a) x.classList.add('yes'); else if (x === to) x.classList.add('no'); });
+      box.querySelector('.ctry-why').hidden = false;
+      if (ok) { sfx.ok(); S.lessons[l.id] = { ...(S.lessons[l.id] || {}), ok: (S.lessons[l.id]?.ok || 0) + 1 }; save(); } else sfx.no();
+    }
+  };
+}
 
 /* ================= Patterns View (14 Worlds, 151 Patterns) ================= */
 let pLv = 'All', pSt = 'All', pFind = '';
@@ -1226,12 +1356,12 @@ function startFluencyUI() {
 
 /* ================= Routing, Global Shortcuts & Init ================= */
 let viewNow = '';
-const VIEW_NAMES = { play: 'Play', patterns: 'Patterns', read: 'Read', blitz: 'Blitz', words: 'Words', casual: 'Casual', texting: 'Texting', tables: 'Tables & Atlas', progress: 'Progress', checkup: 'Checkup' };
-const VIEWS = { play: enterPlay, patterns: drawPatterns, read: drawRead, blitz: drawDecks, words: drawWords, casual: () => drawCasual({ $, speak, voices: esVoices, getVoice: () => voice, openWord: openWordSheet, drill: f => { S.focus = f; cur = null; location.hash = 'play'; } }), texting: () => drawTexting({ $, speak, voices: esVoices, getVoice: () => voice, toast }), tables: drawTables, progress: drawProgress, checkup: drawCheckup };
+const VIEW_NAMES = { course: 'Course', play: 'Play', patterns: 'Patterns', read: 'Read', blitz: 'Blitz', words: 'Words', casual: 'Casual', texting: 'Texting', tables: 'Tables & Atlas', progress: 'Progress', checkup: 'Checkup' };
+const VIEWS = { course: drawCourse, play: enterPlay, patterns: drawPatterns, read: drawRead, blitz: drawDecks, words: drawWords, casual: () => drawCasual({ $, speak, voices: esVoices, getVoice: () => voice, openWord: openWordSheet, drill: f => { S.focus = f; cur = null; location.hash = 'play'; } }), texting: () => drawTexting({ $, speak, voices: esVoices, getVoice: () => voice, toast }), tables: drawTables, progress: drawProgress, checkup: drawCheckup };
 function refresh() { hud(); drawPrint(); drawStrip(); if (VIEWS[viewNow] && viewNow !== 'play') VIEWS[viewNow](); }
 function route() {
-  const h = location.hash.slice(1) || 'play', v = VIEWS[h] ? h : 'play', from = viewNow;
-  if (from && from !== v) { stopChat(); stopStoryPlay?.(); stopClock(); }
+  const h = location.hash.slice(1) || 'course', v = VIEWS[h] ? h : 'course', from = viewNow;
+  if (from && from !== v) { stopChat(); stopStoryPlay?.(); stopLessonPlay?.(); stopClock(); }
   viewNow = v; HOST.view = v;
   document.querySelectorAll('#nav a, #bnav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
   document.querySelectorAll('#nav span').forEach(sp => sp.classList.toggle('on', !!sp.querySelector('[aria-current]')));

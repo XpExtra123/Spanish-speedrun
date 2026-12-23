@@ -1,4 +1,4 @@
-const CACHE = 'ce-v2';
+const CACHE = 'ce-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -36,6 +36,9 @@ const ASSETS = [
   './js/casual.js',
   './js/texting.js',
   './js/shell.js',
+  './js/course-1.js',
+  './js/course-2.js',
+  './js/course-3.js',
   './js/app.js',
   './favicon.svg',
   './icon-192.png',
