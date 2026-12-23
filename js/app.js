@@ -263,7 +263,15 @@ const sfx = {
   win() { [0, 4, 7, 12, 16].forEach((n, i) => this.tone(392 * 2 ** (n / 12), i * .08, .28, 'triangle', .1)); },
 };
 
-let voice = null;
+let toastT = 0;
+function toast(msg) {
+  const el = $('toast'); if (!el || !msg) return;
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2800);
+}
+
+let voice = null, curAudio = null, speakTimer = 0, speakSeq = 0;
+const ttsBlobCache = new Map();
 const esVoices = () => (window.speechSynthesis?.getVoices() || []).filter(v => /^es/i.test(v.lang));
 const speechLocale = () => S.set.region && S.set.region !== 'auto' ? S.set.region : 'es-MX';
 const findVoice = () => {
@@ -275,20 +283,93 @@ const findVoice = () => {
   voice = pool.find(v => /google|natural|premium|enhanced/i.test(v.name)) || pool[0] || null;
 };
 if (window.speechSynthesis) { findVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { findVoice(); if (viewNow === 'progress') drawProgress(); }); }
-const canHear = () => !!voice && S.set.sound && S.set.voice && S.set.vol > 0;
-function speak(text, asked = false, rate = null, as = null) {
-  text = String(text || '').replace(/\s*\.\.\./g, '').replace(/ \/ /g, ', ').replace(/·/g, '').replace(/\*/g, '');
-  if (!text) return;
-  if (voice) {
-    if (!asked && !canHear()) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = as?.voice || voice; u.lang = u.voice.lang; u.pitch = as?.pitch ?? 1; u.rate = rate ?? (S.set.slow ? 0.72 : 0.94);
-    u.volume = S.set.vol > 0 ? S.set.vol / 100 : (asked ? 0.45 : 0);
-    speechSynthesis.speak(u);
-  } else if (asked) toast('No Spanish voice is installed on this browser yet.');
+const canHear = () => S.set.sound && S.set.voice && S.set.vol > 0 && (!!voice || canCloud);
+const cleanSpeakText = t => String(t || '').replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').replace(/\s*\.\.\./g, '').replace(/ \/ /g, ', ').replace(/·/g, '').replace(/\*/g, '').replace(/[_`]/g, '').replace(/\s+/g, ' ').trim();
+function chunkSpeakText(t, max = 180) {
+  const s = cleanSpeakText(t); if (!s) return [];
+  if (s.length <= max) return [s];
+  const out = []; let cur = '';
+  for (const part of s.split(/(?<=[.!?¿¡,;:])\s+/)) {
+    if ((cur + ' ' + part).trim().length <= max) cur = (cur + ' ' + part).trim();
+    else { if (cur) out.push(cur); cur = part.length <= max ? part : part.slice(0, max); }
+  }
+  if (cur) out.push(cur);
+  return out;
 }
-function stopSpeech() { try { speechSynthesis?.cancel(); } catch { } }
+function stopSpeech() {
+  speakSeq++;
+  clearTimeout(speakTimer); speakTimer = 0;
+  if (curAudio) { try { curAudio.pause(); curAudio.currentTime = 0; } catch { } curAudio = null; }
+  try { speechSynthesis?.cancel(); } catch { }
+}
+async function playTTSFallback(text, rate, vol, seq, asked, onEnd) {
+  if (!canCloud) {
+    if (asked) toast('No Spanish voice is installed in this browser yet.');
+    onEnd?.(); return;
+  }
+  const chunks = chunkSpeakText(text, 180), lang = speechLocale();
+  const playIdx = async i => {
+    if (seq !== speakSeq || i >= chunks.length) { onEnd?.(); return; }
+    const key = lang + '|' + chunks[i];
+    let src = ttsBlobCache.get(key);
+    if (!src) {
+      try {
+        const res = await fetch(`/api/tts?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(chunks[i])}`);
+        if (!res.ok) throw new Error(String(res.status));
+        const blob = await res.blob();
+        if (!blob.size) throw new Error('empty');
+        src = URL.createObjectURL(blob);
+        if (ttsBlobCache.size > 160) { const first = ttsBlobCache.keys().next().value; URL.revokeObjectURL(ttsBlobCache.get(first)); ttsBlobCache.delete(first); }
+        ttsBlobCache.set(key, src);
+      } catch {
+        if (seq === speakSeq && asked) toast('Audio is unavailable right now — check your connection.');
+        onEnd?.(); return;
+      }
+    }
+    if (seq !== speakSeq) return;
+    const a = new Audio(src);
+    a.playbackRate = Math.max(0.55, Math.min(1.4, rate));
+    a.volume = Math.max(0, Math.min(1, vol));
+    curAudio = a;
+    a.onended = () => { if (curAudio === a) curAudio = null; playIdx(i + 1); };
+    a.onerror = () => { if (curAudio === a) curAudio = null; if (seq === speakSeq && asked) toast('Could not play audio clip.'); onEnd?.(); };
+    try { await a.play(); } catch { if (curAudio === a) curAudio = null; if (seq === speakSeq && asked) toast('Tap again to allow audio playback.'); onEnd?.(); }
+  };
+  playIdx(0);
+}
+function speak(text, asked = false, rate = null, as = null, onEnd = null) {
+  const clean = cleanSpeakText(text);
+  if (!clean) { onEnd?.(); return; }
+  if (!asked && (!S.set.sound || !S.set.voice || S.set.vol <= 0)) { onEnd?.(); return; }
+  stopSpeech();
+  const seq = speakSeq;
+  const useRate = rate ?? (S.set.slow ? 0.72 : 0.94);
+  const useVol = S.set.vol > 0 ? S.set.vol / 100 : (asked ? 0.85 : 0);
+  if (!voice) findVoice();
+  const picked = as?.voice || voice;
+  // Prefer reliable MP3 TTS when no real Spanish voice is installed in the browser/OS
+  if (!picked || !window.SpeechSynthesisUtterance || !window.speechSynthesis) {
+    playTTSFallback(clean, useRate, useVol, seq, asked, onEnd);
+    return;
+  }
+  const runSynth = () => {
+    if (seq !== speakSeq) return;
+    let started = false, finished = false;
+    const finish = ok => { if (finished) return; finished = true; clearTimeout(wd); if (ok) onEnd?.(); else if (seq === speakSeq) playTTSFallback(clean, useRate, useVol, seq, asked, onEnd); };
+    const u = new SpeechSynthesisUtterance(clean);
+    u.voice = picked; u.lang = picked.lang || speechLocale(); u.pitch = as?.pitch ?? 1; u.rate = useRate; u.volume = useVol;
+    const wd = setTimeout(() => { if (!started && seq === speakSeq) { try { speechSynthesis.cancel(); } catch { } finish(false); } }, 1100);
+    u.onstart = () => { started = true; clearTimeout(wd); };
+    u.onend = () => finish(true);
+    u.onerror = () => finish(false);
+    try {
+      if (speechSynthesis.paused) speechSynthesis.resume();
+      speechSynthesis.speak(u);
+    } catch { finish(false); }
+  };
+  if (speechSynthesis.speaking || speechSynthesis.pending) speakTimer = setTimeout(runSynth, 35);
+  else runSynth();
+}
 function playLines(lines, rate = .92, onLine = () => {}) {
   stopSpeech(); let idx = 0, alive = true;
   const step = () => {
@@ -296,12 +377,7 @@ function playLines(lines, rate = .92, onLine = () => {}) {
     onLine(idx);
     const parts = Array.isArray(lines[idx]) ? lines[idx] : [lines[idx]];
     const txt = parts.join(' ');
-    if (!voice) { setTimeout(() => { idx++; step(); }, 1800); return; }
-    const u = new SpeechSynthesisUtterance(txt);
-    u.voice = voice; u.lang = voice.lang; u.rate = rate; u.volume = S.set.vol > 0 ? S.set.vol / 100 : 0.6;
-    u.onend = () => { idx++; if (alive) setTimeout(step, 260); };
-    u.onerror = () => { idx++; if (alive) step(); };
-    speechSynthesis.speak(u);
+    speak(txt, true, rate, null, () => { idx++; if (alive) speakTimer = setTimeout(step, 240); });
   };
   step(); return () => { alive = false; stopSpeech(); };
 }
@@ -309,13 +385,10 @@ function speakHVPT(text, lv = 'A2', idx = 0, onEnd = null) {
   const list = esVoices(), chosen = list.length ? list[idx % list.length] : voice;
   const rate = { A0: .82, A1: .86, A2: .93, B1: 1.0, B2: 1.05, C1: 1.1, C2: 1.12 }[lv] || .95;
   let fired = false; const done = () => { if (!fired) { fired = true; onEnd?.(); } };
-  if (!chosen || !text) { setTimeout(done, 120); return false; }
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(String(text).replace(/\*/g, ''));
-    u.voice = chosen; u.lang = chosen.lang; u.rate = rate; u.volume = S.set.vol > 0 ? S.set.vol / 100 : .75;
-    u.onend = done; u.onerror = done; speechSynthesis.speak(u); setTimeout(done, Math.min(9000, 1800 + text.length * 85)); return true;
-  } catch { setTimeout(done, 120); return false; }
+  if (!text) { setTimeout(done, 120); return false; }
+  speak(text, true, rate, chosen ? { voice: chosen, pitch: 1 } : null, done);
+  setTimeout(done, Math.min(10000, 2200 + String(text).length * 90));
+  return true;
 }
 
 /* ================= Prints & Sheets ================= */
@@ -875,8 +948,7 @@ function renderLesson(view, l) {
         view.querySelectorAll('.cdlg-line.speaking').forEach(x => x.classList.remove('speaking'));
         if (!alive || i >= lines.length) return;
         const ln = lines[i], el = view.querySelector(`[data-dl="${di}-${i}"]`); el?.classList.add('speaking');
-        speak(ln.es, true, .92, castVoice(ln.sex || 'f', esVoices(), voice));
-        setTimeout(() => { i++; if (alive) go(); }, Math.min(6000, 1500 + ln.es.length * 75));
+        speak(ln.es, true, .92, castVoice(ln.sex || 'f', esVoices(), voice), () => { i++; if (alive) speakTimer = setTimeout(go, 240); });
       };
       go(); stopLessonPlay = () => { alive = false; stopSpeech(); view.querySelectorAll('.cdlg-line.speaking').forEach(x => x.classList.remove('speaking')); }; return;
     }
@@ -993,8 +1065,7 @@ function drawStoryReader(st) {
       if (!alive || i >= st.sentences.length) { $('rd-stop').hidden = true; return; }
       const ln = st.sentences[i], el = rv.querySelector(`[data-s="${i}"]`); el?.classList.add('speaking');
       const v = castVoice(st.cast?.[ln.by]?.[0] || 'f', esVoices(), voice);
-      speak(ln.es, true, rate, v);
-      setTimeout(() => { i++; if (alive) go(); }, Math.min(6500, 1500 + ln.es.length * (rate < .8 ? 105 : 75)));
+      speak(ln.es, true, rate, v, () => { i++; if (alive) speakTimer = setTimeout(go, 260); });
     };
     go(); stopStoryPlay = () => { alive = false; stopSpeech(); $('rd-stop').hidden = true; };
   };
