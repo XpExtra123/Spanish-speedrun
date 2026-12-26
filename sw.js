@@ -1,4 +1,4 @@
-const CACHE = 'ce-v4';
+const CACHE = 'ce-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/sentences.js',
   './js/literal.js',
   './js/prints.js',
+  './js/graphics.js',
   './js/engine.js',
   './js/fixes.js',
   './js/learn.js',

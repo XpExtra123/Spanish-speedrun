@@ -1,6 +1,6 @@
 // node test/check.js : validates Camino Español patterns, words, stories, books, labs, placement, CRDT sync, and tens of thousands of generated cards.
 const fs = require('fs'), path = require('path'), js = f => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
-new Function('bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'literal.js', 'prints.js', 'engine.js', 'fixes.js', 'learn.js', 'drills.js', 'checkups.js', 'assess.js', 'fluency.js', 'books.js', 'casual.js', 'course-1.js', 'course-2.js', 'course-3.js'].map(js).join('\n') + `
+new Function('bookJson', ['patterns-1.js', 'patterns-2.js', 'patterns-3.js', 'words.js', 'stories.js', 'examples.js', 'meet.js', 'sentences.js', 'literal.js', 'prints.js', 'graphics.js', 'engine.js', 'fixes.js', 'learn.js', 'drills.js', 'checkups.js', 'assess.js', 'fluency.js', 'books.js', 'casual.js', 'course-1.js', 'course-2.js', 'course-3.js'].map(js).join('\n') + `
 const bad = {};
 const flag = (why, c) => { (bad[why] ??= new Set()).add(typeof c === 'string' ? c : c.key + ' | ' + c.q + ' | ' + JSON.stringify(c.opts || c.toks) + ' | ' + JSON.stringify(c.a)); };
 const eq = (label, got, want) => { if (got !== want) flag('regression ' + label, got + ' !== ' + want); };
@@ -349,6 +349,61 @@ for (let s = 1; s <= TOTAL_EDITIONS; s++) {
     if (tries.length < 3) flag('course too few checks', l.id + ':' + tries.length);
     for (const tr of tries) if (!tr.q || !Array.isArray(tr.opts) || !tr.opts.includes(tr.a) || new Set(tr.opts).size !== tr.opts.length || !tr.why) flag('course bad try check', l.id + ':' + tr.q);
     if (/[äöÄÖß]/.test(JSON.stringify(l))) flag('course German char', l.id);
+    for (const [es] of l.vocab || []) if (/[()+/]/.test(es)) flag('course vocab dirty es', l.id + ':' + es);
+    for (const bl of l.blocks || []) {
+      if (bl.t === 'try' && bl.say) {
+        const ref = cleanText(bl.q + ' ' + bl.a + ' ' + (bl.why || '')).split(' ');
+        const extra = cleanText(bl.say).split(' ').filter(w => w && !ref.includes(w));
+        if (extra.length) flag('course try say extra', l.id + ':' + bl.say);
+      }
+      if (bl.t === 'contrast') for (const it of bl.items || []) {
+        if ('bad' in it && !it.say && (/\\bOR\\b/.test(it.good) || /[()]/.test(it.good))) flag('course contrast dirty good', l.id + ':' + it.good);
+      }
+    }
+  }
+}
+
+// Graphics library checks (12 SVG infographic & medallion generators)
+{
+  const gCalls = [
+    ['vowels', GFX.vowels()],
+    ['consonants', GFX.consonants()],
+    ['stressFlow', GFX.stressFlow()],
+    ['bootVerb', GFX.bootVerb('querer', ['quiero', 'quieres', 'quiere', 'queremos', 'quieren'])],
+    ['serEstar', GFX.serEstar()],
+    ['porPara', GFX.porPara()],
+    ['pastTimeline', GFX.pastTimeline()],
+    ['pronounBridge', GFX.pronounBridge()],
+    ['subjunctiveBridge', GFX.subjunctiveBridge()],
+    ['latamMap', GFX.latamMap('mx')],
+    ['strandDonut', GFX.strandDonut({ l: 25, i: 25, o: 25, f: 25 })],
+    ...COURSE_UNITS.map(u => ['unitBadge:' + u.id, GFX.unitBadge(u.id)]),
+  ];
+  for (const [name, svg] of gCalls) {
+    if (typeof svg !== 'string' || !svg.includes('<svg') || !svg.includes('</svg>') || /undefined|NaN|\\bnull\\b/.test(svg)) flag('bad GFX svg', name);
+  }
+}
+
+// Deep diagnostic checks (FX.compare, FX.turned, isFormSlip)
+{
+  eq('FX.compare exact right', FX.compare('Voy al cine mañana.', ['Voy al cine mañana.']).notes.length, 0);
+  eq('FX.compare turned ok', FX.compare('Mañana voy al cine.', ['Voy al cine mañana.']).notes.length, 0);
+  eq('alsoTurned includes fronted', alsoTurned('Voy al cine mañana.').some(t => cleanText(t) === 'mañana voy al cine'), true);
+  if (!FX.compare('Ojalá llueve mañana.', ['Ojalá llueva mañana.']).notes.length) flag('FX subj', 'missed ojalá');
+  if (!FX.compare('bibir', ['vivir']).notes.length) flag('FX b/v', 'missed bibir');
+  if (!FX.compare('Tengo dos lapizes.', ['Tengo dos lápices.']).notes.length) flag('FX -ces', 'missed lapizes');
+  if (!FX.compare('Me gusta los tacos.', ['Me gustan los tacos.']).notes.length) flag('FX gustar', 'missed plural');
+  if (!FX.compare('Voy a ver María.', ['Voy a ver a María.']).notes.length) flag('FX personal a', 'missed personal a');
+  eq('isFormSlip hablo/habla', isFormSlip('hablo', 'habla'), true);
+  eq('isFormSlip librp/libro', isFormSlip('librp', 'libro'), false);
+}
+
+// Voice-vs-text parity across all 151 pattern cards (including GEN)
+for (const p of PATTERNS) {
+  for (let i = 0; i < (p.gen ? 30 : p.items.length); i++) {
+    const c = patternCard(p, p.gen ? -1 : i, false, true);
+    const q = cleanText(bare(c.q || '')), s = cleanText(c.say || ''), f = cleanText(bare(c.full || ''));
+    if (s && !f.includes(s) && s !== q) flag('pattern say mismatch', p.id + ' | ' + s + ' not in ' + f);
   }
 }
 

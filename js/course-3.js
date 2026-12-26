@@ -38,8 +38,8 @@ COURSE_LESSONS.push(
         h: 'The 3-Step Formation Recipe (Works on 99% of Verbs)',
         items: [
           ['1. Start at present yo', 'Take the **yo** present indicative form — not the infinitive! That single trick captures irregular yo stems automatically: *tener → tengo*, *hacer → hago*, *salir → salgo*, *conocer → conozco*, *decir → digo*.', 'tengo, hago, salgo, conozco, digo'],
-          ['2. Drop the final -o', 'Peel off that **-o** to expose the true subjunctive stem: *teng-*, *hag-*, *salg-*, *conozc-*, *dig-*. Regular verbs stay super clean: *habl-*, *com-*, *viv-*.', 'hablar, comer, vivir'],
-          ['3. Flip the theme vowel', '**-ar** verbs flip to **-e** endings (*-e, -es, -e, -emos, -en*). **-er** and **-ir** verbs flip to **-a** endings (*-a, -as, -a, -amos, -an*). Notice **yo** and **él/ella/usted** share the exact same form!', 'hable, coma, viva, tenga, haga'],
+          ['2. Drop the final -o', 'Peel off that **-o** to expose the true subjunctive stem: *teng-*, *hag-*, *salg-*, *conozc-*, *dig-*. Regular verbs stay super clean: *habl-*, *com-*, *viv-*.'],
+          ['3. Flip the theme vowel', '**-ar** verbs flip to **-e** endings (*-e, -es, -e, -emos, -en*). **-er** and **-ir** verbs flip to **-a** endings (*-a, -as, -a, -amos, -an*). Notice **yo** and **él/ella/usted** share the exact same form!'],
           ['4. Protect the sound', 'Only for **-ar** verbs ending in **-car, -gar, -zar**, swap the spelling before **-e** so the consonant keeps its original sound: *buscar → busque*, *llegar → llegue*, *empezar → empiece* (remember Latin American *seseo*!).', 'busque, llegue, empiece']
         ]
       },
@@ -266,7 +266,7 @@ COURSE_LESSONS.push(
         q: 'Which "maybe" expression stubbornly takes INDICATIVE instead of subjunctive?',
         opts: ['ojalá', 'tal vez', 'quizás', 'a lo mejor'],
         a: 'a lo mejor',
-        say: 'A lo mejor llueve esta tarde.',
+        say: 'a lo mejor',
         why: '**A lo mejor** always stays indicative (*A lo mejor llueve / A lo mejor ya salió*), even though *ojalá* always takes subjunctive and *tal vez / quizás* take either!'
       }
     ],
@@ -277,7 +277,7 @@ COURSE_LESSONS.push(
       ['alcanzar', 'to be enough / reach'],
       ['esconder', 'to hide'],
       ['alegrarse de', 'to be glad about'],
-      ['darse miedo / dar miedo', 'to scare / make afraid'],
+      ['dar miedo', 'to scare / frighten', ''],
       ['a lo mejor', 'maybe / probably (+ ind.)'],
       ['tal vez', 'maybe / perhaps'],
       ['puntual', 'on time / punctual']
@@ -412,15 +412,16 @@ COURSE_LESSONS.push(
     ],
     vocab: [
       ['el malecón', 'seafront boardwalk', 'm'],
-      ['el dueño / la dueña', 'owner / landlord', 'mf'],
+      ['el dueño', 'owner / landlord (m.)', 'm'],
+      ['la dueña', 'owner / landlord (f.)', 'f'],
       ['alquilar', 'to rent (LatAm default)'],
       ['disponible', 'available'],
       ['a menos que', 'unless'],
       ['con tal de que', 'provided that / as long as'],
-      ['en cuanto / apenas', 'as soon as'],
+      ['en cuanto', 'as soon as (also: apenas)'],
       ['en caso de que', 'in case'],
       ['sin que', 'without (+ clause)'],
-      ['ningún / ninguno', 'no / not any']
+      ['ninguno', 'no / not any (ningún before m. sg.)']
     ]
   },
 
@@ -455,7 +456,7 @@ COURSE_LESSONS.push(
         items: [
           ['1. Grab the ellos preterite', 'Take the third-person plural preterite: *hablaron, comieron, tuvieron, fueron, hicieron, dijeron, pudieron, durmieron*.', 'hablaron, tuvieron, fueron, hicieron'],
           ['2. Chop off -ron', 'What remains is the sacred stem: *habla-, comie-, tuvie-, fue-, hicie-, dije-, pudie-, durmie-*. Notice **ir** and **ser** stay twins (*fue-*)!', 'habla, tuvie, fue, hicie'],
-          ['3. Plug in -ra endings', 'Add **-ra, -ras, -ra, -́ramos, -ran**. The **nosotros** form *always* takes a written accent on the vowel right before **-ramos** (*habláramos, tuviéramos, fuéramos*)!', 'hablara, tuviéramos, fueran'],
+          ['3. Plug in -ra endings', 'Add **-ra, -ras, -ra, -́ramos, -ran**. The **nosotros** form *always* takes a written accent on the vowel right before **-ramos** (*habláramos, tuviéramos, fuéramos*)!', 'habláramos, tuviéramos, fuéramos'],
           ['4. Meet the -se twin', 'Every **-ra** form also has an identical **-se** partner (*hablase, tuviese, fuese*). You will hear **-ra** ~90% of the time in Latin American speech, and read **-se** often in novels and poetry.', 'hablase, tuviese, fuese']
         ]
       },
@@ -718,7 +719,7 @@ COURSE_LESSONS.push(
       ['la multa', 'fine / penalty', 'f'],
       ['posponer', 'to postpone'],
       ['verificar', 'to verify'],
-      ['agotado / agotada', 'exhausted'],
+      ['agotado', 'exhausted (f. agotada)'],
       ['sea como sea', 'be that as it may'],
       ['ni que fuera', 'as if I/it were!'],
       ['impecable', 'spotless / impeccable']
@@ -784,7 +785,7 @@ COURSE_LESSONS.push(
         t: 'contrast',
         h: 'Textbook / Spain vs. Everyday Mexico',
         items: [
-          { bad: '¿Qué? (barked when someone calls you)', good: '¿Mande? / ¿Dime?', say: '¿Mande?', why: 'Blunt *¿qué?* sounds sharp in Mexico — **¿mande?** (or **¿cómo?** / **¿perdón?**) immediately makes you sound respectful and local.' },
+          { bad: '¿Qué? (barked when someone calls you)', good: '¿Mande? / ¿Dime?', why: 'Blunt *¿qué?* sounds sharp in Mexico — **¿mande?** (or **¿cómo?** / **¿perdón?**) immediately makes you sound respectful and local.' },
           { left: 'piscina · pajita · autobús (Spain / textbook)', leftEn: 'Neutral / Peninsular words', right: 'alberca · popote · camión (Mexico)', rightEn: 'Mexican daily defaults', why: 'Remember **la8** too: across Latin America, stick to **celular, computadora, jugo, papa, lentes** — and add *alberca / popote / camión* whenever you are in Mexico!' }
         ]
       },
@@ -952,7 +953,7 @@ COURSE_LESSONS.push(
           'Hibiscus iced tea'
         ],
         a: 'A small cup of black coffee',
-        say: '¿Me regala un tinto, por favor?',
+        say: 'un tinto',
         why: 'In Colombia, **tinto** means a small black coffee! For red wine, ask for **un vino tinto** (or *una copa de vino*).'
       },
       {
@@ -977,18 +978,18 @@ COURSE_LESSONS.push(
           'cancha and popote'
         ],
         a: 'palta and choclo',
-        say: 'palta y choclo',
+        say: 'palta, choclo',
         why: '**Palta** (avocado) and **choclo** (corn on the cob) travel all along the Andes and Southern Cone straight from Quechua!'
       }
     ],
     vocab: [
       ['el tinto', 'small black coffee (CO)', 'm'],
-      ['el / la parce', 'close friend / buddy (CO)', 'mf'],
-      ['bacano / chévere', 'cool / great (CO)'],
+      ['parce', 'close friend / buddy (CO)', 'mf'],
+      ['bacano', 'cool / great (CO; also chévere)'],
       ['qué pena', 'sorry / excuse me (CO)'],
       ['¡hágale!', 'go for it! (CO)'],
       ['de una', 'right away / definitely (CO)'],
-      ['juicioso / juiciosa', 'diligent / well-behaved (CO)'],
+      ['juicioso', 'diligent / well-behaved (CO; f. juiciosa)'],
       ['la palta', 'avocado (PE/BO/CL/AR/UY)', 'f'],
       ['el choclo', 'corn on the cob (Andes/CL/AR)', 'm'],
       ['la guagua', 'baby (Andes) / city bus (CU/PR/DR)', 'f'],
@@ -1147,10 +1148,11 @@ COURSE_LESSONS.push(
       ['el laburo', 'job / work (AR/UY)', 'm'],
       ['el bondi', 'city bus (AR/UY)', 'm'],
       ['la birra', 'beer (AR/UY)', 'f'],
-      ['el / la pibe / piba', 'kid / guy / girl (AR/UY)', 'mf'],
+      ['el pibe', 'kid / guy (AR/UY)', 'm'],
+      ['la piba', 'kid / girl (AR/UY)', 'f'],
       ['la guita', 'money (AR/UY)', 'f'],
       ['el quilombo', 'mess / chaos (AR/UY)', 'm'],
-      ['bárbaro / copado', 'great / cool (AR/UY)'],
+      ['bárbaro', 'great / cool (AR/UY; also copado)'],
       ['el chamuyo', 'smooth talk / bluff (AR/UY)', 'm']
     ]
   },
@@ -1286,7 +1288,7 @@ COURSE_LESSONS.push(
     ],
     vocab: [
       ['la guagua', 'city bus (CU/PR/DR) / baby (Andes)', 'f'],
-      ['el / la pana', 'close friend (PR/VE/EC)', 'mf'],
+      ['pana', 'close friend (PR/VE/EC)', 'mf'],
       ['un chin', 'a little bit (DR)', 'm'],
       ['janguear', 'to hang out (PR)'],
       ['el coroto', 'thing / item / stuff (DR/VE)', 'm'],
@@ -1296,7 +1298,8 @@ COURSE_LESSONS.push(
       ['al tiro', 'immediately / right away (CL)'],
       ['fome', 'boring / dull (CL)'],
       ['bacán', 'cool / awesome (CL/PE/EC)'],
-      ['el / la pololo / polola', 'boyfriend / girlfriend (CL)', 'mf']
+      ['el pololo', 'boyfriend (CL)', 'm'],
+      ['la polola', 'girlfriend (CL)', 'f']
     ]
   },
 
@@ -1412,7 +1415,7 @@ COURSE_LESSONS.push(
         q: 'Which expression uses neuter "lo" to mean "how expensive"?',
         opts: ['el caro que', 'lo que caro', 'lo caro que', 'lo de caro'],
         a: 'lo caro que',
-        say: 'No imaginas lo caro que está el alquiler.',
+        say: 'lo caro que',
         why: '**lo + adjective/adverb + que** translates English *"how + adjective"*: *lo caro que está*, *lo rápido que hablas*!'
       },
       {
@@ -1426,13 +1429,13 @@ COURSE_LESSONS.push(
     ],
     vocab: [
       ['la obra', 'work of art / construction', 'f'],
-      ['el / la cineasta', 'filmmaker', 'mf'],
+      ['cineasta', 'filmmaker', 'mf'],
       ['el informe', 'report', 'm'],
       ['el alquiler', 'rent (noun)', 'm'],
       ['cuadrar', 'to balance / fit together'],
       ['destrabar', 'to unlock / unstick (LatAm)'],
       ['estrenarse', 'to premiere'],
-      ['cuyo / cuya', 'whose (agrees forward!)'],
+      ['cuyo', 'whose (f. cuya; agrees forward!)'],
       ['lo que', 'what / which (whole idea)'],
       ['lo mío', 'my thing / my forte']
     ]
@@ -1565,7 +1568,7 @@ COURSE_LESSONS.push(
         q: 'Choose the right participle auxiliary: "When we arrived, the museum ___ already closed (locked!)."',
         opts: ['fue cerrado', 'estaba cerrado', 'se cerraba por', 'era cerrado'],
         a: 'estaba cerrado',
-        say: 'Cuando llegamos, el museo ya estaba cerrado.',
+        say: 'estaba cerrado',
         why: '**Estar + participle** paints the **resulting state** (doors locked when you walked up). **Ser + participle** spotlights the event of shutting them!'
       }
     ],
@@ -1576,9 +1579,9 @@ COURSE_LESSONS.push(
       ['el envase', 'container / package', 'm'],
       ['grabar', 'to record'],
       ['editar', 'to edit'],
-      ['por (+ agente)', 'by (passive agent)'],
-      ['al + infinitivo', 'upon / when doing'],
-      ['seguir + -ndo', 'to keep doing'],
+      ['por', 'by (passive agent; + agente)'],
+      ['al llegar', 'upon / when doing (al + infinitivo)'],
+      ['seguir hablando', 'to keep doing (seguir + -ndo)'],
       ['al día siguiente', 'the next day']
     ]
   },
@@ -1681,7 +1684,7 @@ COURSE_LESSONS.push(
         q: 'Which connector signals a balanced concession ("although / while it is true that")?',
         opts: ['por consiguiente', 'si bien', 'en cambio', 'puesto que'],
         a: 'si bien',
-        say: 'Si bien tiene ventajas, también exige disciplina.',
+        say: 'si bien',
         why: '**Si bien** introduces a polite concession ("while it is true that / although") — a favorite in journalism and essays alongside *a pesar de que* and *aun cuando*!'
       },
       {
@@ -1715,14 +1718,14 @@ COURSE_LESSONS.push(
         q: 'Which formal expression means "to carry out / execute" a study or project?',
         opts: ['a raíz de', 'en aras de', 'llevar a cabo', 'que yo sepa'],
         a: 'llevar a cabo',
-        say: 'Llevaron a cabo un estudio exhaustivo.',
+        say: 'llevar a cabo',
         why: '**Llevar a cabo** is the C1 gold-standard frame for conducting research, reforms, or plans — cleaner and more formal than bare *hacer*!'
       }
     ],
     vocab: [
-      ['sin embargo / no obstante', 'however / nevertheless'],
+      ['sin embargo', 'however / nevertheless (also: no obstante)'],
       ['en cambio', 'on the other hand / by contrast'],
-      ['dado que / puesto que', 'given that / since'],
+      ['dado que', 'given that / since (also: puesto que)'],
       ['si bien', 'although / while it is true'],
       ['por lo tanto', 'therefore'],
       ['o sea', 'I mean / in other words'],
@@ -1837,7 +1840,7 @@ COURSE_LESSONS.push(
         q: 'Which verb of becoming fits: "After years of discipline, she eventually became hospital director"?',
         opts: ['se puso', 'se quedó', 'llegó a ser', 'se volvió'],
         a: 'llegó a ser',
-        say: 'Después de años de disciplina, llegó a ser directora del hospital.',
+        say: 'llegó a ser',
         why: '**Llegar a ser** captures a **long, hard-earned climb** toward a prestigious role (*became director / famous / president*)!'
       },
       {
@@ -1850,7 +1853,7 @@ COURSE_LESSONS.push(
           'soñé en / volver en ver'
         ],
         a: 'soñé con / volver a ver',
-        say: 'Soñé con mi pueblo y quiero volver a ver esa película.',
+        say: 'soñé con, volver a ver',
         why: 'Spanish dreams **with** (**soñar con**) and repeats actions with **volver a + infinitive**!'
       },
       {
@@ -1874,10 +1877,10 @@ COURSE_LESSONS.push(
       ['pasarla bien', 'to have a good time (LatAm)'],
       ['mudarse', 'to move house'],
       ['devolver', 'to return (an item)'],
-      ['sino / sino que', 'but rather (after negative)'],
+      ['sino', 'but rather (after neg.; sino que + clause)'],
       ['ponerse', 'to become (mood/temp)'],
-      ['volver a + inf.', 'to do again'],
-      ['dejar de + inf.', 'to stop doing'],
+      ['volver a', 'to do again (+ inf.)'],
+      ['dejar de', 'to stop doing (+ inf.)'],
       ['soñar con', 'to dream about'],
       ['contar con', 'to count on']
     ]
@@ -1993,7 +1996,7 @@ COURSE_LESSONS.push(
           'sensible / al final / engañó estar de acuerdo'
         ],
         a: 'sensata / al final / fingió estar de acuerdo',
-        say: 'Es muy sensata, así que al final fingió estar de acuerdo.',
+        say: 'sensata, al final, fingió estar de acuerdo',
         why: '**Sensato** = reasonable (*sensible* = sensitive); **al final / finalmente** = eventually (*eventualmente* = occasionally/possibly); **fingir** = pretend (*pretender* = intend/claim)!'
       },
       {
@@ -2006,7 +2009,7 @@ COURSE_LESSONS.push(
           'Neutral plural'
         ],
         a: 'Shabby, cheap, or contemptuous',
-        say: 'Nos dieron un cuartucho sin ventana.',
+        say: 'cuarto, cuartucho, papel, papelucho',
         why: '**-ucho / -ucha** is pejorative (dingy, low-quality), whereas **-azo** highlights size/impact (*golazo, amigazo*) and **-ote** adds big warmth (*abrazote*)!'
       },
       {
@@ -2029,7 +2032,7 @@ COURSE_LESSONS.push(
       ['cabría pensar', 'one might reasonably suppose'],
       ['en última instancia', 'ultimately / in the end'],
       ['a decir verdad', 'to tell the truth'],
-      ['sensato / sensata', 'sensible / reasonable'],
+      ['sensato', 'sensible / reasonable (f. sensata)'],
       ['fingir', 'to pretend / fake'],
       ['el engaño', 'deception / trick', 'm'],
       ['el golazo', 'stunning goal / big win', 'm'],
@@ -2164,7 +2167,7 @@ COURSE_LESSONS.push(
         q: 'In an academic essay, which verb elevates "encontrar" and which elevates "esperar"?',
         opts: ['mirar / quedar', 'hallar / aguardar', 'devolver / traer', 'observar / quedarse'],
         a: 'hallar / aguardar',
-        say: 'Hallaron la carta que aguardaban desde mayo.',
+        say: 'hallar, aguardar',
         why: '**Hallar** is the formal/literary partner of *encontrar*, and **aguardar** adds heightened suspense/formality to *esperar* — watch for both in our next lesson’s poems!'
       }
     ],
@@ -2173,12 +2176,16 @@ COURSE_LESSONS.push(
       ['aguardar', 'to await (formal / literary)'],
       ['observar', 'to examine / observe closely'],
       ['quedar', 'to be located (LatAm)'],
-      ['el / la capital', 'funds (m) / capital city (f)'],
-      ['el / la orden', 'tidiness (m) / command or order (f)'],
-      ['el / la frente', 'front (m) / forehead (f)'],
-      ['el / la cura', 'priest (m) / cure (f)'],
-      ['el / la testigo', 'witness (invariant)', 'mf'],
-      ['el / la guía', 'guide (person); guidebook (f)', 'mf'],
+      ['el capital', 'funds / money', 'm'],
+      ['la capital', 'capital city', 'f'],
+      ['el orden', 'tidiness / order', 'm'],
+      ['la orden', 'command / order', 'f'],
+      ['el frente', 'front', 'm'],
+      ['la frente', 'forehead', 'f'],
+      ['el cura', 'priest', 'm'],
+      ['la cura', 'cure', 'f'],
+      ['testigo', 'witness (invariant)', 'mf'],
+      ['guía', 'guide (person); guidebook (f.)', 'mf'],
       ['viejo amigo vs amigo viejo', 'longtime friend vs elderly friend'],
       ['un amigo mío', 'a friend of mine']
     ]
@@ -2213,10 +2220,10 @@ COURSE_LESSONS.push(
         t: 'steps',
         h: 'The 4-Step Close-Reading Method',
         items: [
-          ['1. Sound before sense', 'Read the stanza aloud once at a steady pace. Pure vowels and rhyme glue the phrasing together before your analytical brain even steps in.', 'Cultivo una rosa blanca, en julio como enero.'],
+          ['1. Sound before sense', 'Read the stanza aloud once at a steady pace. Pure vowels and rhyme glue the phrasing together before your analytical brain even steps in.'],
           ['2. Straighten hyperbaton', 'Poets invert word order for rhyme (*Cardo ni ortiga cultivo* → *No cultivo ni cardo ni ortiga*). Untangle back into plain Subject–Verb–Object prose!', 'No cultivo ni cardo ni ortiga.'],
-          ['3. Flag literary twins', 'Circle one-word elevation cues: **mas** (= *pero*, no accent!), **-se** (= *-ra* imperfect subjunctive), **hallar** (*encontrar*), **aguardar** (*esperar*), **faz** (*rostro/cara*).', 'mas, fuese, hallé, aguarda'],
-          ['4. Catch the heartbeat', 'Summarize the emotional turn in one plain Spanish sentence (*"Quiere devolver bondad incluso al enemigo"*), then open the full poem in **Read** (#read) to tap only unfamiliar words!', 'Cultivo la rosa blanca.']
+          ['3. Flag literary twins', 'Circle one-word elevation cues: **mas** (= *pero*, no accent!), **-se** (= *-ra* imperfect subjunctive), **hallar** (*encontrar*), **aguardar** (*esperar*), **faz** (*rostro/cara*).', 'mas, hallar, aguardar, faz'],
+          ['4. Catch the heartbeat', 'Summarize the emotional turn in one plain Spanish sentence (*"Quiere devolver bondad incluso al enemigo"*), then open the full poem in **Read** (#read) to tap only unfamiliar words!', 'Quiere devolver bondad incluso al enemigo']
         ]
       },
       {
@@ -2280,7 +2287,7 @@ COURSE_LESSONS.push(
           'It is an imperative command to life'
         ],
         a: 'It is the literary -se imperfect subjunctive of ser after negated past "no me dijiste que"',
-        say: 'fuese eterno',
+        say: 'fuese',
         why: 'Negated reporting verb in past gear (**no me dijiste que**) triggers **imperfect subjunctive** — Nervo picks the classic poetic **-se** twin of *fuera*!'
       },
       {
@@ -2299,12 +2306,13 @@ COURSE_LESSONS.push(
     ],
     vocab: [
       ['cultivar', 'to cultivate / grow'],
-      ['sincero / franco', 'sincere / candid'],
-      ['el cardo / la ortiga', 'thistle / nettle', 'm'],
+      ['sincero', 'sincere / candid (also: franco)'],
+      ['el cardo', 'thistle', 'm'],
+      ['la ortiga', 'nettle', 'f'],
       ['mas', 'but / yet (literary, no accent)'],
       ['la faz', 'face / countenance (literary)', 'f'],
       ['la pesadumbre', 'deep grief / sorrow', 'f'],
-      ['dichoso / dichosa', 'blessed / fortunate'],
+      ['dichoso', 'blessed / fortunate (f. dichosa)'],
       ['el rumbo', 'course / heading / direction', 'm'],
       ['aguardar', 'to await'],
       ['adónde vs de dónde', 'to where vs from where']
@@ -2351,10 +2359,10 @@ COURSE_LESSONS.push(
         t: 'steps',
         h: 'Your Concrete Weekly Blueprint (~3.5 Hours That Actually Compound)',
         items: [
-          ['Mon · Wed · Fri (Input + Output)', '15 min reading one graded story or poem/essay page in **Read** (#read) with audio on + 10 min replying naturally to a regional persona in **Texting** (#texting).', 'Leo y contesto mensajes en español.'],
-          ['Tue · Thu (Study + Fluency)', '10 min due cards in **Play** (#play) + 10 min **4/3/2 Speaking Sprint** in **Blitz** (#blitz) — retell the exact same story in 90s, then 60s, then 45s!', 'Hablar cada vez con más soltura.'],
-          ['Saturday (Real Ear + Proof)', '15 min **shadowing** a favorite Latin American podcast/creator + 10 min unseen **C-Test or EIT** inside **Checkup** (#checkup) to measure real growth with zero memorization!', 'Mido mi progreso real.'],
-          ['Sunday (Joy + Balance)', 'Check your 4-Strand chart inside **Progress** (#progress) — spot the lightest bar for next week, then spend 20 minutes enjoying music, comedy, or cooking strictly in Spanish!', '¡A disfrutar en español!']
+          ['Mon · Wed · Fri (Input + Output)', '15 min reading one graded story or poem/essay page in **Read** (#read) with audio on + 10 min replying naturally to a regional persona in **Texting** (#texting).'],
+          ['Tue · Thu (Study + Fluency)', '10 min due cards in **Play** (#play) + 10 min **4/3/2 Speaking Sprint** in **Blitz** (#blitz) — retell the exact same story in 90s, then 60s, then 45s!'],
+          ['Saturday (Real Ear + Proof)', '15 min **shadowing** a favorite Latin American podcast/creator + 10 min unseen **C-Test or EIT** inside **Checkup** (#checkup) to measure real growth with zero memorization!'],
+          ['Sunday (Joy + Balance)', 'Check your 4-Strand chart inside **Progress** (#progress) — spot the lightest bar for next week, then spend 20 minutes enjoying music, comedy, or cooking strictly in Spanish!']
         ]
       },
       {

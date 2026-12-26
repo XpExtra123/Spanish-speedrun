@@ -540,11 +540,19 @@ function focusPool() {
 }
 
 function pickCard() {
+  const patCard = (p, allowClues = true) => {
+    const c = patternCard(p, -1, opt().type, opt().audio, opt());
+    const st = S.p[p.id];
+    if (allowClues && !st?.c && (st?.n || 0) < 3 && !c.hear && c.kind !== 'speak' && typeof clues === 'function') {
+      const cl = clues(p, c, S); if (cl?.length) c.clues = cl;
+    }
+    return c;
+  };
   const fp = focusPool();
   if (fp) {
-    if (fp.kind === 'pat' && fp.list.length) return patternCard(any(fp.list), -1, opt().type, opt().audio, opt());
+    if (fp.kind === 'pat' && fp.list.length) return patCard(any(fp.list), !S.focus.startsWith('p:') || !S.p[fp.list[0].id]?.c);
     if (fp.kind === 'word' && fp.list.length) { const w = any(fp.list); return wordCard(w, S.w[w.id]?.[0] ?? 0, opt()); }
-    if (fp.kind === 'saved') { const all = [...fp.p.map(p => () => patternCard(p, -1, opt().type, opt().audio, opt())), ...fp.w.map(w => () => wordCard(w, S.w[w.id]?.[0] ?? 0, opt()))]; if (all.length) return any(all)(); }
+    if (fp.kind === 'saved') { const all = [...fp.p.map(p => () => patCard(p)), ...fp.w.map(w => () => wordCard(w, S.w[w.id]?.[0] ?? 0, opt()))]; if (all.length) return any(all)(); }
   }
   const stage = S.mode === 'daily' ? ensureDailyRun().stage : S.mode;
   if (stage === 'make' || stage === 'write') return { special: 'make' };
@@ -557,15 +565,15 @@ function pickCard() {
   }
   const dw = dueWords(), dp = duePatterns(), fi = frontierInfo(S);
   const weak = stage === 'weak' ? weakTag(S) : null;
-  if (weak) { const l = PATTERNS.filter(p => p.tag === weak.tag); if (l.length) return patternCard(any(l), -1, opt().type, opt().audio, opt()); }
+  if (weak) { const l = PATTERNS.filter(p => p.tag === weak.tag); if (l.length) return patCard(any(l)); }
   const k = nextKind({ stage: stage === 'mix' ? 'mix' : stage === 'review' ? 'review' : stage === 'new' ? 'new' : 'mix', dueWords: dw.length, duePatterns: dp.length, newLeft: newWordsNeed(), frontier: !!fi.id });
   if (k === 'due-word' && dw.length) return wordCard(dw[0], S.w[dw[0].id][0], opt());
-  if (k === 'due-pattern' && dp.length) return patternCard(PAT[any(dp)], -1, opt().type, opt().audio, opt());
+  if (k === 'due-pattern' && dp.length) return patCard(PAT[any(dp)], false);
   if (k === 'new-word') {
     const unseen = WORDS.filter(w => !S.w[w.id] && LEVEL_IDX[w.level] >= (LEVEL_IDX[S.wordFloor] || 0));
     if (unseen.length) return wordCard(unseen[0], 0, opt());
   }
-  if (fi.id) return patternCard(PAT[fi.id], -1, opt().type, opt().audio, opt());
+  if (fi.id) return patCard(PAT[fi.id]);
   const fadeW = fadingWord(S); if (fadeW) return wordCard(fadeW, S.w[fadeW.id]?.[0] ?? 1, opt());
   return wordCard(any(WORDS.slice(0, 120)), 0, opt());
 }
@@ -668,13 +676,59 @@ function showDailyDoneCard(root) {
   $('dr-tx').onclick = () => { location.hash = 'texting'; };
 }
 
+/* Interactive word-by-word breakdown inside answered cards (mirrors baseline tapWords / tellWord) */
+function tapWords(back, card) {
+  const solEl = back.querySelector('.sol');
+  const lines = [
+    ...(solEl && lineWords(bare(solEl.textContent)).length > 2 && !/[=:]/.test(solEl.textContent) && (card.src?.t !== 'p' || /[.!?…]$/.test(solEl.textContent.trim())) ? [solEl] : []),
+    ...[...back.querySelectorAll('.back-ex [lang=es]')].filter(el => lineWords(el.textContent).length > 1),
+  ];
+  for (const el of lines) {
+    el.classList.add('taps');
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = [];
+    while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('s')) texts.push(walk.currentNode);
+    for (const t of texts) {
+      const span = document.createElement('span');
+      span.innerHTML = esc(t.data).replace(/&#\d+;|[A-Za-zÀ-ÖØ-öø-ÿÑñÜü]+/g, m => m[0] === '&' ? m : `<span class="sw">${m}</span>`);
+      t.replaceWith(...span.childNodes);
+    }
+  }
+  if (lines.length && !back.querySelector('.told')) {
+    const anchor = back.querySelector('.lit-row') || back.querySelector('.back-ex') || back.querySelector('.why') || back.querySelector('.note') || solEl;
+    anchor?.insertAdjacentHTML('afterend', '<p class="told">Tap any Spanish word to inspect &amp; hear it.</p>');
+  }
+  return lines.length > 0;
+}
+function tellWord(back, sw) {
+  const raw = sw.textContent, hit = lookupWord(raw, null), lit = hit?.word && typeof literalOf === 'function' ? literalOf(hit.word) : null;
+  back.querySelectorAll('.sw.on').forEach(x => x.classList.remove('on')); sw.classList.add('on');
+  const dispBase = hit ? (hit.g ? hit.base.replace(/^(el\/la|el|la|los|las) /i, '') : hit.base) : raw;
+  const gChip = hit?.g ? `<i class="chip ${hit.g}">${ART[hit.g] || 'el/la'}</i>` : '';
+  const litHtml = lit?.bits?.length ? `<span class="lit">${lit.bits.map(([e, g]) => `<span><b>${esc(e)}</b><i>${esc(g)}</i></span>`).join('')}</span>` : '';
+  const told = back.querySelector('.told');
+  if (told) told.innerHTML = `${gChip}<b lang="es">${esc(dispBase)}</b><span>${esc(hit ? hit.en : 'Tap Hear on the line for context.')}</span>${litHtml}`;
+  speak(raw, true, .92);
+}
+
+/* Only auto-play or show prompt audio when it matches the EXACT text displayed on the question card */
+const promptSayOf = c => {
+  if (c.hear && c.say) return c.say;
+  if (c.talk && c.line?.es) return c.line.es;
+  if (!c.dir?.startsWith('en') && c.kind !== 'fix' && c.kind !== 'build' && !/___/.test(c.q || '') && c.q && c.say && cleanText(bare(c.q)) === cleanText(c.say)) return c.say;
+  return '';
+};
+const answerSayOf = c => c.sayAfter || c.say || '';
+
 function renderCard(host, c, onDone) {
   host.innerHTML = '';
+  const promptSay = promptSayOf(c), answerSay = answerSayOf(c);
   const dirHtml = c.dir ? `<span class="dir"><b>${c.dir.startsWith('es') ? 'ES' : c.dir.startsWith('no') ? '123' : 'EN'}</b><i>→</i><b>${c.dir.endsWith('es') ? 'ES' : c.dir.endsWith('no') ? '123' : 'EN'}</b></span>` : '';
   const qLen = bare(c.q || '').length, qCls = `${c.dir?.startsWith('en') ? 'en ' : ''}${qLen > 45 ? 'l' : qLen > 20 ? 'm' : ''}`;
-  const sayBtn = c.say ? `<button class="q-say" type="button" data-say aria-label="Hear Spanish">${VOL_ICON_ON}</button>` : '';
-  let body = `<p class="ask"><span>${esc(c.ask)}</span>${dirHtml}</p>`;
-  if (c.hear) body += `<div class="hear-wrap"><button class="hear" type="button" data-say>${VOL_ICON_ON}<span>Listen</span></button><button class="plain" type="button" data-slow>Slowly</button></div>`;
+  const sayBtn = promptSay ? `<button class="q-say" type="button" data-say aria-label="Hear Spanish">${VOL_ICON_ON}</button>` : '';
+  const cluesHtml = c.clues?.length ? `<div class="clues"><b>Find the rule in these</b><div class="clues-row">${c.clues.map(x => `<span>${hl(x)}</span>`).join('')}</div></div>` : '';
+  let body = `${cluesHtml}<p class="ask"><span>${esc(c.ask)}</span>${dirHtml}</p>`;
+  if (c.from?.es) body += `<p class="from"><b lang="es">${esc(c.from.es)}</b><span>${esc(c.from.en || '')}</span></p>`;
+  if (c.hear) body += `<div class="hear-wrap"><button class="hear" type="button" data-say>${VOL_ICON_ON}<span>Listen</span></button><button class="plain" type="button" data-slow>Slowly</button></div>${c.showQ && c.q ? `<div class="q ${qCls}" lang="${c.dir?.startsWith('en') ? 'en' : 'es'}">${hl(c.q)}</div>` : ''}`;
   else if (c.q) body += `<div class="q-row"><div class="q ${c.kind === 'fix' ? 'fix-wrong' : qCls}" lang="${c.dir?.startsWith('en') ? 'en' : 'es'}">${c.marked ? hl(c.marked) : hl(c.q)}</div>${sayBtn}</div>`;
   if (c.sub) body += `<div class="sub">${c.sub}</div>`;
   if (c.guess && c.lit?.bits?.length) body += `<div class="clues"><b>Literally:</b> <span class="lit">${c.lit.bits.map(([e, g]) => `<span><b>${esc(e)}</b><i>${esc(g)}</i></span>`).join('')}</span></div>`;
@@ -694,32 +748,56 @@ function renderCard(host, c, onDone) {
   }
   body += `<div class="back" id="cback"></div>`;
   host.innerHTML = body;
-  const started = performance.now(), state = { card: c, root: host, done: false, ok: false, helped: false, used: [], choose: () => {}, put: () => {}, next: null };
+  const started = performance.now(), state = { card: c, root: host, done: false, ok: false, helped: false, used: [], timer: 0, choose: () => {}, put: () => {}, next: null };
 
-  host.querySelectorAll('[data-say]').forEach(b => b.onclick = () => speak(c.say, true));
-  host.querySelectorAll('[data-slow]').forEach(b => b.onclick = () => speak(c.say, true, .66));
-  if (c.hear || (c.say && !c.dir?.startsWith('en'))) speak(c.say);
+  host.querySelectorAll('[data-say]').forEach(b => b.onclick = () => speak(promptSay, true));
+  host.querySelectorAll('[data-slow]').forEach(b => b.onclick = () => speak(promptSay, true, .66));
+  if (promptSay) speak(promptSay);
 
+  const cancelAuto = () => { if (state.timer) { clearTimeout(state.timer); state.timer = 0; } host.querySelector('.back-timer')?.classList.add('paused'); };
   const finish = (ok, said, nudge = '') => {
     if (state.done) return; state.done = true; state.ok = ok;
     const ms = performance.now() - started, pat = c.src?.t === 'p' ? PAT[c.src.id] : null;
+    const cmp = !ok && said && (c.kind === 'type' || c.kind === 'build') && typeof FX !== 'undefined' ? FX.compare(said, c.a) : null;
     const diag = !ok && said ? diagnose(c, said) : { sure: false, text: '' };
     const why = !ok ? (diag.sure ? diag.text : explainMiss(c, said, pat)) : (c.why || '');
     const back = host.querySelector('#cback');
     const litHtml = c.lit?.bits?.length && !c.guess ? `<div class="lit-row"><span class="lit">${c.lit.bits.map(([e, g]) => `<span><b>${esc(e)}</b><i>${esc(g)}</i></span>`).join('')}</span>${c.lit.why ? `<p class="why">${esc(c.lit.why)}</p>` : ''}</div>` : '';
+    const diffHtml = cmp?.notes?.length ? `<div class="fix-diff" lang="es">${hl(cmp.marked)}</div><dl class="fixes">${cmp.notes.slice(0, 3).map(n => `<div><dt lang="es"><s>${esc(n.said)}</s> <b>${esc(n.better)}</b></dt><dd>${hl(n.why)}</dd></div>`).join('')}</dl>` : '';
+    const showEx = c.example?.es && !['cloze', 'gap', 'meet', 'sbuild', 'shear', 'sdict'].includes(c.mode);
+    const exHtml = showEx ? `<div class="back-ex"><span lang="es">${hl(c.example.marked || c.example.es)}</span><span class="back-ex-en">${esc(c.example.en || '')}</span></div>` : '';
     const solText = bare(c.full || (Array.isArray(c.a) ? c.a[0] : c.a));
     back.className = `back on ${ok ? 'yes' : 'no'}`;
-    back.innerHTML = `<div><div class="tag">${ok ? (nudge ? '✓ Right' : '✓ ¡Bien!') : '✕ Not quite'}${nudge ? `<span>${esc(nudge)}</span>` : ''}</div>
+    back.innerHTML = `${ok && S.set.auto && viewNow === 'play' ? '<div class="back-timer" aria-hidden="true"><i></i></div>' : ''}<div><div class="tag">${ok ? (nudge ? '✓ Right' : '✓ ¡Bien!') : '✕ Not quite'}${nudge ? `<span>${esc(nudge)}</span>` : ''}</div>
       <div class="sol" lang="es">${hl(c.full || (Array.isArray(c.a) ? c.a[0] : c.a))}</div>
       ${c.en ? `<div class="note">${esc(c.en)}</div>` : ''}
-      ${why ? `<p class="why">${hl(why)}</p>` : ''}${litHtml}</div>
-      <div class="back-btns">${c.say ? `<button class="plain" type="button" id="b-hear">Hear</button>` : ''}<button class="btn go" type="button" id="b-next">Continue</button></div>`;
-    back.querySelector('#b-hear')?.addEventListener('click', () => speak(c.say, true));
-    if (c.say) speak(c.say);
-    state.next = () => onDone(state, ok, ms, said);
-    back.querySelector('#b-next').onclick = state.next;
+      ${diffHtml}
+      ${why && !cmp?.notes?.length ? `<p class="why">${hl(why)}</p>` : ''}${litHtml}${exHtml}</div>
+      <div class="back-btns">${answerSay ? `<button class="plain" type="button" id="b-hear">Hear</button>` : ''}<button class="btn go" type="button" id="b-next">Continue</button></div>`;
+    tapWords(back, c);
+    back.onclick = e => {
+      const sw = e.target.closest('.sw');
+      if (sw) { cancelAuto(); tellWord(back, sw); }
+    };
+    back.querySelector('#b-hear')?.addEventListener('click', () => { cancelAuto(); speak(answerSay, true); });
+    const goNext = () => { cancelAuto(); onDone(state, ok, ms, said); };
+    state.next = goNext;
+    back.querySelector('#b-next').onclick = goNext;
     back.querySelector('#b-next').focus({ preventScroll: true });
     if (ok) sfx.ok(S.combo); else sfx.no();
+    const waitMs = Math.max(1900, Math.min(4800, 1450 + solText.length * 45));
+    const scheduleAuto = () => {
+      if (!ok || !S.set.auto || viewNow !== 'play' || !state.done) return;
+      const bar = back.querySelector('.back-timer i');
+      if (bar) { bar.style.transition = `transform ${waitMs}ms linear`; requestAnimationFrame(() => { bar.style.transform = 'scaleX(0)'; }); }
+      state.timer = setTimeout(goNext, waitMs);
+    };
+    if (answerSay) {
+      let autoSet = false;
+      const kick = () => { if (!autoSet) { autoSet = true; scheduleAuto(); } };
+      speak(answerSay, false, null, null, kick);
+      if (!canHear()) kick();
+    } else scheduleAuto();
     onDone.after?.(state, ok, ms, said);
   };
 
@@ -736,9 +814,11 @@ function renderCard(host, c, onDone) {
     host.querySelector('#tform').onsubmit = e => {
       e.preventDefault(); const val = inp.value.trim(); if (!val) return;
       if (articleMissing(val, c)) { toast('Include the article (el or la)!'); return; }
-      const j = judge(val, c.a, c), ok = j === 'right' || j === 'accent' || j === 'tilde-n' || j === 'typo';
+      const j = judge(val, c.a, c);
+      const turnedOk = j === 'wrong' && c.sent && !c.exactAccent && typeof alsoTurned === 'function' && c.a.some(ans => alsoTurned(ans).some(t => cleanText(t) === cleanText(val)));
+      const ok = turnedOk || j === 'right' || j === 'accent' || j === 'tilde-n' || j === 'typo';
       inp.classList.add(ok ? 'is-ok' : 'is-no'); inp.disabled = true;
-      finish(ok, val, typingNudge(val, c.a, c));
+      finish(ok, val, turnedOk ? 'Natural word order!' : typingNudge(val, c.a, c));
     };
   } else if (c.kind === 'build') {
     const lineEl = host.querySelector('#bline');
@@ -750,8 +830,10 @@ function renderCard(host, c, onDone) {
     host.querySelector('#bundo').onclick = state.undo;
     host.querySelector('#bcheck').onclick = () => {
       const built = state.used.map(i => c.toks[i]).join(' ');
-      const ok = c.a.some(ans => cleanText(built) === cleanText(ans));
-      lineEl.classList.add(ok ? 'is-ok' : 'is-no'); finish(ok, built);
+      const exactOk = c.a.some(ans => cleanText(built) === cleanText(ans));
+      const turnedOk = !exactOk && typeof alsoTurned === 'function' && c.a.some(ans => alsoTurned(ans).some(t => cleanText(t) === cleanText(built)));
+      const ok = exactOk || turnedOk;
+      lineEl.classList.add(ok ? 'is-ok' : 'is-no'); finish(ok, built, turnedOk ? 'Natural word order!' : '');
     };
     drawLine();
   } else if (c.kind === 'speak') {
@@ -849,6 +931,25 @@ function closeCourseLesson() {
   drawCourse();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+const LESSON_GFX = {
+  u0l1: () => ['The 5 Pure Vowels — Mouth & Tongue Positions', 'Fixed single-sound vowels across every syllable', GFX.vowels()],
+  u0l2: () => ['Latin American Consonant Cheat Sheet', 'Seseo, yeísmo, tap vs. trill r, and silent h', GFX.consonants()],
+  u0l3: () => ['3-Rule Stress & Tilde Decision Tree', 'Pronounce any Spanish word right on the first try', GFX.stressFlow()],
+  u2l1: () => ['ser vs. estar — DOCTOR vs. PLACE', 'Plus adjective flips and the event-location rule', GFX.serEstar()],
+  u2l5: () => ['Boot Verbs — Stem-Changing Map', 'Inside the boot shifts; nosotros stays regular', GFX.bootVerb('querer', ['quiero', 'quieres', 'quiere', 'queremos', 'quieren'])],
+  u3l2: () => ['Double Object Pronoun Bridge', 'le/les → se before lo/la/los/las & attached tildes', GFX.pronounBridge()],
+  u4l4: () => ['Preterite vs. Imperfect — Snapshot vs. Movie', 'Interrupting events cutting across ongoing scenes', GFX.pastTimeline()],
+  u5l3: () => ['por vs. para — Cause/Path vs. Destination/Goal', 'One spatial metaphor unlocks every use', GFX.porPara()],
+  u6l1: () => ['Indicative → Subjunctive Bridge', 'Cross the WEIRDO/ESCAPA bridge and flip the ending vowel', GFX.subjunctiveBridge()],
+  u6l2: () => ['WEIRDO & ESCAPA Subjunctive Triggers', 'Wishes, emotions, doubt & ojalá lead to the mood cloud', GFX.subjunctiveBridge()],
+  u7l1: () => ['Mexico in the Latin American Dialect Map', 'Tap any region to explore pronunciation and slang', GFX.latamMap('mx')],
+  u7l2: () => ['Colombia & Andes in the Dialect Map', 'Warm usted, clear cadence, and Highland Spanish', GFX.latamMap('co')],
+  u7l3: () => ['Argentina & Uruguay (Rioplatense)', 'Voseo, sheísmo, and Río de la Plata rhythm', GFX.latamMap('ar')],
+  u7l4: () => ['Caribbean & Chile on the Dialect Map', 'Rapid coastal cadence decoded alongside Chilean voseo', GFX.latamMap('car')],
+  u9l4: () => ['Ideal Weekly 4-Strand Balance', '25% Language · 25% Input · 25% Output · 25% Fluency', GFX.strandDonut({ l: 25, i: 25, o: 25, f: 25 })],
+};
+const gfxCard = (title, sub, svg, extra = '') => `<div class="gfx-card ${extra}"><div class="gfx-head"><h3>${esc(title)}</h3>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${svg}</div>`;
+
 function drawCourse() {
   const shelf = $('course-shelf'), view = $('course-lesson');
   if (!shelf || !view) return;
@@ -868,7 +969,7 @@ function drawCourse() {
     const seed = printSeedById(u.print);
     return `<section class="cunit" id="cu-${u.id}">
       <div class="cunit-head" style="background-image:${shot(seed, 16, stripBox(seed, 900, 180))}">
-        <div><h2>${esc(u.num)}: ${esc(u.title)}</h2><p>${esc(u.sub)}</p></div>
+        <div class="cunit-head-l">${typeof GFX !== 'undefined' ? `<div class="unit-medallion">${GFX.unitBadge(u.id)}</div>` : ''}<div><h2>${esc(u.num)}: ${esc(u.title)}</h2><p>${esc(u.sub)}</p></div></div>
         <span class="cunit-badge">${esc(u.level)} · ${uDone}/${ls.length}</span>
       </div>
       <div class="clessons">${ls.map(l => {
@@ -894,7 +995,7 @@ function renderLesson(view, l) {
       return `<td>${richTxt(cell)}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
     if (b.t === 'contrast') return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="ccontrast-grid">${(b.items || []).map(it => {
-      if ('bad' in it) return `<div class="ccontrast"><div class="ccontrast-pair"><div class="cp-box bad"><b lang="es">✕ ${esc(it.bad)}</b><small>Avoid</small></div><button type="button" class="cp-box good" data-csay="${esc(it.say || it.good)}"><b lang="es">✓ ${esc(it.good)}</b><small>Tap to hear</small></button></div><p>${richTxt(it.why)}</p></div>`;
+      if ('bad' in it) { const gSay = it.say || it.good; return `<div class="ccontrast"><div class="ccontrast-pair"><div class="cp-box bad"><b lang="es">✕ ${esc(it.bad)}</b><small>Avoid</small></div><button type="button" class="cp-box good" data-csay="${esc(gSay)}"><b lang="es">✓ ${esc(it.good)}</b><small>${gSay !== it.good ? `Tap to hear “${esc(gSay)}”` : 'Tap to hear'}</small></button></div><p>${richTxt(it.why)}</p></div>`; }
       return `<div class="ccontrast"><div class="ccontrast-pair"><button type="button" class="cp-box" data-csay="${esc(it.left)}"><b lang="es">▶ ${esc(it.left)}</b><small>${esc(it.leftEn || '')}</small></button><button type="button" class="cp-box" data-csay="${esc(it.right)}"><b lang="es">▶ ${esc(it.right)}</b><small>${esc(it.rightEn || '')}</small></button></div><p>${richTxt(it.why)}</p></div>`;
     }).join('')}</div></div>`;
     if (b.t === 'steps') return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="csteps">${(b.items || []).map(([lbl, ex, spk]) => `<div class="cstep"><b>${esc(lbl)}</b>${spk ? `<button type="button" class="cplay-inline" data-csay="${esc(spk)}" lang="es">${richTxt(ex)}</button>` : `<span>${richTxt(ex)}</span>`}</div>`).join('')}</div></div>`;
@@ -902,9 +1003,10 @@ function renderLesson(view, l) {
       const di = dlgList.push(b.lines || []) - 1;
       return `<div class="cblk">${b.h ? `<h2>${esc(b.h)}</h2>` : ''}<div class="cdlg" data-dlg="${di}"><div class="cdlg-head"><span class="badge">${esc(b.setting || 'Dialogue')}</span><div class="row"><button type="button" class="pill" data-dplay="${di}">Play dialogue</button><button type="button" class="pill" data-den="${di}">Hide English</button></div></div>${(b.lines || []).map((ln, li) => `<div class="cdlg-line" data-dl="${di}-${li}"><div class="cdlg-who">${esc(ln.who)}</div><div><div class="cdlg-es" lang="es">${esc(ln.es)}</div><div class="cdlg-en">${esc(ln.en)}</div>${ln.note ? `<div class="cdlg-note">${richTxt(ln.note)}</div>` : ''}</div><button type="button" class="ico-btn" data-dsay="${di}-${li}" aria-label="Play line">▶</button></div>`).join('')}</div></div>`;
     }
-    if (b.t === 'try') return `<div class="ctry" data-try="${bi}"><div class="ctry-q">Quick check: ${esc(b.q)}</div><div class="ctry-opts">${(b.opts || []).map((o, oi) => `<button type="button" class="ctry-opt" data-to="${oi}">${esc(o)}</button>`).join('')}</div><div class="ctry-why" hidden>${richTxt(b.why || '')}${b.say ? ` <button type="button" class="plain" data-csay="${esc(b.say)}">▶ Hear</button>` : ''}</div></div>`;
+    if (b.t === 'try') return `<div class="ctry" data-try="${bi}"><div class="ctry-q">Quick check: ${esc(b.q)}</div><div class="ctry-opts">${(b.opts || []).map((o, oi) => `<button type="button" class="ctry-opt" data-to="${oi}">${esc(o)}</button>`).join('')}</div><div class="ctry-why" hidden>${richTxt(b.why || '')}${b.say ? ` <button type="button" class="try-say-btn" data-csay="${esc(b.say)}">▶ “${esc(b.say)}”</button>` : ''}</div></div>`;
     return '';
   };
+  const gfxEntry = typeof GFX !== 'undefined' && LESSON_GFX[l.id] ? LESSON_GFX[l.id]() : null;
   view.innerHTML = `<div class="lesson-view">
     <div class="lesson-head">
       <div class="row" style="justify-content:space-between"><button type="button" class="plain" id="cl-back">← All units &amp; lessons</button><span class="badge">${esc(unit?.num || '')} · Lesson ${esc(l.num)}</span></div>
@@ -914,6 +1016,7 @@ function renderLesson(view, l) {
       ${l.sourceNote ? `<p class="lesson-src">${esc(l.sourceNote)}</p>` : ''}
       ${l.goals?.length ? `<div class="lesson-goals"><b>In this lesson you’ll learn</b><ul>${l.goals.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
     </div>
+    ${gfxEntry ? gfxCard(gfxEntry[0], gfxEntry[1], gfxEntry[2], 'gfx-lesson') : ''}
     ${(l.blocks || []).map(renderBlock).join('')}
     ${l.vocab?.length ? `<div class="cblk"><h2>Key words from this lesson</h2><div class="cgloss">${l.vocab.map(([es, en, g]) => `<button type="button" class="cgloss-item" data-csay="${esc(es)}">${g ? `<i class="chip ${g}">${ART[g] || 'el/la'}</i>` : ''}<b lang="es">${esc(es)}</b><span>${esc(en)}</span></button>`).join('')}</div></div>` : ''}
     <div class="lesson-foot">
@@ -938,6 +1041,8 @@ function renderLesson(view, l) {
   };
   if ($('cl-drill')) $('cl-drill').onclick = () => { S.set.onboarded = true; S.focus = 'p:' + l.patterns[0]; cur = null; save(); location.hash = 'play'; };
   view.onclick = e => {
+    const regEl = e.target.closest('.map-reg[data-reg]');
+    if (regEl) { atlasReg = regEl.dataset.reg; location.hash = 'tables'; setTimeout(() => { setSeg($('v-tables'), 'atlas'); drawTables(); $('atlas-' + atlasReg)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 60); return; }
     const say = e.target.closest('[data-csay]'); if (say) return speak(say.dataset.csay, true, .92);
     const cp = e.target.closest('[data-cp]'); if (cp) return openPatternSheet(PAT[cp.dataset.cp]);
     const ds = e.target.closest('[data-dsay]'); if (ds) { const [di, li] = ds.dataset.dsay.split('-').map(Number), ln = dlgList[di]?.[li]; if (ln) speak(ln.es, true, .92, castVoice(ln.sex || 'f', esVoices(), voice)); return; }
@@ -992,11 +1097,32 @@ function drawPatterns() {
 }
 function openPatternSheet(p) {
   if (!p) return;
+  const st = S.p[p.id] || { n: 0, ok: 0, h: '', c: 0, box: 0 };
+  const acc = st.n ? Math.round(st.ok / st.n * 100) + '%' : 'New';
+  const pips = Array.from({ length: 5 }, (_, i) => `<i class="${i < ones(String(st.h).slice(-5)) ? 'on' : ''}"></i>`).join('');
+  const exs = [];
+  for (let i = 0; i < (p.items?.length || 0) && exs.length < 4; i++) {
+    const it = p.items[i];
+    if (it.k === 'map') exs.push([bare(it.es), bare(it.en)]);
+    else if (it.k === 'gap') { const m = it.es.match(/^(.*?)\[([^\]]+)\](.*)$/); if (m) exs.push([`${m[1]}${m[2].split('/')[0].trim()}${m[3]}`, it.en || '']); }
+    else if (it.k === 'fix') exs.push([it.right, it.en || 'Corrected form']);
+    else if (it.k === 'build') exs.push([it.es.replace(/_/g, ' '), it.en || '']);
+    else if (it.k === 'gender') exs.push([`${it.g === 'f' ? 'la' : 'el'} ${bare(it.es)}`, it.en || '']);
+    else if (it.k === 'eq') exs.push([bare(it.a), bare(it.left)]);
+  }
+  const rivals = typeof rivalsOf === 'function' ? rivalsOf(p.id).slice(0, 5) : [];
+  const lesson = typeof COURSE_LESSONS !== 'undefined' ? COURSE_LESSONS.find(l => l.patterns?.includes(p.id)) : null;
   openSheet(`<p class="badge">${p.level} · ${esc(WORLDS.find(w => w[0] === p.world)?.[1] || '')}</p><h2 id="s-title">${esc(p.title)}</h2>
+    <div class="dossier-stats"><span class="pips" role="img" aria-label="${ones(String(st.h).slice(-5))} of 5">${pips}</span><b>${st.c ? 'Cracked ✓' : st.n ? `${st.ok}/${st.n} (${acc})` : 'Not started'}</b>${st.box ? `<span>Box ${st.box}</span>` : ''}</div>
     <div class="formula">${esc(p.formula)}</div><p>${hl(p.rule)}</p>
     ${p.why ? `<div class="card-note"><b>Why Spanish works this way:</b> ${esc(p.why)}</div>` : ''}
     <p><b>Memory hook:</b> ${hl(p.hook)}</p>${p.trap ? `<p><b>Watch out:</b> ${hl(p.trap)}</p>` : ''}
-    <div class="row"><button class="btn" id="ps-drill" type="button">Drill this pattern</button><button class="btn alt" id="s-close" type="button">Close</button></div>`);
+    ${exs.length ? `<div class="dossier-exs">${exs.map(([es, en]) => `<button type="button" class="dossier-ex" data-pex="${esc(es)}"><div><b lang="es">${esc(es)}</b>${en ? `<br><small>${esc(en)}</small>` : ''}</div><span>▶</span></button>`).join('')}</div>` : ''}
+    ${rivals.length ? `<div class="dossier-rivals"><span>Compare with:</span>${rivals.map(rid => `<button type="button" class="pill" data-prival="${rid}">${esc(PAT[rid].title)}</button>`).join('')}</div>` : ''}
+    <div class="row"><button class="btn" id="ps-drill" type="button">Drill this pattern</button>${lesson ? `<button class="btn alt" id="ps-lesson" type="button">Lesson ${esc(lesson.num)} →</button>` : ''}<button class="btn alt" id="s-close" type="button">Close</button></div>`);
+  $('sheet-in').querySelectorAll('[data-pex]').forEach(b => b.onclick = () => speak(b.dataset.pex, true, .92));
+  $('sheet-in').querySelectorAll('[data-prival]').forEach(b => b.onclick = () => openPatternSheet(PAT[b.dataset.prival]));
+  if ($('ps-lesson')) $('ps-lesson').onclick = () => { $('sheet').close(); openCourseLesson(lesson.id); };
   $('ps-drill').onclick = () => { $('sheet').close(); S.focus = 'p:' + p.id; cur = null; location.hash = 'play'; };
 }
 
@@ -1154,7 +1280,7 @@ function drawWords() {
     const ws = t.words.filter(filt); if (!ws.length) return '';
     const kn = ws.filter(w => (S.w[w.id]?.[0] ?? 0) >= 3).length;
     return `<details class="theme"${q ? ' open' : ''}><summary><b>${esc(t.name)}</b><span>${t.level} · ${kn}/${ws.length}</span><span class="bar"><i style="width:${Math.round(kn / ws.length * 100)}%"></i></span></summary>
-      <div class="wl">${ws.slice(0, 120).map(w => `<div class="w-row"><button type="button" class="w" data-w="${esc(w.id)}"><span>${w.g ? `<i class="chip ${w.g}">${ART[w.g] || 'el/la'}</i> ` : ''}<b lang="es">${esc(w.es)}</b>${w.note ? `<small class="w-note">${esc(w.note)}</small>` : ''}</span><span class="en">${esc(w.en)}</span></button><button type="button" class="w-say" data-say="${esc(sayOf(w))}" aria-label="Hear">${VOL_ICON_LOW}</button></div>`).join('')}</div></details>`;
+      <div class="wl">${ws.slice(0, 120).map(w => { const say = sayOf(w), showExp = w.long && !SPOKEN_CLIPS.has(w.es); return `<div class="w-row"><button type="button" class="w" data-w="${esc(w.id)}"><span>${w.g ? `<i class="chip ${w.g}">${ART[w.g] || 'el/la'}</i> ` : ''}<b lang="es">${esc(w.es)}</b>${showExp ? `<small class="w-full-hint">(${esc(w.long)})</small>` : ''}${w.note ? `<small class="w-note">${esc(w.note)}</small>` : ''}</span><span class="en">${esc(w.en)}</span></button><button type="button" class="w-say" data-say="${esc(say)}" aria-label="Hear ${esc(say)}">${VOL_ICON_LOW}</button></div>`; }).join('')}</div></details>`;
   }).join('') || '<p class="lead">No words match that search.</p>';
   $('word-levels').onclick = e => { const b = e.target.closest('[data-wl]'); if (b) { wLv = b.dataset.wl; drawWords(); } };
   $('word-pos').onclick = e => { const b = e.target.closest('[data-wp]'); if (b) { wPos = b.dataset.wp; drawWords(); } };
@@ -1168,16 +1294,19 @@ function drawWords() {
 
 /* ================= Tables, Verb Lab, Pronoun Stack Lab & LatAm Atlas ================= */
 const labState = { verb: 'tener', det: 'def', num: 'sg', adjIdx: 1, nounIdx: 2, place: 'after', iop: 'le', dop: 'lo', pmode: 'conj', pverb: 'dar' };
+let atlasReg = '';
 const allVerbList = () => uniq([...Object.keys(SPECIAL_ES), ...REG_AR.map(v => v[0]), ...REG_ER.map(v => v[0]), ...REG_IR.map(v => v[0]), ...STRONG_ES.map(v => v.inf)]).sort(ABC);
 function drawTables() {
   const vList = allVerbList(), v = conjugateFull(labState.verb);
   const ag = buildAgreementPhrase(labState.det, labState.num, labState.adjIdx, labState.nounIdx, labState.place);
   const ps = buildPronounStack(labState.iop, labState.dop, labState.pmode, labState.pverb);
+  const isBoot = v.present && v.present[0] && v.present[3] && v.present[0].slice(0, 2) !== v.present[3].slice(0, 2) || ['querer', 'poder', 'pedir', 'jugar', 'dormir', 'sentir', 'volver', 'entender', 'pensar', 'encontrar', 'servir', 'preferir', 'empezar', 'comenzar'].includes(labState.verb);
   const tenseBox = (title, arr, labels = PRON_ES) => `<div class="tense-box"><h4>${title}</h4>${arr.map((f, i) => `<div><span>${labels[i]}</span><b lang="es">${esc(f)}</b></div>`).join('')}</div>`;
   $('lab-area').innerHTML = `<div class="labs-grid">
     <div class="lab" data-seg="verb"><div class="lab-head"><h2>Verb Lab</h2><div class="lab-verb-pick"><select id="lb-verb">${vList.map(x => `<option${x === labState.verb ? ' selected' : ''}>${x}</option>`).join('')}</select><button class="btn alt" id="lb-vsay" type="button">Hear</button></div></div>
       <div class="lab-out"><span class="badge">${esc(v.en || 'Regular verb')} · Gerund: <b lang="es">${esc(v.gerund)}</b> · Participle: <b lang="es">${esc(v.participle)}</b></span><div class="lab-phrase" lang="es">${esc(v.inf)} → ${esc(v.present[0])} / ${esc(v.preterite[0])} / ${esc(v.subjPres[0])}</div>${S.set.showVos ? `<div class="lab-sent">Rioplatense <b>vos</b>: <b lang="es">vos ${esc(v.vos)}</b> · Command: <b lang="es">¡${esc(v.impAff[1])}!</b></div>` : ''}${S.set.showVosotros ? `<div class="lab-sent">Spain passive ref. (not used in LatAm): <b>vosotros</b> uses <i>-áis / -éis / -ís</i> in present and <i>os</i> instead of <i>se</i>.</div>` : ''}</div>
       <div class="tense-grid">${tenseBox('Presente', v.present)}${tenseBox('Pretérito', v.preterite)}${tenseBox('Imperfecto', v.imperfect)}${tenseBox('Futuro', v.future)}${tenseBox('Condicional', v.conditional)}${tenseBox('Subjuntivo Pres.', v.subjPres)}${tenseBox('Subj. Imp. (-ra)', v.subjImp)}${tenseBox('Imperativo Af.', v.impAff, ['tú', 'vos', 'usted', 'nosotros', 'ustedes'])}</div>
+      ${typeof GFX !== 'undefined' && isBoot ? gfxCard(`Present Tense Boot Diagram: ${labState.verb}`, 'Inside the boot shifts; nosotros stays regular', GFX.bootVerb(labState.verb, v.present)) : ''}
     </div>
     <div class="lab" data-seg="phrase"><div class="lab-head"><h2>Agreement &amp; Pronoun Stack Lab</h2></div>
       <div class="lab-out ${ag.g}"><div class="lab-phrase" lang="es">${esc(ag.full)}</div><span>${esc(ag.en)}</span><div class="lab-sent">${esc(ag.why)}</div></div>
@@ -1192,16 +1321,31 @@ function drawTables() {
         <div class="lab-row"><span class="lbl">What</span>${['lo', 'la', 'los', 'las'].map(k => `<button type="button" class="pill${labState.dop === k ? ' on' : ''}" data-dop="${k}">${k}</button>`).join('')}</div>
         <div class="lab-row"><span class="lbl">Form</span>${[['conj', 'Conjugated'], ['inf', 'Infinitive'], ['ger', 'Gerund'], ['cmd', 'Aff. Cmd'], ['neg', 'Neg. Cmd']].map(([k, l]) => `<button type="button" class="pill${labState.pmode === k ? ' on' : ''}" data-pm="${k}">${l}</button>`).join('')}</div>
       </div>
+      ${typeof GFX !== 'undefined' ? gfxCard('Double Pronoun Bridge', 'le/les → se before lo/la/los/las & attached stress arc', GFX.pronounBridge()) : ''}
     </div></div>`;
-  $('atlas-area').innerHTML = `<div class="atlas-grid">${REGIONAL_ATLAS.map(r => `<article class="atlas-card"><h3>${r.flag} ${esc(r.name)}</h3><div class="atlas-sub">${esc(r.city)} · You: <b>${esc(r.you)}</b></div><dl><dt>Pronunciation</dt><dd>${esc(r.sounds)}</dd><dt>Grammar quirks</dt><dd>${esc(r.grammar)}</dd></dl><div class="pair-chips">${r.vocab.map(([es, en]) => `<span class="pair-chip"><b lang="es">${esc(es)}</b><small>${esc(en)}</small></span>`).join('')}</div></article>`).join('')}</div>`;
+  $('atlas-area').innerHTML = `${typeof GFX !== 'undefined' ? gfxCard('Interactive Latin American Dialect Map', 'Click any region to highlight its sounds, pronouns & local slang', GFX.latamMap(atlasReg), 'atlas-map-wrap') : ''}
+    <div class="atlas-grid">${REGIONAL_ATLAS.map(r => `<article class="atlas-card${atlasReg === r.id ? ' is-hi' : ''}" id="atlas-${r.id}"><div class="atlas-card-head"><h3>${r.flag} ${esc(r.name)}</h3>${atlasReg === r.id ? '<span class="cunit-badge">Selected</span>' : ''}</div><div class="atlas-sub">${esc(r.city)} · You: <b>${esc(r.you)}</b></div><dl><dt>Pronunciation</dt><dd>${esc(r.sounds)}</dd><dt>Grammar quirks</dt><dd>${esc(r.grammar)}</dd></dl><div class="pair-chips">${r.vocab.map(([es, en]) => `<span class="pair-chip"><b lang="es">${esc(es)}</b><small>${esc(en)}</small></span>`).join('')}</div></article>`).join('')}</div>`;
   $('table-tabs').innerHTML = `<a href="#tb-strong" class="on">Strong Verbs (${STRONG_ES.length})</a><a href="#tb-por">Por vs Para</a><a href="#tb-ser">Ser vs Estar</a><a href="#tb-subj">Subjunctive Triggers</a>`;
   $('table-list').innerHTML = `<div class="tb on" id="tb-strong"><h2>Strong &amp; Irregular Verbs (${STRONG_ES.length})</h2><p>Click any verb to load it into the Verb Lab above.</p><div class="scroll"><table><thead><tr><th>Infinitive</th><th>Family</th><th>Present (él)</th><th>Preterite (yo)</th><th>Participle</th><th>Future</th><th>Subj. (yo)</th><th>English</th></tr></thead><tbody>${STRONG_ES.map(x => `<tr data-lv="${x.inf}"><td><b lang="es">${esc(x.inf)}</b></td><td>${esc(x.cls)}</td><td lang="es">${esc(x.stem)}</td><td lang="es">${esc(x.pret)}</td><td lang="es">${esc(x.part)}</td><td lang="es">${esc(x.fut)}</td><td lang="es">${esc(x.subj)}</td><td>${esc(x.en)}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="tb on" id="tb-por"><h2>Por vs Para</h2><div class="decision-lab"><div class="decision-card"><h3>POR (Cause / Means / Path)</h3><p><b>C</b>ause (por lluvia) · <b>E</b>xchange ($10 por) · <b>D</b>uration (por dos horas) · <b>T</b>hrough/around (por el parque) · <b>M</b>eans (por teléfono) · Fixed: por favor, por si acaso, por cierto, por fin.</p></div><div class="decision-card"><h3>PARA (Destination / Goal)</h3><p><b>D</b>estination (para México) · <b>R</b>ecipient (para ti) · <b>P</b>urpose (para estudiar) · <b>D</b>eadline (para el viernes) · <b>E</b>mployer (para Google) · <b>O</b>pinion (para mí) · Fixed: para colmo, no es para tanto.</p></div></div></div>
-    <div class="tb on" id="tb-ser"><h2>Ser vs Estar</h2><div class="decision-lab"><div class="decision-card"><h3>SER (DOCTOR)</h3><p><b>D</b>escription · <b>O</b>ccupation · <b>C</b>haracteristic · <b>T</b>ime/Date · <b>O</b>rigin · <b>R</b>elationship · Plus location of <b>events</b> (La fiesta es aquí).</p></div><div class="decision-card"><h3>ESTAR (PLACE)</h3><p><b>P</b>osition · <b>L</b>ocation (physical!) · <b>A</b>ction (-ndo) · <b>C</b>ondition/health · <b>E</b>motion · Watch flips: listo (clever vs ready), rico (rich vs tasty), aburrido (boring vs bored).</p></div></div></div>
-    <div class="tb on" id="tb-subj"><h2>Subjunctive WEIRDO &amp; ESCAPA</h2><div class="decision-lab"><div class="decision-card"><h3>WEIRDO (Noun Clauses)</h3><p><b>W</b>ishes (quiero que) · <b>E</b>motions (me alegra que) · <b>I</b>mpersonal (es importante que) · <b>R</b>ecommendations (te sugiero que) · <b>D</b>oubt/Denial (dudo que, no creo que) · <b>O</b>jalá.</p></div><div class="decision-card"><h3>ESCAPA (Always Subjunctive)</h3><p><b>E</b>n caso de que · <b>S</b>in que · <b>C</b>on tal de que · <b>A</b>ntes de que · <b>P</b>ara que · <b>A</b> menos que.</p></div></div></div>`;
+    <div class="tb on" id="tb-por"><h2>Por vs Para</h2>${typeof GFX !== 'undefined' ? gfxCard('Spatial Metaphor: Cause/Path vs. Destination/Goal', 'Compare every core trigger side by side', GFX.porPara()) : ''}<div class="decision-lab"><div class="decision-card"><h3>POR (Cause / Means / Path)</h3><p><b>C</b>ause (por lluvia) · <b>E</b>xchange ($10 por) · <b>D</b>uration (por dos horas) · <b>T</b>hrough/around (por el parque) · <b>M</b>eans (por teléfono) · Fixed: por favor, por si acaso, por cierto, por fin.</p></div><div class="decision-card"><h3>PARA (Destination / Goal)</h3><p><b>D</b>estination (para México) · <b>R</b>ecipient (para ti) · <b>P</b>urpose (para estudiar) · <b>D</b>eadline (para el viernes) · <b>E</b>mployer (para Google) · <b>O</b>pinion (para mí) · Fixed: para colmo, no es para tanto.</p></div></div></div>
+    <div class="tb on" id="tb-ser"><h2>Ser vs Estar</h2>${typeof GFX !== 'undefined' ? gfxCard('DOCTOR vs. PLACE + Meaning Flips', 'Identity & events vs. states & physical location', GFX.serEstar()) : ''}<div class="decision-lab"><div class="decision-card"><h3>SER (DOCTOR)</h3><p><b>D</b>escription · <b>O</b>ccupation · <b>C</b>haracteristic · <b>T</b>ime/Date · <b>O</b>rigin · <b>R</b>elationship · Plus location of <b>events</b> (La fiesta es aquí).</p></div><div class="decision-card"><h3>ESTAR (PLACE)</h3><p><b>P</b>osition · <b>L</b>ocation (physical!) · <b>A</b>ction (-ndo) · <b>C</b>ondition/health · <b>E</b>motion · Watch flips: listo (clever vs ready), rico (rich vs tasty), aburrido (boring vs bored).</p></div></div></div>
+    <div class="tb on" id="tb-subj"><h2>Subjunctive WEIRDO &amp; ESCAPA</h2>${typeof GFX !== 'undefined' ? gfxCard('Certainty → Mood Cloud Bridge', 'Cross the trigger bridge and flip the ending vowel', GFX.subjunctiveBridge()) : ''}<div class="decision-lab"><div class="decision-card"><h3>WEIRDO (Noun Clauses)</h3><p><b>W</b>ishes (quiero que) · <b>E</b>motions (me alegra que) · <b>I</b>mpersonal (es importante que) · <b>R</b>ecommendations (te sugiero que) · <b>D</b>oubt/Denial (dudo que, no creo que) · <b>O</b>jalá.</p></div><div class="decision-card"><h3>ESCAPA (Always Subjunctive)</h3><p><b>E</b>n caso de que · <b>S</b>in que · <b>C</b>on tal de que · <b>A</b>ntes de que · <b>P</b>ara que · <b>A</b> menos que.</p></div></div></div>`;
+  const aa = $('atlas-area');
+  aa.onclick = e => {
+    const regEl = e.target.closest('.map-reg[data-reg]'); if (!regEl) return;
+    atlasReg = atlasReg === regEl.dataset.reg ? '' : regEl.dataset.reg;
+    drawTables();
+    if (atlasReg) $('atlas-' + atlasReg)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  aa.onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const regEl = e.target.closest('.map-reg[data-reg]'); if (!regEl) return;
+    e.preventDefault(); atlasReg = regEl.dataset.reg; drawTables();
+    $('atlas-' + atlasReg)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
   const la = $('lab-area');
   la.querySelector('#lb-verb').onchange = e => { labState.verb = e.target.value; drawTables(); };
-  la.querySelector('#lb-vsay').onclick = () => speak(`${labState.verb}: ${v.present[0]}, ${v.preterite[0]}, ${v.subjPres[0]}`, true);
+  la.querySelector('#lb-vsay').onclick = () => speak(`${v.inf} — ${v.present[0]}, ${v.preterite[0]}, ${v.subjPres[0]}`, true);
   la.querySelector('#lb-noun').onchange = e => { labState.nounIdx = +e.target.value; drawTables(); };
   la.querySelector('#lb-adj').onchange = e => { labState.adjIdx = +e.target.value; drawTables(); };
   la.onclick = e => {
@@ -1223,10 +1367,11 @@ function drawTables() {
 function drawProgress() {
   const sSum = strandSummary(S), knownW = WORDS.filter(w => (S.w[w.id]?.[0] ?? 0) >= 3).length, acc = S.ans ? Math.round(S.ok / S.ans * 100) : 0;
   const weak = Object.entries(S.conf || {}).map(([t, v]) => ({ t, rate: Math.round((1 - (v.miss || 0) / Math.max(1, v.n || 1)) * 100), n: v.n || 0 })).filter(x => x.n >= 3).sort((a, b) => a.rate - b.rate);
+  const vList = esVoices();
   $('stats').innerHTML = `<div class="nums" data-seg="now"><div class="month"><b>${knownInAMonth(S)}</b>still known in a month</div><div><b>${crackedCount(S)}/${PATTERNS.length}</b>patterns</div><div><b>${knownW}</b>known words</div><div><b>${acc}%</b>accuracy</div><div><b>${S.xp.toLocaleString('en')}</b>XP</div></div>
     <div class="two" data-seg="now">
       <div class="prog-card"><h2>CEFR Progress (A0–C2)</h2>${LEVEL_ORDER.map(lv => { const st = levelWordStats(S, lv); return `<div class="lv"><b>${lv}</b><span class="bar" style="flex:1"><i style="width:${Math.round(st.known / Math.max(1, st.total) * 100)}%"></i></span><small>${st.known}/${st.total} words</small></div>`; }).join('')}</div>
-      <div class="prog-card"><h2>Weekly 4-Strand Balance</h2><div class="strand-bars">${[['l', 'Language'], ['i', 'Input'], ['o', 'Output'], ['f', 'Fluency']].map(([k, lbl]) => `<div class="strand-row"><b>${lbl}</b><span class="strand-track"><i style="width:${sSum.pct[k]}%"></i></span><span>${sSum.totals[k]}m (${sSum.pct[k]}%)</span></div>`).join('')}</div><p class="fine">${esc(sSum.tip)}</p></div>
+      <div class="prog-card"><h2>Weekly 4-Strand Balance</h2><div class="gfx-donut-wrap">${typeof GFX !== 'undefined' ? GFX.strandDonut(sSum.pct) : ''}<div class="strand-bars">${[['l', 'Language'], ['i', 'Input'], ['o', 'Output'], ['f', 'Fluency']].map(([k, lbl]) => `<div class="strand-row"><b>${lbl}</b><span class="strand-track"><i style="width:${sSum.pct[k]}%"></i></span><span>${sSum.totals[k]}m (${sSum.pct[k]}%)</span></div>`).join('')}</div></div><p class="fine">${esc(sSum.tip)}</p></div>
     </div>
     <div class="two" data-seg="practice">
       <div class="prog-card"><h2>Accuracy by Topic</h2>${weak.length ? weak.map(x => `<button type="button" class="radar-row" data-tag="${x.t}"><b>${esc(x.t)}</b><span class="bar"><i style="width:${x.rate}%"></i></span><span>${x.rate}% (${x.n})</span></button>`).join('') : '<p class="fine">Answer a few cards to see your topic breakdown.</p>'}</div>
@@ -1239,6 +1384,8 @@ function drawProgress() {
     }).join('')}</div></div>
     <div class="prog-card wide" data-seg="set"><h2>Settings</h2>
       <div class="set"><div><b>Latin American Region / Voice</b><small>Tunes speech recognition and TTS accent preference</small></div><select id="st-region">${REGIONS.map(([k, l]) => `<option value="${k}"${S.set.region === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="set"><div><b>Voice</b><small>${vList.length ? 'Choose a browser voice or keep Auto (uses cloud TTS fallback if needed)' : 'Using Camino Español cloud voice for your selected region'}</small></div><div class="voice-row">${vList.length ? `<select id="st-voice"><option value="">Auto (best LatAm)</option>${vList.map(v => `<option value="${esc(v.name)}"${S.set.voiceName === v.name ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>` : ''}<button type="button" id="st-vtest">Test</button></div></div>
+      <div class="set"><div><b>Next card</b><small>Auto-advance after a right answer once you have read it and audio finishes. Wrong answers always wait.</small></div><button type="button" id="st-auto" aria-pressed="${S.set.auto}">${S.set.auto ? 'By itself' : 'Wait for me'}</button></div>
       <div class="set"><div><b>Show Rioplatense <i>vos</i> forms</b><small>Displays voseo in the Verb Lab</small></div><button type="button" id="st-vos" aria-pressed="${S.set.showVos}">${S.set.showVos ? 'On' : 'Off'}</button></div>
       <div class="set"><div><b>Show Spain <i>vosotros</i> note</b><small>Passive reference only — LatAm uses <i>ustedes</i></small></div><button type="button" id="st-vosotros" aria-pressed="${S.set.showVosotros}">${S.set.showVosotros ? 'On' : 'Off'}</button></div>
       <div class="set"><div><b>Daily Goal</b><small>Cards per daily run</small></div><div class="row">${[15, 30, 50, 100].map(g => `<button type="button" class="pill${S.set.goal === g ? ' on' : ''}" data-gl="${g}">${g}</button>`).join('')}</div></div>
@@ -1252,6 +1399,9 @@ function drawProgress() {
   st.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { S.focus = 'tag:' + b.dataset.tag; cur = null; location.hash = 'play'; });
   st.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => openPrint(+b.dataset.pr));
   st.querySelector('#st-region').onchange = e => { S.set.region = e.target.value; findVoice(); save(); toast(`Voice region set to ${e.target.value}`); };
+  if (st.querySelector('#st-voice')) st.querySelector('#st-voice').onchange = e => { S.set.voiceName = e.target.value; findVoice(); save(); };
+  st.querySelector('#st-vtest').onclick = () => speak('Hola, ¿cómo estás hoy?', true);
+  st.querySelector('#st-auto').onclick = () => { S.set.auto = !S.set.auto; save(); drawProgress(); };
   st.querySelector('#st-vos').onclick = () => { S.set.showVos = !S.set.showVos; save(); drawProgress(); };
   st.querySelector('#st-vosotros').onclick = () => { S.set.showVosotros = !S.set.showVosotros; save(); drawProgress(); };
   st.querySelectorAll('[data-gl]').forEach(b => b.onclick = () => { S.set.goal = +b.dataset.gl; save(); drawProgress(); hud(); });
